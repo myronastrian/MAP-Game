@@ -10,51 +10,97 @@ const JEWELS = [
   { name: 'amethyst', c: '#9b4fd1', hi: '#e2b8ff', lo: '#3a0f5c', sym: 'drop' },
   { name: 'pearl', c: '#e9e2d2', hi: '#ffffff', lo: '#8f8370', sym: 'ring' },
 ];
+const POWERS = {
+  slow: { word: 'Slow down!', col: '#9fd3ff' },
+  back: { word: 'Reverse!', col: '#b6ff9f' },
+  bomb: { word: 'Boom!', col: '#ffb46b' },
+  sparkle: { word: 'Sparkle!', col: '#fff1a8' },
+};
 const BR = 16, BD = 32;   // jewel radius / diameter (px)
+const SHAPES = ['oval', 'arch', 'heart', 'zigzag', 'square'];
 
 const Puzzle = {
-  lvl: 0, path: null, L: 0, balls: [], shots: [], fx: [], words: [], t: 0,
+  lvl: 0, path: null, L: 0, balls: [], shots: [], fx: [], rings: [], bolts: [], words: [], t: 0,
   state: 'play', stateT: 0, aim: { x: 480, y: 120 }, aiming: false, hover: false, cool: 0,
-  cur: 0, next: 1, speed: 30, colors: 3, firstShot: true, board: null, sprites: null, center: null, ui: [], reveal: null,
+  cur: 0, next: 1, speed: 30, colors: 3, firstShot: true, board: null, sprites: null, gloss: null, center: null, ui: [], reveal: null,
+  score: 0, shownScore: 0, shake: 0, recoil: 0, slowT: 0, backT: 0, beat: 0, bonus: null, swapHint: 0, swapped: false,
 
   // ---------- level setup ----------
   params(n) {
     const tries = Save.data.tries[n] || 0;
     return {
-      count: Math.min(76, 26 + n * 3),
-      colors: n < 3 ? 3 : n < 12 ? 4 : n < 24 ? 5 : 6,
-      speed: Math.min(46, 28 + n * 0.9) * Math.max(0.45, Math.pow(0.85, tries)),
+      count: Math.min(96, 40 + Math.round(n * 2.2)),
+      colors: n < 2 ? 3 : n < 9 ? 4 : n < 20 ? 5 : 6,
+      speed: Math.min(60, 34 + n * 1.1) * Math.max(0.45, Math.pow(0.85, tries)),
+      powers: n < 1 ? 0.05 : 0.07,
       tries,
     };
   },
   start(n) {
     this.lvl = n; const P = this.params(n);
     this.speed = P.speed; this.colors = P.colors; this.tries = P.tries;
-    this.buildPath(n); this.makeBoard(); this.makeSprites();
+    this.shape = SHAPES[n % SHAPES.length]; this.mirror = Math.floor(n / SHAPES.length) % 2 === 1;
+    this.buildPath(); this.makeBoard(); this.makeSprites();
     const R = rng(n * 977 + 13 + P.tries * 31);
-    this.balls = []; let c = Math.floor(R() * P.colors), run = 0;
+    const list = []; let c = Math.floor(R() * P.colors), run = 0, lastPw = -9;
     for (let i = 0; i < P.count; i++) {
       // short runs of the same jewel, so there's always something easy to aim at
       if (run <= 0) { let nc; do nc = Math.floor(R() * P.colors); while (nc === c && P.colors > 1); c = nc; run = 1 + Math.floor(R() * (n < 6 ? 3 : 2.4)); }
       run--;
-      this.balls.push({ s: (i - P.count) * BD, c, x: 0, y: 0 });
+      const b = { s: 0, c, x: 0, y: 0 };
+      if (i > 4 && i - lastPw > 7 && R() < P.powers) { b.pw = ['slow', 'back', 'bomb', 'sparkle'][Math.floor(R() * 4)]; lastPw = i; }
+      list.push(b);
     }
-    this.balls.reverse(); this.balls.forEach((b, i) => b.s = (i - P.count) * BD);   // index 0 = the back of the string
-    this.shots = []; this.fx = []; this.words = []; this.t = 0; this.state = 'roll'; this.stateT = 0; this.cool = 0.3;
+    list.forEach((b, i) => b.s = (i - P.count) * BD);   // index 0 = the back of the string
+    this.balls = list;
+    this.shots = []; this.fx = []; this.rings = []; this.bolts = []; this.words = []; this.t = 0; this.state = 'roll'; this.stateT = 0; this.cool = 0.3;
+    this.score = 0; this.shownScore = 0; this.shake = 0; this.slowT = 0; this.backT = 0; this.bonus = null; this.recoil = 0;
     this.cur = this.pickColor(); this.next = this.pickColor();
-    this.aim = { x: this.center.x, y: 120 }; this.aiming = false;
+    this.aim = { x: this.center.x, y: this.center.y - 200 }; this.aiming = false;
     this.prizes = levelPrizes(n); this.ui = [];
-    for (const e of this.prizes) { Assets.img('assets/b/' + e.b.id + '.webp'); }
+    for (const e of this.prizes) Assets.img('assets/b/' + e.b.id + '.webp');
     this.positions();
+    Sfx.tone(Sfx.now(), 0.4, { f: 196, f2: 392, type: 'triangle', gain: 0.04 });
   },
-  buildPath(n) {
-    // an oval spiral winding in toward the vault, with the launcher in the middle. Start side and direction vary by level.
-    const cx = 480, cy = 294, starts = [Math.PI, -Math.PI / 2, 0, Math.PI / 2], a0 = starts[n % 4] + (n % 3) * 0.35, dir = (Math.floor(n / 2) % 2) ? -1 : 1;
-    const turns = 1.62 + (n % 3) * 0.08, rx0 = 418, ry0 = 222, rx1 = 158, ry1 = 98;
-    const raw = [], N = 2400;
-    for (let i = 0; i <= N; i++) {
-      const u = i / N, a = a0 + dir * u * turns * TAU, k = u;
-      raw.push([cx + Math.cos(a) * lerp(rx0, rx1, k), cy + Math.sin(a) * lerp(ry0, ry1, k)]);
+  buildPath() {
+    const raw = [], sh = this.shape, push = (x, y) => raw.push([this.mirror ? VW - x : x, y]);
+    let launcher = [480, 296];
+    if (sh === 'oval' || sh === 'square' || sh === 'heart') {
+      const cx = 480, cy = 298, N = 2600, turns = sh === 'heart' ? 1.3 : 1.62;
+      const a0 = sh === 'square' ? -Math.PI / 2 : Math.PI;
+      for (let i = 0; i <= N; i++) {
+        const u = i / N, a = a0 + u * turns * TAU;
+        if (sh === 'heart') {   // a heart-shaped spiral: classic heart curve, shrinking toward the middle
+          const tt = a - Math.PI, k = lerp(1, 0.6, u);
+          const hx = 16 * Math.pow(Math.sin(tt), 3), hy = 13 * Math.cos(tt) - 3 * Math.cos(2 * tt) - 1.5 * Math.cos(3 * tt) - 0.5 * Math.cos(4 * tt) + 3;
+          push(cx + hx * 25.5 * k, cy - 8 - hy * 15.5 * k);
+        } else if (sh === 'square') {   // a rounded-square spiral
+          const rx = lerp(410, 160, u), ry = lerp(212, 100, u), ca = Math.cos(a), sa = Math.sin(a);
+          push(cx + Math.sign(ca) * Math.pow(Math.abs(ca), 0.55) * rx, cy + Math.sign(sa) * Math.pow(Math.abs(sa), 0.55) * ry);
+        } else push(cx + Math.cos(a) * lerp(418, 158, u), cy + Math.sin(a) * lerp(214, 98, u));
+      }
+      launcher = [480, sh === 'heart' ? 292 : 298];
+    } else if (sh === 'arch') {   // three nested arches with U-turns at the bottom; launcher sits underneath
+      const cx = 480, cy = 446, arcs = [[404, 366], [314, 276], [224, 186]];
+      arcs.forEach(([rx, ry], i) => {
+        const fwd = i % 2 === 0;
+        for (let k = 0; k <= 400; k++) { const u = k / 400, a = fwd ? Math.PI + u * Math.PI : TAU - u * Math.PI; push(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry); }
+        if (i < arcs.length - 1) {   // U-turn below the line
+          const r = (rx - arcs[i + 1][0]) / 2, side = fwd ? 1 : -1, ux = cx + side * (rx - r);
+          for (let k = 1; k < 60; k++) { const u = k / 60, a = side > 0 ? u * Math.PI : Math.PI - u * Math.PI; push(ux + Math.cos(a) * r, cy + Math.sin(a) * r); }
+        }
+      });
+      launcher = [480, 452];
+    } else if (sh === 'zigzag') {   // rows back and forth, flowing down toward the launcher
+      const rows = [96, 178, 260, 342], x0 = 110, x1 = 850, r = 41;
+      push(70, rows[0]);
+      rows.forEach((y, i) => {
+        const fwd = i % 2 === 0, last = i === rows.length - 1;
+        const xa = fwd ? x0 : x1, xb = last ? 480 : fwd ? x1 : x0;
+        for (let k = 0; k <= 200; k++) push(lerp(xa, xb, k / 200), y);
+        if (!last) { const cxu = fwd ? x1 : x0; for (let k = 1; k < 60; k++) { const a = -Math.PI / 2 + (k / 60) * Math.PI; push(cxu + (fwd ? 1 : -1) * Math.cos(a) * r, y + r + Math.sin(a) * r); } }
+      });
+      launcher = [480, 474];
     }
     // resample every 2 px of length
     const P = [raw[0]]; let acc = 0;
@@ -63,7 +109,7 @@ const Puzzle = {
       while (acc + d >= 2) { const f = (2 - acc) / d; x0 = x0 + (x1 - x0) * f; y0 = y0 + (y1 - y0) * f; P.push([x0, y0]); d = Math.hypot(x1 - x0, y1 - y0); acc = 0; }
       acc += d;
     }
-    this.path = P; this.L = (P.length - 1) * 2; this.center = { x: cx, y: cy };
+    this.path = P; this.L = (P.length - 1) * 2; this.center = { x: this.mirror ? VW - launcher[0] : launcher[0], y: launcher[1] };
   },
   at(s) {
     const P = this.path, f = clamp(s, 0, this.L) / 2, i = Math.min(P.length - 2, Math.floor(f)), k = f - i;
@@ -71,61 +117,62 @@ const Puzzle = {
   },
   tangent(s) { const a = this.at(s - 3), b = this.at(s + 3), d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; },
   pickColor() {
-    const live = [...new Set(this.balls.map(b => b.c))];
-    const pool = live.length ? live : [0];
-    return pool[Math.floor(Math.random() * pool.length)];
+    const B = this.balls, live = [...new Set(B.map(b => b.c))];
+    if (!live.length) return 0;
+    // half the time, hand over a colour from near the front of the string (helpful when it matters)
+    if (Math.random() < 0.5) { const front = B.filter(b => b.s > 0).slice(-8); if (front.length) return front[Math.floor(Math.random() * front.length)].c; }
+    return live[Math.floor(Math.random() * live.length)];
   },
-  muzzle() { const c = this.center, a = Math.atan2(this.aim.y - c.y, this.aim.x - c.x); return { a, x: c.x + Math.cos(a) * 34, y: c.y + Math.sin(a) * 34 }; },
+  muzzle() { const c = this.center, a = Math.atan2(this.aim.y - c.y, this.aim.x - c.x), r = 34 - this.recoil * 8; return { a, x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r }; },
 
   // ---------- art, drawn once per level ----------
   makeBoard() {
     const c = document.createElement('canvas'), S = 2; c.width = VW * S; c.height = VH * S;
     const g = c.getContext('2d'); g.scale(S, S);
-    // walnut board
-    const bg = g.createLinearGradient(0, 0, VW, VH); bg.addColorStop(0, '#4a2a17'); bg.addColorStop(0.5, '#3a1f10'); bg.addColorStop(1, '#2a160a'); g.fillStyle = bg; g.fillRect(0, 0, VW, VH);
-    const R = rng(77);
-    for (let i = 0; i < 260; i++) {   // grain
-      const y = R() * VH, a = 0.03 + R() * 0.06; g.strokeStyle = R() < 0.5 ? `rgba(20,8,2,${a})` : `rgba(150,90,50,${a * 0.7})`; g.lineWidth = 0.6 + R() * 1.6;
+    // a jeweller's table: polished walnut with a gilt inlay
+    const bg = g.createLinearGradient(0, 0, VW, VH); bg.addColorStop(0, '#4f2c17'); bg.addColorStop(0.5, '#3c2011'); bg.addColorStop(1, '#2a160a'); g.fillStyle = bg; g.fillRect(0, 0, VW, VH);
+    const R = rng(77 + this.lvl);
+    for (let i = 0; i < 300; i++) {
+      const y = R() * VH, a = 0.03 + R() * 0.06; g.strokeStyle = R() < 0.5 ? `rgba(20,8,2,${a})` : `rgba(160,100,55,${a * 0.7})`; g.lineWidth = 0.6 + R() * 1.6;
       g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= VW; x += 40) g.lineTo(x, y + Math.sin(x * 0.006 + i) * 6 + Math.sin(x * 0.02 + i * 3) * 1.5); g.stroke();
     }
-    const vg = g.createRadialGradient(480, 290, 120, 480, 290, 620); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)'); g.fillStyle = vg; g.fillRect(0, 0, VW, VH);
-    // the groove: brass rails with a dark velvet channel
+    g.strokeStyle = goldFill(g, 0, VH); g.lineWidth = 3; g.strokeRect(8, 8, VW - 16, VH - 16);
+    g.strokeStyle = 'rgba(240,200,110,.35)'; g.lineWidth = 1; g.strokeRect(15, 15, VW - 30, VH - 30);
+    for (const [x, y] of [[8, 8], [VW - 8, 8], [8, VH - 8], [VW - 8, VH - 8]]) { g.fillStyle = goldFill(g, y - 8, y + 8); g.beginPath(); g.moveTo(x, y - 8); g.lineTo(x + 8, y); g.lineTo(x, y + 8); g.lineTo(x - 8, y); g.closePath(); g.fill(); }
+    const lamp = g.createRadialGradient(this.center.x, this.center.y - 80, 40, this.center.x, this.center.y, 640); lamp.addColorStop(0, 'rgba(255,210,150,.12)'); lamp.addColorStop(0.5, 'rgba(0,0,0,0)'); lamp.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = lamp; g.fillRect(0, 0, VW, VH);
+    // the groove: brass rails with a velvet channel
     const P = this.path, line = (w, s) => { g.lineWidth = w; g.strokeStyle = s; g.lineJoin = g.lineCap = 'round'; g.beginPath(); P.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); };
-    g.save(); g.translate(0, 3); line(46, 'rgba(0,0,0,.45)'); g.restore();
-    line(44, '#6e4a17'); line(41, '#d8b45e'); line(37, '#8f6522'); line(34, '#2a0d12'); line(26, '#3c1219');
-    g.save(); g.translate(-0.8, -1.2); line(1.2, 'rgba(255,240,190,.35)'); g.restore();
-    // where the jewels come out: a brass-bound jewel box
-    const s0 = this.at(0), t0 = this.tangent(4), a0 = Math.atan2(t0[1], t0[0]);
-    g.save(); g.translate(s0[0], s0[1]); g.rotate(a0);
-    g.fillStyle = 'rgba(0,0,0,.4)'; roundRect(g, -40, -26, 46, 56, 6); g.fill();
-    g.fillStyle = '#5a1420'; roundRect(g, -42, -28, 46, 56, 6); g.fill(); g.strokeStyle = brassGrad(g, -42, -28, 4, 28); g.lineWidth = 3; roundRect(g, -42, -28, 46, 56, 6); g.stroke();
-    g.fillStyle = '#e4c26a'; g.fillRect(-22, -4, 8, 8); g.restore();
+    g.save(); g.translate(0, 4); line(48, 'rgba(0,0,0,.5)'); g.restore();
+    line(45, '#6e4a17'); line(42, '#e2bf68'); line(38, '#93682a'); line(35, '#2a0d12'); line(27, '#46131d');
+    g.save(); g.translate(-0.8, -1.2); line(1.4, 'rgba(255,240,190,.4)'); g.restore();
+    for (let s = 20; s < this.L; s += 46) { const p = this.at(s), t = this.tangent(s); for (const side of [-1, 1]) { const x = p[0] - t[1] * 20.5 * side, y = p[1] + t[0] * 20.5 * side; g.fillStyle = 'rgba(255,240,190,.65)'; g.beginPath(); g.arc(x, y, 1.1, 0, TAU); g.fill(); } }
     // the vault at the end of the line
     const e = this.at(this.L);
-    g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(e[0] + 2, e[1] + 4, 27, 0, TAU); g.fill();
-    g.fillStyle = steelGrad(g, e[0] - 26, e[1] - 26, e[0] + 26, e[1] + 26); g.beginPath(); g.arc(e[0], e[1], 26, 0, TAU); g.fill();
-    g.fillStyle = '#0a0606'; g.beginPath(); g.arc(e[0], e[1], 17, 0, TAU); g.fill();
-    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.5; g.beginPath(); g.arc(e[0], e[1], 22, 0, TAU); g.stroke();
-    for (let k = 0; k < 8; k++) { const a = k * TAU / 8; g.fillStyle = '#d6d9dc'; g.beginPath(); g.arc(e[0] + Math.cos(a) * 22, e[1] + Math.sin(a) * 22, 1.6, 0, TAU); g.fill(); }
+    g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.arc(e[0] + 2, e[1] + 4, 30, 0, TAU); g.fill();
+    g.fillStyle = steelGrad(g, e[0] - 29, e[1] - 29, e[0] + 29, e[1] + 29); g.beginPath(); g.arc(e[0], e[1], 29, 0, TAU); g.fill();
+    g.fillStyle = goldFill(g, e[1] - 24, e[1] + 24); g.beginPath(); g.arc(e[0], e[1], 23, 0, TAU); g.fill();
+    g.fillStyle = '#070404'; g.beginPath(); g.arc(e[0], e[1], 18, 0, TAU); g.fill();
+    for (let k = 0; k < 10; k++) { const a = k * TAU / 10; g.fillStyle = '#e6e9ec'; g.beginPath(); g.arc(e[0] + Math.cos(a) * 26, e[1] + Math.sin(a) * 26, 1.5, 0, TAU); g.fill(); }
     // launcher's velvet pad
-    const cn = this.center, pad = g.createRadialGradient(cn.x, cn.y - 10, 4, cn.x, cn.y, 62); pad.addColorStop(0, '#7a1e2c'); pad.addColorStop(1, '#2c0810');
-    g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.arc(cn.x, cn.y + 4, 62, 0, TAU); g.fill();
-    g.fillStyle = pad; g.beginPath(); g.arc(cn.x, cn.y, 60, 0, TAU); g.fill();
-    g.strokeStyle = brassGrad(g, cn.x - 60, cn.y - 60, cn.x + 60, cn.y + 60); g.lineWidth = 4; g.beginPath(); g.arc(cn.x, cn.y, 60, 0, TAU); g.stroke();
+    const cn = this.center, pad = g.createRadialGradient(cn.x, cn.y - 10, 4, cn.x, cn.y, 58); pad.addColorStop(0, '#8a2232'); pad.addColorStop(1, '#2c0810');
+    g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(cn.x, cn.y + 4, 58, 0, TAU); g.fill();
+    g.fillStyle = pad; g.beginPath(); g.arc(cn.x, cn.y, 56, 0, TAU); g.fill();
+    g.strokeStyle = goldFill(g, cn.y - 56, cn.y + 56); g.lineWidth = 4; g.beginPath(); g.arc(cn.x, cn.y, 56, 0, TAU); g.stroke();
+    for (let k = 0; k < 24; k++) { const a = k * TAU / 24; g.fillStyle = k % 6 ? 'rgba(255,230,160,.35)' : '#f0cf73'; g.beginPath(); g.arc(cn.x + Math.cos(a) * 49, cn.y + Math.sin(a) * 49, k % 6 ? 1 : 2, 0, TAU); g.fill(); }
     this.board = c;
   },
   makeSprites() {
     if (this.sprites) return;
+    const S = 3, R = BR * S, size = R * 2 + 8, o = R + 4;
     this.sprites = JEWELS.map(J => {
-      const S = 3, R = BR * S, c = document.createElement('canvas'); c.width = c.height = R * 2 + 8; const g = c.getContext('2d'); const o = R + 4;
-      const gr = g.createRadialGradient(o - R * 0.35, o - R * 0.4, R * 0.1, o, o, R); gr.addColorStop(0, J.hi); gr.addColorStop(0.45, J.c); gr.addColorStop(1, J.lo);
+      const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d');
+      const gr = g.createRadialGradient(o - R * 0.2, o - R * 0.25, R * 0.1, o, o, R); gr.addColorStop(0, J.hi); gr.addColorStop(0.5, J.c); gr.addColorStop(1, J.lo);
       g.fillStyle = gr; g.beginPath(); g.arc(o, o, R, 0, TAU); g.fill();
-      // facets
-      g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1.2 * S / 2;
+      g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 1.5;
       for (let k = 0; k < 8; k++) { const a = k * TAU / 8; g.beginPath(); g.moveTo(o + Math.cos(a) * R * 0.45, o + Math.sin(a) * R * 0.45); g.lineTo(o + Math.cos(a) * R * 0.98, o + Math.sin(a) * R * 0.98); g.stroke(); }
       g.beginPath(); for (let k = 0; k <= 8; k++) { const a = k * TAU / 8; g.lineTo(o + Math.cos(a) * R * 0.45, o + Math.sin(a) * R * 0.45); } g.stroke();
       // a raised symbol, so the jewels can be told apart by shape as well as colour
-      g.fillStyle = 'rgba(255,255,255,.62)'; g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 2.2 * S / 2; const r = R * 0.34;
+      g.fillStyle = 'rgba(255,255,255,.68)'; g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 3.4; const r = R * 0.34;
       g.beginPath();
       if (J.sym === 'heart') { g.moveTo(o, o + r); g.bezierCurveTo(o - r * 1.6, o - r * 0.2, o - r * 0.6, o - r * 1.3, o, o - r * 0.4); g.bezierCurveTo(o + r * 0.6, o - r * 1.3, o + r * 1.6, o - r * 0.2, o, o + r); g.fill(); }
       else if (J.sym === 'diamond') { g.moveTo(o, o - r * 1.2); g.lineTo(o + r * 0.85, o); g.lineTo(o, o + r * 1.2); g.lineTo(o - r * 0.85, o); g.closePath(); g.fill(); }
@@ -133,24 +180,49 @@ const Puzzle = {
       else if (J.sym === 'star') { for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.5 : r * 1.2; g.lineTo(o + Math.cos(a) * rr, o + Math.sin(a) * rr); } g.closePath(); g.fill(); }
       else if (J.sym === 'drop') { g.moveTo(o, o - r * 1.25); g.quadraticCurveTo(o + r * 1.1, o + r * 0.2, o, o + r); g.quadraticCurveTo(o - r * 1.1, o + r * 0.2, o, o - r * 1.25); g.fill(); }
       else { g.arc(o, o, r * 0.85, 0, TAU); g.stroke(); }
-      // gloss
-      const sh = g.createRadialGradient(o - R * 0.38, o - R * 0.45, 0, o - R * 0.38, o - R * 0.45, R * 0.5); sh.addColorStop(0, 'rgba(255,255,255,.9)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = sh; g.beginPath(); g.arc(o, o, R, 0, TAU); g.fill();
-      g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1.5; g.beginPath(); g.arc(o, o, R - 0.5, 0, TAU); g.stroke();
       return c;
     });
+    // gloss and rim stay put while the jewel rolls underneath
+    const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d');
+    const sh = g.createRadialGradient(o - R * 0.38, o - R * 0.45, 0, o - R * 0.38, o - R * 0.45, R * 0.55); sh.addColorStop(0, 'rgba(255,255,255,.95)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = sh; g.beginPath(); g.arc(o, o, R, 0, TAU); g.fill();
+    const rim = g.createRadialGradient(o, o, R * 0.7, o, o, R); rim.addColorStop(0, 'rgba(0,0,0,0)'); rim.addColorStop(1, 'rgba(0,0,0,.4)'); g.fillStyle = rim; g.beginPath(); g.arc(o, o, R, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.ellipse(o + R * 0.35, o + R * 0.55, R * 0.18, R * 0.08, -0.6, 0, TAU); g.fill();
+    this.gloss = c;
   },
-  jewel(g, c, x, y, r = BR) { const sp = this.sprites[c]; const k = r / BR; g.drawImage(sp, x - (BR + 4 / 3) * k, y - (BR + 4 / 3) * k, (BR * 2 + 8 / 3) * k, (BR * 2 + 8 / 3) * k); },
+  jewel(g, c, x, y, r = BR, rot = 0) {
+    const k = r / BR, half = (BR + 4 / 3) * k;
+    if (rot) { g.save(); g.translate(x, y); g.rotate(rot); g.drawImage(this.sprites[c], -half, -half, half * 2, half * 2); g.restore(); }
+    else g.drawImage(this.sprites[c], x - half, y - half, half * 2, half * 2);
+    g.drawImage(this.gloss, x - half, y - half, half * 2, half * 2);
+  },
+  powerIcon(g, pw, x, y, t) {
+    const P = POWERS[pw];
+    g.save(); g.globalCompositeOperation = 'lighter'; const a = 0.5 + 0.5 * Math.sin(t * 6 + x * 0.05);
+    const gg = g.createRadialGradient(x, y, BR * 0.6, x, y, BR * 1.6); gg.addColorStop(0, 'rgba(255,230,150,0)'); gg.addColorStop(0.6, `rgba(255,230,150,${0.25 + a * 0.3})`); gg.addColorStop(1, 'rgba(255,230,150,0)'); g.fillStyle = gg; g.fillRect(x - BR * 1.7, y - BR * 1.7, BR * 3.4, BR * 3.4);
+    g.restore();
+    g.strokeStyle = goldFill(g, y - BR, y + BR); g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, BR + 1, 0, TAU); g.stroke();
+    g.fillStyle = 'rgba(20,10,4,.75)'; g.beginPath(); g.arc(x, y, 8.5, 0, TAU); g.fill();
+    g.strokeStyle = P.col; g.fillStyle = P.col; g.lineWidth = 1.8; g.lineCap = 'round'; g.beginPath();
+    if (pw === 'slow') { g.moveTo(x - 4, y - 5); g.lineTo(x + 4, y - 5); g.lineTo(x - 4, y + 5); g.lineTo(x + 4, y + 5); g.closePath(); g.stroke(); }
+    else if (pw === 'back') { g.arc(x, y, 4.5, -0.3, Math.PI * 1.3); g.stroke(); g.beginPath(); g.moveTo(x + 4.4, y - 4); g.lineTo(x + 4.6, y + 0.5); g.lineTo(x + 0.5, y - 1); g.closePath(); g.fill(); }
+    else if (pw === 'bomb') { for (let k = 0; k < 8; k++) { const a = k * TAU / 8; g.moveTo(x + Math.cos(a) * 2, y + Math.sin(a) * 2); g.lineTo(x + Math.cos(a) * 6, y + Math.sin(a) * 6); } g.stroke(); }
+    else star(g, x, y, 6);
+  },
 
   // ---------- simulation ----------
   positions() { for (const b of this.balls) { const p = this.at(b.s); b.x = p[0]; b.y = p[1]; } },
   update(dt) {
-    this.t += dt; this.stateT += dt; this.cool -= dt;
-    for (const f of this.fx) { f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 260 * dt; }
+    this.t += dt; this.stateT += dt; this.cool -= dt; this.shake = Math.max(0, this.shake - dt * 2.5); this.recoil = Math.max(0, this.recoil - dt * 6);
+    this.shownScore = Math.min(this.score, this.shownScore + Math.max(1, (this.score - this.shownScore) * dt * 8));
+    for (const f of this.fx) { f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.g || 260) * dt; f.rot = (f.rot || 0) + (f.vr || 0) * dt; }
     this.fx = this.fx.filter(f => f.t < f.life);
-    for (const w of this.words) w.t += dt; this.words = this.words.filter(w => w.t < 1.4);
+    for (const r of this.rings) r.t += dt; this.rings = this.rings.filter(r => r.t < r.life);
+    for (const b of this.bolts) b.t += dt; this.bolts = this.bolts.filter(b => b.t < 0.35);
+    for (const w of this.words) w.t += dt; this.words = this.words.filter(w => w.t < 1.5);
+    for (const s of this.shots) { s.trail.unshift([s.x, s.y]); if (s.trail.length > 7) s.trail.pop(); }
     if (this.state === 'reveal') { this.updateReveal(dt); return; }
-    if (this.state === 'won') { if (this.stateT > 1.4) this.beginReveal(); return; }
+    if (this.state === 'won') { this.updateBonus(dt); return; }
     if (this.state === 'lost') {
       for (const b of this.balls) b.s += 700 * dt;
       const before = this.balls.length; this.balls = this.balls.filter(b => b.s < this.L);
@@ -159,6 +231,7 @@ const Puzzle = {
     }
     if (this.state === 'retry') return;
     const B = this.balls;
+    this.slowT = Math.max(0, this.slowT - dt); this.backT = Math.max(0, this.backT - dt);
     // keyboard aiming
     if (Input.held('left') || Input.held('right')) { const m = this.muzzle(), a = m.a + (Input.held('left') ? -1 : 1) * dt * 2.2; this.aim = { x: this.center.x + Math.cos(a) * 200, y: this.center.y + Math.sin(a) * 200 }; this.hover = true; }
     if (Input.hit('a')) this.fire();
@@ -166,20 +239,28 @@ const Puzzle = {
     // the back of the string is pushed along; anything it touches gets pushed too
     if (B.length) {
       const front = B[B.length - 1].s, k = front / this.L;
-      let v = this.state === 'roll' ? 300 : this.speed;
-      if (this.state === 'roll' && front > this.L * 0.24) { this.state = 'play'; this.stateT = 0; }
-      if (this.state === 'play') { if (k > 0.78) v *= 0.38; else if (k > 0.66) v *= 0.7; }   // slow right down near the vault
-      B[0].s += v * dt;
+      let v = this.state === 'roll' ? 340 : this.speed;
+      if (this.state === 'roll' && front > this.L * 0.22) { this.state = 'play'; this.stateT = 0; }
+      if (this.state === 'play') {
+        if (k > 0.8) v *= 0.36; else if (k > 0.68) v *= 0.65;   // slow right down near the vault
+        if (this.slowT > 0) v *= 0.35;
+        if (k > 0.8) { this.beat -= dt; if (this.beat <= 0) { this.beat = lerp(0.9, 0.45, (k - 0.8) / 0.2); const t = Sfx.now(); Sfx.tone(t, 0.12, { f: 70, f2: 50, gain: 0.12 }); Sfx.tone(t + 0.14, 0.1, { f: 65, f2: 48, gain: 0.08 }); } }
+      }
+      if (this.backT > 0 && this.state === 'play') {   // reverse: the back section rolls backwards
+        let e = 0; while (e + 1 < B.length && B[e + 1].s - B[e].s <= BD + 0.5) e++;
+        const m = 120 * dt * Math.min(1, this.backT * 2); for (let j = 0; j <= e; j++) B[j].s -= m;
+      } else B[0].s += v * dt;
     }
-    for (let j = 1; j < B.length; j++) { const need = B[j - 1].s + BD - B[j].s; if (need > 0) B[j].s += Math.min(need, 420 * dt); }
-    // a gap whose two ends match pulls the front part back to close it (that's how combos happen)
+    for (let j = 1; j < B.length; j++) { const need = B[j - 1].s + BD - B[j].s; if (need > 0) B[j].s += Math.min(need, 460 * dt); }
+    // a gap whose two ends match pulls the front part back to close it (that's how chain reactions happen)
     for (let k = 1; k < B.length; k++) {
       const gap = B[k].s - B[k - 1].s;
       if (gap > BD + 0.5 && B[k].c === B[k - 1].c && B[k].s > 0) {
         let e = k; while (e + 1 < B.length && B[e + 1].s - B[e].s <= BD + 0.5) e++;
-        const m = Math.min(520 * dt, gap - BD);
+        B[k].pull = (B[k].pull || 0) + dt * 900;
+        const m = Math.min((380 + B[k].pull) * dt, gap - BD);
         for (let j = k; j <= e; j++) B[j].s -= m;
-        if (gap - BD - m <= 0.01) { Sfx.tone(Sfx.now(), 0.06, { f: 1200, gain: 0.04 }); if (this.match(k, B[k].combo || 1)) break; }
+        if (gap - BD - m <= 0.01) { delete B[k].pull; Sfx.tone(Sfx.now(), 0.07, { f: 1400, gain: 0.05 }); this.shake = Math.max(this.shake, 0.25); if (this.match(k, B[k].combo || 1)) break; }
       }
     }
     this.positions();
@@ -196,10 +277,29 @@ const Puzzle = {
     // a newly landed jewel checks for a match once it has settled in
     for (const b of B) if (b.check !== undefined) { b.check -= dt; if (b.check <= 0) { delete b.check; const i = B.indexOf(b); if (i >= 0 && this.match(i, 0)) break; } }
     if (this.state === 'play' || this.state === 'roll') {
-      if (!B.length) { this.state = 'won'; this.stateT = 0; Sfx.success(); this.words.push({ s: 'Beautiful!', x: 480, y: 250, t: 0, big: true }); Collection.win(this.lvl); }
-      else if (B[B.length - 1].s >= this.L) { this.state = 'lost'; this.stateT = 0; Sfx.tone(Sfx.now(), 0.7, { f: 330, f2: 160, type: 'triangle', gain: 0.07 }); }
+      if (!this.balls.length) this.win();
+      else if (this.balls[this.balls.length - 1].s >= this.L) {
+        this.state = 'lost'; this.stateT = 0; Sfx.tone(Sfx.now(), 0.7, { f: 330, f2: 160, type: 'triangle', gain: 0.07 });
+        Save.data.tries[this.lvl] = (Save.data.tries[this.lvl] || 0) + 1; Save.write();
+      }
     }
-    if (this.state === 'lost') { Save.data.tries[this.lvl] = (Save.data.tries[this.lvl] || 0) + 1; Save.write(); }
+  },
+  win() {
+    this.state = 'won'; this.stateT = 0; Collection.win(this.lvl);
+    this.words.push({ s: 'Magnificent!', x: 480, y: 230, t: 0, big: true });
+    this.bonus = { s: 0, next: 0, n: 0 };
+    const t = Sfx.now(); [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => Sfx.musicBox(t + i * 0.09, f, i === 0));
+  },
+  // after a win, a ribbon of light races along the empty track to the vault
+  updateBonus(dt) {
+    const Bn = this.bonus; Bn.s += dt * Math.max(900, this.L / 1.2);
+    while (Bn.next < Math.min(Bn.s, this.L)) {
+      const p = this.at(Bn.next); this.score += 5; Bn.n++;
+      for (let k = 0; k < 2; k++) { const a = Math.random() * TAU; this.fx.push({ x: p[0], y: p[1], vx: Math.cos(a) * 60, vy: Math.sin(a) * 60 - 40, t: 0, life: 0.6, g: 60 }); }
+      if (Bn.n % 4 === 0) Sfx.musicBox(Sfx.now(), [1046.5, 1174.66, 1318.5, 1567.98][(Bn.n / 4) % 4], false);
+      Bn.next += 46;
+    }
+    if (Bn.s >= this.L && this.stateT > 2.2) this.beginReveal();
   },
   insert(i, sh) {
     const B = this.balls, b = B[i], t = this.tangent(b.s), ahead = (sh.x - b.x) * t[0] + (sh.y - b.y) * t[1] >= 0;
@@ -207,9 +307,22 @@ const Puzzle = {
     if (ahead) { k = i + 1; s = b.s + BD; }
     else if (i === 0 || b.s - B[i - 1].s >= BD * 2) { k = i; s = b.s - BD; }
     else { k = i; s = b.s; }
-    const nb = { s, c: sh.c, x: sh.x, y: sh.y, fx: sh.x, fy: sh.y, ft: 0.1, check: 0.12 };
-    B.splice(k, 0, nb);
+    B.splice(k, 0, { s, c: sh.c, x: sh.x, y: sh.y, fx: sh.x, fy: sh.y, ft: 0.1, check: 0.12, pop: 1 });
     Sfx.tone(Sfx.now(), 0.05, { f: 900, gain: 0.05 }); Sfx.nz(Sfx.now(), 0.05, { f: 3500, gain: 0.05 });
+  },
+  burst(x, y, c, n = 9) {
+    const J = JEWELS[c];
+    for (let k = 0; k < n; k++) { const a = Math.random() * TAU, sp = 80 + Math.random() * 200; this.fx.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 90, t: 0, life: 0.55 + Math.random() * 0.45, shard: k % 2 === 0, col: J.c, vr: (Math.random() - 0.5) * 20 }); }
+    this.rings.push({ x, y, t: 0, life: 0.45, c: J.hi });
+  },
+  remove(list, combo) {
+    let mx = 0, my = 0; const fired = [];
+    for (const g of list) { mx += g.x; my += g.y; this.burst(g.x, g.y, g.c); if (g.pw) fired.push(g); }
+    mx /= list.length; my /= list.length;
+    const pts = list.length * 10 * (combo + 1); this.score += pts;
+    this.words.push({ s: '+' + pts, x: mx, y: my - 4, t: 0, small: true });
+    for (const p of fired) this.power(p);
+    return [mx, my];
   },
   match(i, combo) {
     const B = this.balls, c = B[i].c; let lo = i, hi = i;
@@ -217,33 +330,49 @@ const Puzzle = {
     while (hi < B.length - 1 && B[hi + 1].c === c && B[hi + 1].s - B[hi].s < BD * 1.25) hi++;
     if (hi - lo + 1 < 3) { for (let j = lo; j <= hi; j++) delete B[j].combo; return false; }
     const gone = B.splice(lo, hi - lo + 1);
-    let mx = 0, my = 0;
-    for (const g of gone) {
-      mx += g.x; my += g.y;
-      for (let k = 0; k < 7; k++) { const a = Math.random() * TAU, sp = 60 + Math.random() * 160; this.fx.push({ x: g.x, y: g.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 80, t: 0, life: 0.5 + Math.random() * 0.4, c: JEWELS[c].hi }); }
-    }
-    mx /= gone.length; my /= gone.length;
     if (lo < B.length) B[lo].combo = combo + 1;
+    const [mx, my] = this.remove(gone, combo);
+    this.shake = Math.max(this.shake, 0.3 + combo * 0.25 + (gone.length > 3 ? 0.2 : 0));
     const t = Sfx.now(), base = [523.25, 659.25, 783.99, 1046.5, 1318.5][Math.min(4, combo)];
     [1, 1.26, 1.5].forEach((m, k) => Sfx.musicBox(t + k * 0.06, base * m, k === 0));
-    if (combo >= 1) this.words.push({ s: combo >= 3 ? 'Spectacular!' : combo === 2 ? 'Wonderful!' : 'Lovely!', x: mx, y: my - 20, t: 0 });
-    if (!this.balls.some(b => b.c === this.cur)) this.cur = this.pickColor();
-    if (!this.balls.some(b => b.c === this.next)) this.next = this.pickColor();
+    Sfx.nz(t, 0.25, { type: 'highpass', f: 5000, gain: 0.05 });
+    if (combo >= 1) { this.words.push({ s: combo >= 3 ? 'Spectacular!' : combo === 2 ? 'Wonderful!' : 'Chain!', x: mx, y: my - 34, t: 0 }); Sfx.bell(0, 0.5 + combo * 0.2); }
+    else if (gone.length >= 5) this.words.push({ s: 'Splendid!', x: mx, y: my - 34, t: 0 });
+    this.fixHand();
     return true;
+  },
+  fixHand() { const has = c => this.balls.some(b => b.c === c); if (!has(this.cur)) this.cur = this.pickColor(); if (!has(this.next)) this.next = this.pickColor(); },
+  power(p) {
+    const P = POWERS[p.pw]; this.words.push({ s: P.word, x: clamp(p.x, 120, 840), y: clamp(p.y - 50, 90, 480), t: 0, big2: true });
+    const t = Sfx.now();
+    if (p.pw === 'slow') { this.slowT = 7; Sfx.tone(t, 0.8, { f: 880, f2: 220, type: 'triangle', gain: 0.06 }); }
+    else if (p.pw === 'back') { this.backT = 2.6; Sfx.tone(t, 0.6, { f: 300, f2: 700, type: 'triangle', gain: 0.06 }); }
+    else if (p.pw === 'bomb') {
+      this.shake = 1; Sfx.nz(t, 0.6, { type: 'lowpass', f: 900, f2: 120, gain: 0.35 }); Sfx.tone(t, 0.4, { f: 90, f2: 40, gain: 0.2 });
+      this.rings.push({ x: p.x, y: p.y, t: 0, life: 0.6, c: '#ffcf8a', big: true });
+      const hit = this.balls.filter(b => b.s >= 0 && Math.hypot(b.x - p.x, b.y - p.y) < 90);
+      if (hit.length) { this.balls = this.balls.filter(b => !hit.includes(b)); this.remove(hit, 0); }
+    } else if (p.pw === 'sparkle') {   // nearby jewels of the same colour sparkle away
+      const hit = this.balls.filter(b => b.s >= 0 && b.c === p.c).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)).slice(0, 10);
+      for (const h of hit) this.bolts.push({ x0: p.x, y0: p.y, x1: h.x, y1: h.y, t: 0 });
+      hit.forEach((h, k) => Sfx.musicBox(t + k * 0.04, 1046.5 * Math.pow(1.122, k), false));
+      if (hit.length) { this.balls = this.balls.filter(b => !hit.includes(b)); this.remove(hit, 0); }
+    }
+    this.fixHand();
   },
   fire() {
     if (this.state !== 'play' && this.state !== 'roll') return;
     if (this.cool > 0 || this.shots.length > 1) return;
-    const m = this.muzzle(), sp = 980;
-    this.shots.push({ x: m.x, y: m.y, vx: Math.cos(m.a) * sp, vy: Math.sin(m.a) * sp, c: this.cur });
-    this.cur = this.next; this.next = this.pickColor(); this.cool = 0.16; this.firstShot = false; Save.data.shot = 1;
-    Sfx.nz(Sfx.now(), 0.08, { type: 'bandpass', f: 1800, f2: 600, gain: 0.08 });
+    const m = this.muzzle(), sp = 1050;
+    this.shots.push({ x: m.x, y: m.y, vx: Math.cos(m.a) * sp, vy: Math.sin(m.a) * sp, c: this.cur, trail: [] });
+    this.cur = this.next; this.next = this.pickColor(); this.cool = 0.15; this.firstShot = false; this.recoil = 1;
+    const t = Sfx.now(); Sfx.nz(t, 0.08, { type: 'bandpass', f: 1800, f2: 600, gain: 0.09 }); Sfx.tone(t, 0.06, { f: 220, f2: 140, gain: 0.06 });
   },
-  swap() { if (this.state !== 'play' && this.state !== 'roll') return; [this.cur, this.next] = [this.next, this.cur]; Sfx.select(); },
-  // the dotted guide: where a jewel fired now would land
+  swap() { if (this.state !== 'play' && this.state !== 'roll') return; [this.cur, this.next] = [this.next, this.cur]; this.swapHint = 1; this.swapped = true; Sfx.select(); },
+  // the guide: where a jewel fired now would land
   guide() {
     const m = this.muzzle(), dx = Math.cos(m.a), dy = Math.sin(m.a), pts = []; let x = m.x, y = m.y, hit = null;
-    for (let d = 0; d < 1100; d += 6) {
+    for (let d = 0; d < 1200; d += 6) {
       x += dx * 6; y += dy * 6; if (x < 0 || x > VW || y < 0 || y > VH) break;
       for (const b of this.balls) if (b.s >= 0 && (b.x - x) ** 2 + (b.y - y) ** 2 < (BD * 0.9) ** 2) { hit = b; break; }
       if (hit) break; if (d % 18 === 0) pts.push([x, y]);
@@ -269,95 +398,142 @@ const Puzzle = {
   draw(g) {
     this.ui = [];
     if (this.state === 'reveal') { this.drawReveal(g); return; }
-    g.drawImage(this.board, 0, 0, VW, VH);
-    const B = this.balls, t = this.t;
-    // danger glow at the vault as the string gets close
-    if (B.length) {
+    const t = this.t, B = this.balls, dt = 1 / 60;
+    g.save();
+    if (this.shake > 0) { const s = this.shake * this.shake * 7; g.translate((Math.random() - 0.5) * s, (Math.random() - 0.5) * s); }
+    g.drawImage(this.board, -10, -10, VW + 20, VH + 20);
+    const e = this.at(this.L);
+    if (B.length) {   // the vault glows red as the string gets close
       const k = B[B.length - 1].s / this.L;
-      if (k > 0.66) { const e = this.at(this.L), a = clamp((k - 0.66) / 0.3, 0, 1) * (0.55 + 0.45 * Math.sin(t * 6)); const gg = g.createRadialGradient(e[0], e[1], 10, e[0], e[1], 70); gg.addColorStop(0, `rgba(255,80,60,${0.5 * a})`); gg.addColorStop(1, 'rgba(255,80,60,0)'); g.fillStyle = gg; g.fillRect(e[0] - 70, e[1] - 70, 140, 140); }
+      if (k > 0.66) { const a = clamp((k - 0.66) / 0.3, 0, 1) * (0.55 + 0.45 * Math.sin(t * 6)); const gg = g.createRadialGradient(e[0], e[1], 10, e[0], e[1], 80); gg.addColorStop(0, `rgba(255,70,50,${0.55 * a})`); gg.addColorStop(1, 'rgba(255,70,50,0)'); g.fillStyle = gg; g.fillRect(e[0] - 80, e[1] - 80, 160, 160); }
     }
-    // aim guide
+    if (this.bonus) {   // the light ribbon after a win
+      const s1 = Math.min(this.bonus.s, this.L);
+      g.save(); g.globalCompositeOperation = 'lighter';
+      for (let s = Math.max(0, s1 - 220); s < s1; s += 6) { const p = this.at(s), a = (s - (s1 - 220)) / 220; g.fillStyle = `rgba(255,236,170,${0.5 * a})`; g.beginPath(); g.arc(p[0], p[1], 6 + 8 * a, 0, TAU); g.fill(); }
+      g.restore();
+    }
+    // aim guide: a fine string of light toward the landing spot
     const showGuide = this.aiming || (this.hover && Input.lastDevice !== 'touch') || this.firstShot;
     if ((this.state === 'play' || this.state === 'roll') && showGuide) {
-      const G = this.guide();
-      G.pts.forEach((p, i) => { g.fillStyle = `rgba(255,240,200,${0.55 - i * 0.008})`; g.beginPath(); g.arc(p[0], p[1], 2.4, 0, TAU); g.fill(); });
-      if (G.hit) { g.strokeStyle = 'rgba(255,240,200,.8)'; g.lineWidth = 2; g.beginPath(); g.arc(G.hit.x, G.hit.y, BR + 4, 0, TAU); g.stroke(); }
+      const G = this.guide(), col = JEWELS[this.cur].hi;
+      g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = col;
+      G.pts.forEach((p, i) => { g.globalAlpha = Math.max(0.1, 0.6 - i * 0.008); g.beginPath(); g.arc(p[0], p[1], 2.6, 0, TAU); g.fill(); });
+      g.restore();
+      if (G.hit) { g.strokeStyle = col; g.lineWidth = 2.5; g.globalAlpha = 0.6 + 0.3 * Math.sin(t * 8); g.beginPath(); g.arc(G.hit.x, G.hit.y, BR + 5, 0, TAU); g.stroke(); g.globalAlpha = 1; }
     }
     // the string of jewels (hidden inside the jewel box until they come out)
     for (const b of B) {
       if (b.s < -2) continue;
-      let x = b.x, y = b.y;
-      if (b.ft > 0) { b.ft -= 1 / 60; const k = clamp(1 - b.ft / 0.1, 0, 1); x = lerp(b.fx, b.x, k); y = lerp(b.fy, b.y, k); }
-      g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(x + 2, y + 4, BR, BR * 0.8, 0, 0, TAU); g.fill();
-      this.jewel(g, b.c, x, y);
+      let x = b.x, y = b.y, r = BR;
+      if (b.ft > 0) { b.ft -= dt; const k = clamp(1 - b.ft / 0.1, 0, 1); x = lerp(b.fx, b.x, k); y = lerp(b.fy, b.y, k); }
+      if (b.pop > 0) { b.pop = Math.max(0, b.pop - dt * 4); r = BR * (1 + Math.sin(b.pop * Math.PI) * 0.18); }
+      if (b.s < 24) r *= clamp(0.4 + b.s / 40, 0.4, 1);
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(x + 2, y + 4, r, r * 0.8, 0, 0, TAU); g.fill();
+      this.jewel(g, b.c, x, y, r, b.s / BR);
+      if (b.pw) this.powerIcon(g, b.pw, x, y, t);
     }
-    // jewel box lid drawn over the first few pixels of track
+    // the jewel box the string rolls out of
     const s0 = this.at(0), t0 = this.tangent(4), a0 = Math.atan2(t0[1], t0[0]);
-    g.save(); g.translate(s0[0], s0[1]); g.rotate(a0); g.fillStyle = '#5a1420'; roundRect(g, -42, -28, 46, 56, 6); g.fill(); g.strokeStyle = brassGrad(g, -42, -28, 4, 28); g.lineWidth = 3; roundRect(g, -42, -28, 46, 56, 6); g.stroke(); g.fillStyle = '#e4c26a'; g.fillRect(-22, -4, 8, 8); g.restore();
-    // shots
-    for (const s of this.shots) this.jewel(g, s.c, s.x, s.y);
-    // launcher: a brass jeweler's turret
+    g.save(); g.translate(s0[0], s0[1]); g.rotate(a0);
+    g.fillStyle = 'rgba(0,0,0,.45)'; roundRect(g, -44, -27, 50, 60, 7); g.fill();
+    g.fillStyle = '#5a1420'; roundRect(g, -46, -30, 50, 60, 7); g.fill(); g.strokeStyle = goldFill(g, -30, 30); g.lineWidth = 3.5; roundRect(g, -46, -30, 50, 60, 7); g.stroke();
+    g.fillStyle = goldFill(g, -6, 6); g.fillRect(-26, -5, 10, 10); g.restore();
+    // shots, with a sparkling trail
+    for (const s of this.shots) {
+      g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = JEWELS[s.c].hi; s.trail.forEach((p, i) => { g.globalAlpha = 0.35 * (1 - i / 7); g.beginPath(); g.arc(p[0], p[1], BR * (1 - i / 9), 0, TAU); g.fill(); }); g.restore();
+      this.jewel(g, s.c, s.x, s.y, BR, t * 12);
+    }
+    // launcher: a brass jeweller's turret
     const c = this.center, m = this.muzzle();
-    g.save(); g.translate(c.x, c.y); g.rotate(m.a);
-    g.fillStyle = 'rgba(0,0,0,.35)'; roundRect(g, -6, -15, 52, 34, 10); g.fill();
-    g.fillStyle = brassGrad(g, 0, -16, 0, 16); roundRect(g, -8, -16, 52, 32, 10); g.fill();
-    g.strokeStyle = 'rgba(70,40,10,.6)'; g.lineWidth = 1.5; roundRect(g, -8, -16, 52, 32, 10); g.stroke();
+    g.save(); g.translate(c.x, c.y); g.rotate(m.a); g.translate(-this.recoil * 6, 0);
+    g.fillStyle = 'rgba(0,0,0,.4)'; roundRect(g, -4, -14, 54, 34, 11); g.fill();
+    g.fillStyle = goldFill(g, -17, 17); roundRect(g, -8, -17, 56, 34, 11); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.35)'; roundRect(g, -2, -14, 46, 8, 4); g.fill();
+    g.strokeStyle = 'rgba(70,40,10,.6)'; g.lineWidth = 1.5; roundRect(g, -8, -17, 56, 34, 11); g.stroke();
+    g.fillStyle = '#2a0d12'; g.beginPath(); g.arc(44, 0, 12, 0, TAU); g.fill();
     g.restore();
-    g.fillStyle = brassGrad(g, c.x - 28, c.y - 28, c.x + 28, c.y + 28); g.beginPath(); g.arc(c.x, c.y, 28, 0, TAU); g.fill();
-    g.fillStyle = '#2a0d12'; g.beginPath(); g.arc(c.x, c.y, 21, 0, TAU); g.fill();
+    g.fillStyle = goldFill(g, c.y - 30, c.y + 30); g.beginPath(); g.arc(c.x, c.y, 30, 0, TAU); g.fill();
+    g.fillStyle = '#2a0d12'; g.beginPath(); g.arc(c.x, c.y, 22, 0, TAU); g.fill();
     if (this.state === 'play' || this.state === 'roll') {
       this.jewel(g, this.next, c.x, c.y, 11);
-      const bob = Math.sin(t * 5) * 0.8; this.jewel(g, this.cur, m.x, m.y + bob, BR);
+      this.jewel(g, this.cur, m.x, m.y + Math.sin(t * 5) * 0.8, BR);
+      if (this.lvl < 3 || this.swapHint > 0) {   // swap hint arrows for the first few levels
+        this.swapHint = Math.max(0, this.swapHint - dt);
+        g.strokeStyle = `rgba(255,236,190,${0.35 + 0.2 * Math.sin(t * 3)})`; g.lineWidth = 2; g.lineCap = 'round';
+        for (const s of [0, Math.PI]) { g.beginPath(); g.arc(c.x, c.y, 40, s + 0.5, s + 1.4); g.stroke(); const a = s + 1.4; g.beginPath(); g.moveTo(c.x + Math.cos(a) * 40, c.y + Math.sin(a) * 40); g.lineTo(c.x + Math.cos(a - 0.2) * 45, c.y + Math.sin(a - 0.2) * 45); g.moveTo(c.x + Math.cos(a) * 40, c.y + Math.sin(a) * 40); g.lineTo(c.x + Math.cos(a - 0.22) * 35, c.y + Math.sin(a - 0.22) * 35); g.stroke(); }
+      }
     }
-    // sparkles and words
-    for (const f of this.fx) { const a = 1 - f.t / f.life; glint(g, f.x, f.y, 2 + a * 3, a); }
+    // effects
+    for (const b of this.bolts) {
+      const a = 1 - b.t / 0.35; g.save(); g.globalCompositeOperation = 'lighter'; g.strokeStyle = `rgba(255,245,200,${a})`; g.lineWidth = 2.5; g.beginPath(); g.moveTo(b.x0, b.y0);
+      for (let k = 1; k < 6; k++) { const u = k / 6; g.lineTo(lerp(b.x0, b.x1, u) + (Math.random() - 0.5) * 14, lerp(b.y0, b.y1, u) + (Math.random() - 0.5) * 14); } g.lineTo(b.x1, b.y1); g.stroke(); g.restore();
+    }
+    for (const r of this.rings) { const k = r.t / r.life, rad = (r.big ? 95 : 30) * (0.3 + k); g.strokeStyle = r.c; g.globalAlpha = 1 - k; g.lineWidth = (r.big ? 8 : 3) * (1 - k) + 1; g.beginPath(); g.arc(r.x, r.y, rad, 0, TAU); g.stroke(); g.globalAlpha = 1; }
+    g.save(); g.globalCompositeOperation = 'lighter';
+    for (const f of this.fx) {
+      const a = 1 - f.t / f.life;
+      if (f.shard) { g.save(); g.translate(f.x, f.y); g.rotate(f.rot); g.globalAlpha = a; g.fillStyle = f.col; g.beginPath(); g.moveTo(0, -5); g.lineTo(3, 0); g.lineTo(0, 5); g.lineTo(-3, 0); g.closePath(); g.fill(); g.restore(); }
+      else glint(g, f.x, f.y, 2 + a * 3, a);
+    }
+    g.restore();
     for (const w of this.words) {
-      const a = w.t < 0.15 ? w.t / 0.15 : clamp((1.4 - w.t) / 0.5, 0, 1), sz = w.big ? 56 : 26;
-      g.save(); g.globalAlpha = a; g.lineWidth = w.big ? 6 : 4; g.strokeStyle = 'rgba(40,16,4,.85)'; g.font = `700 ${sz}px "Cormorant Garamond", Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.strokeText(w.s, w.x, w.y - w.t * 30); g.fillStyle = '#ffe7a8'; g.fillText(w.s, w.x, w.y - w.t * 30); g.restore();
+      const a = w.t < 0.15 ? w.t / 0.15 : clamp((1.5 - w.t) / 0.5, 0, 1), sz = w.big ? 60 : w.big2 ? 34 : w.small ? 18 : 28;
+      const pop = w.t < 0.15 ? 0.6 + 0.4 * (w.t / 0.15) + Math.sin(w.t / 0.15 * Math.PI) * 0.15 : 1;
+      g.save(); g.globalAlpha = a; g.translate(w.x, w.y - w.t * (w.small ? 40 : 26)); g.scale(pop, pop);
+      g.lineWidth = w.big ? 7 : 4; g.strokeStyle = 'rgba(40,16,4,.9)'; g.font = `700 ${sz}px ${w.small ? '"Atkinson Hyperlegible", system-ui' : '"Cormorant Garamond", Georgia, serif'}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.strokeText(w.s, 0, 0); g.fillStyle = w.small ? '#fff7dc' : goldFill(g, -sz / 2, sz / 2); g.fillText(w.s, 0, 0); g.restore();
     }
-    // header: level and what it wins
-    text(g, `Level ${this.lvl + 1}`, 480, 24, 20, '#f6e7c1', 'center', 700, 'serif');
-    this.drawPrizes(g);
-    if (this.firstShot && this.lvl === 0 && this.state !== 'lost') {
-      const msg = IS_TOUCH || Input.lastDevice === 'touch' ? 'Tap where you want the jewel to go.  Match 3 of a kind!' : 'Click where you want the jewel to go.  Match 3 of a kind!';
-      g.fillStyle = 'rgba(20,10,4,.82)'; roundRect(g, 230, 498, 500, 34, 17); g.fill(); text(g, msg, 480, 516, 16, '#fbefd3', 'center', 700);
-    } else if (this.stateT < 3 && this.state === 'play' && this.tries > 0) {
-      g.fillStyle = 'rgba(20,10,4,.78)'; roundRect(g, 300, 498, 360, 34, 17); g.fill(); text(g, 'A little slower this time. You’ve got this!', 480, 516, 16, '#fbefd3', 'center', 700);
+    g.restore();
+    this.drawHeader(g);
+    if (this.slowT > 0 || this.backT > 0) {
+      const lbl = this.backT > 0 ? 'Reversing' : 'Slowed down', frac = this.backT > 0 ? this.backT / 2.6 : this.slowT / 7;
+      g.fillStyle = 'rgba(20,10,4,.8)'; roundRect(g, 400, 72, 160, 24, 12); g.fill(); g.fillStyle = POWERS[this.backT > 0 ? 'back' : 'slow'].col; roundRect(g, 406, 89, 148 * frac, 3, 1.5); g.fill();
+      text(g, lbl, 480, 82, 13, '#fbefd3', 'center', 700);
     }
+    if (this.firstShot && this.lvl === 0 && this.state !== 'lost') this.banner(g, IS_TOUCH || Input.lastDevice === 'touch' ? 'Tap where you want the jewel to go.  Match 3 of a kind!' : 'Click where you want the jewel to go.  Match 3 of a kind!', 500);
+    else if (this.stateT < 3 && this.state === 'play' && this.tries > 0) this.banner(g, 'A little slower this time. You’ve got this!', 360);
+    else if (this.lvl === 1 && this.stateT < 5 && this.state === 'play' && !this.swapped) this.banner(g, 'Tip: tap the middle to swap jewels. Gold-ringed jewels are magic!', 560);
     if (this.state === 'lost' && !this.balls.length) { this.state = 'retry'; this.stateT = 0; }
     if (this.state === 'retry') this.drawRetry(g);
   },
-  drawPrizes(g) {
-    const x0 = 14, y0 = VH - 104;
-    g.fillStyle = 'rgba(20,10,4,.6)'; roundRect(g, x0, y0, 186, 92, 12); g.fill();
-    text(g, 'Win this level to collect', x0 + 93, y0 + 15, 12, '#e8d3a0', 'center', 700);
+  banner(g, msg, w) { const y = this.center.y > 400 ? 106 : 514; g.fillStyle = 'rgba(20,10,4,.88)'; roundRect(g, 480 - w / 2, y - 17, w, 34, 17); g.fill(); g.strokeStyle = 'rgba(240,200,110,.45)'; g.lineWidth = 1; roundRect(g, 480 - w / 2, y - 17, w, 34, 17); g.stroke(); text(g, msg, 480, y, 15, '#fbefd3', 'center', 700); },
+  drawHeader(g) {
+    // a gilt cartouche at the top centre: level, score and the pieces this level wins
+    const w = 300, x0 = 480 - w / 2, y0 = 6, h = 56;
+    g.fillStyle = 'rgba(0,0,0,.45)'; roundRect(g, x0 + 2, y0 + 4, w, h, 12); g.fill();
+    g.fillStyle = goldFill(g, y0, y0 + h); roundRect(g, x0, y0, w, h, 12); g.fill();
+    g.fillStyle = '#1a0d08'; roundRect(g, x0 + 3, y0 + 3, w - 6, h - 6, 10); g.fill();
+    goldText(g, `Level ${this.lvl + 1}`, x0 + 58, y0 + 20, 20);
+    text(g, Math.round(this.shownScore).toLocaleString(), x0 + 58, y0 + 41, 14, 'rgba(244,234,214,.9)', 'center', 700);
+    g.fillStyle = 'rgba(240,200,110,.35)'; g.fillRect(x0 + 112, y0 + 10, 1, h - 20);
     this.prizes.forEach((e, k) => {
-      const cx = x0 + 26 + k * 45, base = y0 + 80;
-      g.fillStyle = 'rgba(255,220,150,.08)'; g.fillRect(cx - 20, base - 52, 40, 54);
-      drawPiece(g, e, cx, base, 40, 50, !Collection.has(e) || this.state !== 'won');
+      const cx = x0 + 144 + k * 42, vg = g.createLinearGradient(0, y0 + 8, 0, y0 + h - 8); vg.addColorStop(0, '#d8c39a'); vg.addColorStop(1, '#9c8460');
+      g.fillStyle = vg; roundRect(g, cx - 19, y0 + 9, 38, h - 18, 4); g.fill();
+      drawPiece(g, e, cx, y0 + h - 11, 34, 34, this.state !== 'won');
     });
   },
   drawRetry(g) {
-    g.fillStyle = 'rgba(10,5,2,.55)'; g.fillRect(0, 0, VW, VH);
-    g.fillStyle = '#f4ecd9'; roundRect(g, 300, 170, 360, 190, 16); g.fill();
-    g.strokeStyle = '#b8924a'; g.lineWidth = 2; roundRect(g, 308, 178, 344, 174, 10); g.stroke();
-    text(g, 'So close!', 480, 214, 34, '#2a1e12', 'center', 700, 'serif');
-    text(g, 'Let’s try again. It’ll go a little slower.', 480, 252, 16, '#4a3a26', 'center', 600);
-    Show.button.call({ ui: this.ui }, g, 480, 308, 'Try again', () => { Sfx.select(); this.start(this.lvl); }, true, 0.5 + 0.5 * Math.sin(this.t * 3));
+    g.fillStyle = 'rgba(10,5,2,.6)'; g.fillRect(0, 0, VW, VH);
+    g.fillStyle = 'rgba(0,0,0,.5)'; roundRect(g, 304, 176, 360, 196, 14); g.fill();
+    g.fillStyle = goldFill(g, 170, 366); roundRect(g, 300, 170, 360, 196, 14); g.fill();
+    g.fillStyle = Decor.pat(g, 'black'); roundRect(g, 305, 175, 350, 186, 11); g.fill();
+    goldText(g, 'So close!', 480, 214, 36);
+    text(g, 'Let’s try again. It’ll go a little slower.', 480, 254, 16, 'rgba(244,234,214,.9)', 'center', 600);
+    grandButton(this.ui, g, 480, 312, 'Try again', () => { Sfx.select(); this.start(this.lvl); }, true, 0.5 + 0.5 * Math.sin(this.t * 3));
   },
 
-  // ---------- the reveal: the pieces you just won come out of the dark ----------
+  // ---------- the reveal: the pieces you just won come out of the dark, onto plinths in the hall ----------
   beginReveal() {
-    this.state = 'reveal'; this.stateT = 0;
-    this.reveal = { t: 0, shown: 0, flash: this.prizes.map(() => 0), next: 0.6 };
+    this.state = 'reveal'; this.stateT = 0; this.bonus = null;
+    this.reveal = { t: 0, shown: 0, flash: this.prizes.map(() => 0), next: 0.7 };
     for (const e of this.prizes) Assets.img('assets/b/' + e.b.id + '.webp');
   },
   updateReveal(dt) {
     const R = this.reveal; R.t += dt;
-    for (let k = 0; k < R.flash.length; k++) R.flash[k] = Math.max(0, R.flash[k] - dt * 1.4);
+    for (let k = 0; k < R.flash.length; k++) R.flash[k] = Math.max(0, R.flash[k] - dt * 1.2);
     if (R.shown < this.prizes.length && R.t >= R.next) {
-      R.flash[R.shown] = 1; R.shown++; R.next = R.t + 0.95;
+      R.flash[R.shown] = 1; R.shown++; R.next = R.t + 1.0;
       const t = Sfx.now(), root = [523.25, 587.33, 659.25, 783.99][(R.shown - 1) % 4];
       [1, 1.25, 1.5, 2].forEach((m, k) => Sfx.musicBox(t + k * 0.08, root * m, k === 0));
       Sfx.lightSwitch();
@@ -366,42 +542,39 @@ const Puzzle = {
     if (Input.hit('b')) Game.toCollection(this.prizes[0]);
   },
   revealLayout() {
-    const n = this.prizes.length, w = Math.min(210, 880 / n), x0 = 480 - (n * w) / 2;
-    return this.prizes.map((e, k) => ({ e, cx: x0 + w * (k + 0.5), base: 330, mw: w - 24, mh: 190 }));
+    const n = this.prizes.length, w = Math.min(220, 840 / n), x0 = 480 - (n * w) / 2;
+    return this.prizes.map((e, k) => ({ e, cx: x0 + w * (k + 0.5), base: 300, mw: w - 30, mh: 170 }));
   },
   revealTap(x, y) {
     if (this.uiHit(x, y)) return;
     const R = this.reveal;
     if (R.shown < this.prizes.length) { R.next = 0; return; }   // tap to hurry it along
-    for (const p of this.revealLayout()) if (Math.abs(x - p.cx) < p.mw / 2 && y > p.base - p.mh && y < p.base + 60) { Game.openShow(p.e, 'reveal'); return; }
+    for (const p of this.revealLayout()) if (Math.abs(x - p.cx) < p.mw / 2 + 10 && y > p.base - p.mh && y < p.base + 120) { Game.openShow(p.e, 'reveal'); return; }
   },
   drawReveal(g) {
-    const R = this.reveal, t = this.t;
-    const bg = g.createRadialGradient(480, 260, 40, 480, 300, 620); bg.addColorStop(0, '#3a1a12'); bg.addColorStop(1, '#0b0504'); g.fillStyle = bg; g.fillRect(0, 0, VW, VH);
-    for (let x = 0; x < VW; x += 34) { const fg = g.createLinearGradient(x, 0, x + 34, 0); fg.addColorStop(0, 'rgba(120,20,30,0)'); fg.addColorStop(0.5, 'rgba(140,28,38,.22)'); fg.addColorStop(1, 'rgba(120,20,30,0)'); g.fillStyle = fg; g.fillRect(x, 0, 34, VH); }
-    text(g, R.shown >= this.prizes.length ? 'New in your collection!' : 'You won…', 480, 64, 38, '#ffe7a8', 'center', 700, 'serif');
-    g.fillStyle = '#e9dcc0'; g.fillRect(60, 332, 840, 6); g.fillStyle = brassGrad(g, 60, 0, 900, 0); g.fillRect(58, 338, 844, 4);
-    this.revealLayout().forEach((p, k) => {
-      const on = k < R.shown, f = R.flash[k];
+    const R = this.reveal, t = this.t, all = R.shown >= this.prizes.length;
+    g.drawImage(Decor.hall(), 0, 0, VW, VH);
+    g.fillStyle = 'rgba(8,2,3,.5)'; g.fillRect(0, 0, VW, VH);
+    goldText(g, all ? 'New in your collection!' : 'You won…', 480, 64, 40);
+    const L = this.revealLayout();
+    L.forEach((p, k) => { if (k < R.shown) Decor.spot(g, p.cx, p.base, p.mw + 30, 0.7 + R.flash[k] * 0.6); });
+    L.forEach((p, k) => {
+      const on = k < R.shown, f = R.flash[k], pw = p.mw * 0.86, ph = 100;
+      g.save(); g.globalAlpha = 0.14; g.translate(0, (p.base + ph) * 2); g.scale(1, -1); Decor.plinth(g, p.cx, p.base, pw, ph); g.restore();
+      Decor.plinth(g, p.cx, p.base, pw, ph);
+      const pop = on ? 1 + f * 0.1 : 1;
+      drawPiece(g, p.e, p.cx, p.base + 2, p.mw * pop, p.mh * pop, !on);
+      if (on && f > 0) { g.save(); g.globalCompositeOperation = 'lighter'; for (let s = 0; s < 8; s++) { const a = s * TAU / 8 + t * 1.5; glint(g, p.cx + Math.cos(a) * p.mw * 0.45 * (1.3 - f), p.base - 80 + Math.sin(a) * 75 * (1.3 - f), 4 + f * 7, f); } g.restore(); }
       if (on) {
-        g.save(); g.globalCompositeOperation = 'lighter';
-        const sg = g.createRadialGradient(p.cx, p.base - 90, 10, p.cx, p.base - 80, 150); sg.addColorStop(0, `rgba(255,220,160,${0.22 + f * 0.4})`); sg.addColorStop(1, 'rgba(255,220,160,0)'); g.fillStyle = sg; g.fillRect(p.cx - 160, p.base - 240, 320, 300); g.restore();
-      }
-      const pop = on ? 1 + f * 0.08 : 1;
-      drawPiece(g, p.e, p.cx, p.base, p.mw * pop, p.mh * pop, !on);
-      if (on && f > 0) { g.save(); g.globalCompositeOperation = 'lighter'; for (let s = 0; s < 6; s++) { const a = s * TAU / 6 + t; glint(g, p.cx + Math.cos(a) * p.mw * 0.4 * (1.2 - f), p.base - 90 + Math.sin(a) * 70 * (1.2 - f), 4 + f * 6, f); } g.restore(); }
-      if (on) {
-        const lines = wrap(g, p.e.b.t, p.mw + 10, '700 21px "Cormorant Garamond", Georgia, serif');
-        lines.slice(0, 2).forEach((ln, i) => text(g, ln, p.cx, p.base + 30 + i * 22, 21, '#fbefd3', 'center', 700, 'serif'));
-        text(g, `${p.e.b.m} · ${p.e.b.y}`, p.cx, p.base + 32 + Math.min(2, lines.length) * 22, 13, '#d9c39a', 'center', 600);
-      } else text(g, '?', p.cx, p.base - 70, 54, 'rgba(230,200,140,.35)', 'center', 700, 'serif');
+        const lines = wrap(g, p.e.b.t, pw * 0.8, '700 16px Georgia, serif');
+        Decor.plaque(g, p.cx, p.base + 50, pw * 0.86, 50, lines.length > 1 ? lines[0] + '…' : lines[0], `${p.e.b.m} · ${p.e.b.y}`, 0.85);
+      } else goldText(g, '?', p.cx, p.base - 70, 54);
     });
-    if (R.shown >= this.prizes.length) {
-      const k = 0.5 + 0.5 * Math.sin(t * 3);
-      const done = Collection.allDone();
-      Show.button.call({ ui: this.ui }, g, 600, 488, done ? 'Play again' : `Play level ${this.lvl + 2}`, () => Game.playNext(), true, k);
-      Show.button.call({ ui: this.ui }, g, 350, 488, 'See my collection', () => Game.toCollection(this.prizes[0]), false);
-      text(g, 'Tap a piece to take a closer look', 480, 440, 14, 'rgba(240,220,180,.7)', 'center', 600);
-    }
+    if (all) {
+      const k = 0.5 + 0.5 * Math.sin(t * 3), done = Collection.allDone();
+      grandButton(this.ui, g, 604, 494, done ? 'Play again' : `Play level ${this.lvl + 2}`, () => Game.playNext(), true, k, 240);
+      grandButton(this.ui, g, 356, 494, 'See my collection', () => Game.toCollection(this.prizes[0]), false, 0, 240);
+      text(g, 'Tap a piece to take a closer look', 480, 440, 14, 'rgba(240,220,180,.75)', 'center', 600);
+    } else text(g, 'Tap to hurry', 480, 494, 13, 'rgba(240,220,180,.5)', 'center', 600);
   },
 };

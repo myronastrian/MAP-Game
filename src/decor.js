@@ -1,0 +1,160 @@
+// Opening Rounds — the grand hall: marble, gilt, damask and spotlights, shared by the collection screens.
+'use strict';
+const GOLD = ['#fff3c4', '#f0cf73', '#c9952e', '#8a5a14'];
+function goldFill(g, y0, y1) { const gr = g.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, GOLD[0]); gr.addColorStop(0.35, GOLD[1]); gr.addColorStop(0.7, GOLD[2]); gr.addColorStop(1, GOLD[3]); return gr; }
+// engraved gold lettering with a soft drop shadow
+function goldText(g, s, x, y, size, align = 'center', weight = 700, font = 'serif') {
+  const fam = font === 'serif' ? '"Cormorant Garamond", "Playfair Display", Georgia, serif' : '"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif';
+  g.font = `${weight} ${size}px ${fam}`; g.textAlign = align; g.textBaseline = 'middle';
+  g.fillStyle = 'rgba(0,0,0,.55)'; g.fillText(s, x + 1, y + 2);
+  g.fillStyle = goldFill(g, y - size * 0.5, y + size * 0.5); g.fillText(s, x, y);
+}
+const Decor = {
+  _marble: {}, _hall: null, pats: new Map(), motes: [],
+  marble(kind = 'white') {
+    if (this._marble[kind]) return this._marble[kind];
+    const c = document.createElement('canvas'), S = 320; c.width = c.height = S; const g = c.getContext('2d'), R = rng(kind === 'white' ? 11 : kind === 'black' ? 23 : 37);
+    const base = { white: '#eee8de', black: '#15100f', green: '#123a2e' }[kind];
+    g.fillStyle = base; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 260; i++) { const x = R() * S, y = R() * S, r = 10 + R() * 50; const gr = g.createRadialGradient(x, y, 0, x, y, r); const dark = kind === 'white'; gr.addColorStop(0, dark ? `rgba(150,140,128,${0.05 + R() * 0.05})` : `rgba(255,255,255,${0.02 + R() * 0.03})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+    const vein = (col, w, n) => {
+      for (let k = 0; k < n; k++) {
+        let x = R() * S, y = R() * S, a = R() * TAU; g.strokeStyle = col; g.lineWidth = w * (0.4 + R()); g.beginPath(); g.moveTo(x, y);
+        for (let s = 0; s < 40; s++) { a += (R() - 0.5) * 0.9; x += Math.cos(a) * 9; y += Math.sin(a) * 9; g.lineTo(x, y); }
+        g.stroke();
+      }
+    };
+    if (kind === 'white') { vein('rgba(110,100,92,.28)', 1.4, 10); vein('rgba(170,140,90,.25)', 0.8, 6); vein('rgba(90,85,80,.18)', 3, 4); }
+    else { vein('rgba(240,220,170,.20)', 0.9, 9); vein('rgba(255,255,255,.08)', 2.5, 5); }
+    return (this._marble[kind] = c);
+  },
+  pat(g, kind) { const k = kind; if (!this.pats.has(k)) this.pats.set(k, g.createPattern(this.marble(kind), 'repeat')); return this.pats.get(k); },
+
+  // ---------- the hall itself (drawn once) ----------
+  hall() {
+    if (this._hall) return this._hall;
+    const S = 2, c = document.createElement('canvas'); c.width = VW * S; c.height = VH * S; const g = c.getContext('2d'); g.scale(S, S);
+    const FLOOR = 352, RAIL = 318;
+    // damask wall
+    const wall = g.createLinearGradient(0, 0, 0, RAIL); wall.addColorStop(0, '#4c0d15'); wall.addColorStop(0.55, '#3a0910'); wall.addColorStop(1, '#25050a'); g.fillStyle = wall; g.fillRect(0, 0, VW, RAIL);
+    for (let row = 0, y = 44; y < RAIL; y += 52, row++) for (let x = (row % 2) * 26 - 26; x < VW + 30; x += 52) this.damask(g, x, y);
+    // the gilded arch niche behind the centre plinth
+    const ax0 = 300, ax1 = 660, ay = 48, ar = (ax1 - ax0) / 2;
+    const arch = (inset) => { g.beginPath(); g.moveTo(ax0 + inset, RAIL); g.lineTo(ax0 + inset, ay + ar); g.arc(480, ay + ar, ar - inset, Math.PI, 0); g.lineTo(ax1 - inset, RAIL); g.closePath(); };
+    g.save(); arch(0); g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 24; g.fillStyle = '#1a0306'; g.fill(); g.restore();
+    arch(10); const vel = g.createRadialGradient(480, 170, 20, 480, 200, 260); vel.addColorStop(0, '#7a1626'); vel.addColorStop(0.6, '#3d0811'); vel.addColorStop(1, '#170206'); g.fillStyle = vel; g.fill();
+    g.save(); arch(10); g.clip(); for (let x = ax0; x < ax1; x += 18) { const f = g.createLinearGradient(x, 0, x + 18, 0); f.addColorStop(0, 'rgba(0,0,0,.18)'); f.addColorStop(0.5, 'rgba(255,120,140,.06)'); f.addColorStop(1, 'rgba(0,0,0,.18)'); g.fillStyle = f; g.fillRect(x, ay, 18, RAIL - ay); } g.restore();
+    g.lineWidth = 7; g.strokeStyle = goldFill(g, ay, RAIL); arch(3); g.stroke();
+    g.lineWidth = 1.5; g.strokeStyle = 'rgba(255,240,200,.5)'; arch(0); g.stroke(); g.strokeStyle = 'rgba(60,30,5,.7)'; arch(7); g.stroke();
+    // gilt picture-frame panels either side
+    for (const [x0, x1] of [[86, 262], [698, 874]]) {
+      g.strokeStyle = goldFill(g, 70, 290); g.lineWidth = 4; g.strokeRect(x0, 70, x1 - x0, 220);
+      g.strokeStyle = 'rgba(255,230,170,.25)'; g.lineWidth = 1; g.strokeRect(x0 + 8, 78, x1 - x0 - 16, 204);
+    }
+    // crown moulding with dentils
+    g.fillStyle = goldFill(g, 0, 24); g.fillRect(0, 0, VW, 24);
+    g.fillStyle = 'rgba(80,45,8,.55)'; for (let x = 4; x < VW; x += 14) g.fillRect(x, 13, 8, 8);
+    g.fillStyle = 'rgba(255,245,210,.6)'; g.fillRect(0, 2, VW, 1);
+    const cs = g.createLinearGradient(0, 24, 0, 46); cs.addColorStop(0, 'rgba(0,0,0,.55)'); cs.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = cs; g.fillRect(0, 24, VW, 22);
+    // wainscot: mahogany with gilt rails
+    const wd = g.createLinearGradient(0, RAIL, 0, FLOOR); wd.addColorStop(0, '#3b1a0e'); wd.addColorStop(1, '#1d0b05'); g.fillStyle = wd; g.fillRect(0, RAIL, VW, FLOOR - RAIL);
+    g.fillStyle = goldFill(g, RAIL - 3, RAIL + 4); g.fillRect(0, RAIL - 3, VW, 7);
+    g.strokeStyle = 'rgba(217,170,80,.35)'; g.lineWidth = 1; for (let x = 20; x < VW; x += 120) g.strokeRect(x, RAIL + 10, 100, FLOOR - RAIL - 18);
+    g.fillStyle = goldFill(g, FLOOR - 3, FLOOR + 1); g.fillRect(0, FLOOR - 3, VW, 4);
+    // polished chequered marble floor in perspective
+    const HZ = 160, K = 0.42;
+    const sx = (X, y) => 480 + X * (y - HZ) * K, rowY = d => HZ + 380 / d;
+    for (let d = 2.0, r = 0; rowY(d) < VH + 40 && d > 0.3; r++) {
+      const d2 = d - 0.22, y0 = Math.max(FLOOR, rowY(d)), y1 = rowY(d2);
+      if (y1 > FLOOR) for (let X = -14; X < 14; X++) {
+        g.beginPath(); g.moveTo(sx(X, y0), y0); g.lineTo(sx(X + 1, y0), y0); g.lineTo(sx(X + 1, y1), y1); g.lineTo(sx(X, y1), y1); g.closePath();
+        g.fillStyle = this.pat(g, (X + r) % 2 ? 'black' : 'white'); g.fill();
+      }
+      d = d2;
+    }
+    this.pats.clear();
+    // reflections: the red wall and the arch glow mirrored in the polish
+    const rf = g.createLinearGradient(0, FLOOR, 0, VH); rf.addColorStop(0, 'rgba(60,8,14,.72)'); rf.addColorStop(0.5, 'rgba(40,6,10,.45)'); rf.addColorStop(1, 'rgba(10,2,3,.55)'); g.fillStyle = rf; g.fillRect(0, FLOOR, VW, VH - FLOOR);
+    const ag = g.createRadialGradient(480, FLOOR + 10, 10, 480, FLOOR + 40, 260); ag.addColorStop(0, 'rgba(255,190,120,.16)'); ag.addColorStop(1, 'rgba(255,190,120,0)'); g.fillStyle = ag; g.fillRect(0, FLOOR, VW, VH - FLOOR);
+    // marble columns framing the hall
+    for (const x0 of [0, VW - 66]) this.column(g, x0, 24, 66, FLOOR);
+    // chandelier glow and vignette
+    g.save(); g.globalCompositeOperation = 'lighter'; const ch = g.createRadialGradient(480, 10, 10, 480, 40, 420); ch.addColorStop(0, 'rgba(255,200,130,.22)'); ch.addColorStop(1, 'rgba(255,200,130,0)'); g.fillStyle = ch; g.fillRect(0, 0, VW, VH); g.restore();
+    const vg = g.createRadialGradient(480, 260, 260, 480, 260, 640); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = vg; g.fillRect(0, 0, VW, VH);
+    return (this._hall = c);
+  },
+  damask(g, x, y) {
+    g.save(); g.translate(x, y);
+    g.fillStyle = 'rgba(255,170,140,.055)'; g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 1;
+    for (let k = 0; k < 4; k++) { g.save(); g.rotate(k * Math.PI / 2); g.beginPath(); g.ellipse(0, -10, 4.5, 10, 0, 0, TAU); g.fill(); g.stroke(); g.restore(); }
+    g.beginPath(); g.moveTo(0, -5); g.lineTo(5, 0); g.lineTo(0, 5); g.lineTo(-5, 0); g.closePath(); g.fillStyle = 'rgba(240,190,110,.09)'; g.fill();
+    g.restore();
+  },
+  column(g, x0, y0, w, y1) {
+    g.fillStyle = this.pat(g, 'white'); g.fillRect(x0 + 6, y0 + 34, w - 12, y1 - y0 - 58);
+    const sh = g.createLinearGradient(x0 + 6, 0, x0 + w - 6, 0); sh.addColorStop(0, 'rgba(40,20,10,.55)'); sh.addColorStop(0.35, 'rgba(255,250,240,.12)'); sh.addColorStop(0.6, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(40,20,10,.6)'); g.fillStyle = sh; g.fillRect(x0 + 6, y0 + 34, w - 12, y1 - y0 - 58);
+    g.strokeStyle = 'rgba(90,70,50,.25)'; g.lineWidth = 1.5; for (let x = x0 + 13; x < x0 + w - 8; x += 7) { g.beginPath(); g.moveTo(x, y0 + 38); g.lineTo(x, y1 - 28); g.stroke(); }
+    g.fillStyle = goldFill(g, y0, y0 + 36); g.fillRect(x0, y0, w, 14); g.fillRect(x0 + 3, y0 + 14, w - 6, 20);
+    g.fillStyle = 'rgba(80,45,8,.5)'; g.beginPath(); g.arc(x0 + 12, y0 + 24, 6, 0, TAU); g.arc(x0 + w - 12, y0 + 24, 6, 0, TAU); g.fill();
+    g.fillStyle = goldFill(g, y1 - 26, y1); g.fillRect(x0 + 3, y1 - 24, w - 6, 10); g.fillRect(x0, y1 - 14, w, 14);
+  },
+
+  // ---------- per-frame pieces ----------
+  plinth(g, cx, top, w, h, alpha = 1) {
+    g.save(); g.globalAlpha = alpha;
+    const bw = w * 0.8, bx = cx - bw / 2, bodyTop = top + 18, bodyBot = top + h - 20;
+    g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.ellipse(cx, top + h + 2, w * 0.62, 10, 0, 0, TAU); g.fill();
+    // body
+    g.fillStyle = this.pat(g, 'white'); g.fillRect(bx, bodyTop, bw, bodyBot - bodyTop);
+    const sh = g.createLinearGradient(bx, 0, bx + bw, 0); sh.addColorStop(0, 'rgba(30,15,8,.6)'); sh.addColorStop(0.3, 'rgba(255,248,235,.10)'); sh.addColorStop(0.55, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(30,15,8,.65)'); g.fillStyle = sh; g.fillRect(bx, bodyTop, bw, bodyBot - bodyTop);
+    // top slab + gilt band
+    g.fillStyle = this.pat(g, 'white'); g.fillRect(cx - w / 2, top, w, 12);
+    const ts = g.createLinearGradient(0, top, 0, top + 12); ts.addColorStop(0, 'rgba(255,255,255,.35)'); ts.addColorStop(1, 'rgba(60,40,20,.35)'); g.fillStyle = ts; g.fillRect(cx - w / 2, top, w, 12);
+    g.fillStyle = goldFill(g, top + 12, top + 18); g.fillRect(cx - w / 2 + 5, top + 12, w - 10, 6);
+    // base
+    g.fillStyle = goldFill(g, bodyBot, bodyBot + 6); g.fillRect(cx - w * 0.44, bodyBot, w * 0.88, 6);
+    g.fillStyle = this.pat(g, 'white'); g.fillRect(cx - w * 0.48, bodyBot + 6, w * 0.96, 14);
+    const bs = g.createLinearGradient(0, bodyBot + 6, 0, bodyBot + 20); bs.addColorStop(0, 'rgba(255,255,255,.2)'); bs.addColorStop(1, 'rgba(40,20,10,.5)'); g.fillStyle = bs; g.fillRect(cx - w * 0.48, bodyBot + 6, w * 0.96, 14);
+    g.restore();
+  },
+  // a gilt-framed black plaque with engraved gold lettering
+  plaque(g, cx, cy, w, h, l1, l2, k = 1) {
+    g.fillStyle = 'rgba(0,0,0,.4)'; roundRect(g, cx - w / 2 + 2, cy - h / 2 + 3, w, h, 4 * k); g.fill();
+    g.fillStyle = goldFill(g, cy - h / 2, cy + h / 2); roundRect(g, cx - w / 2, cy - h / 2, w, h, 4 * k); g.fill();
+    g.fillStyle = this.pat(g, 'black'); roundRect(g, cx - w / 2 + 3 * k, cy - h / 2 + 3 * k, w - 6 * k, h - 6 * k, 3 * k); g.fill();
+    g.strokeStyle = 'rgba(240,200,110,.45)'; g.lineWidth = 0.8; roundRect(g, cx - w / 2 + 6 * k, cy - h / 2 + 6 * k, w - 12 * k, h - 12 * k, 2 * k); g.stroke();
+    if (l2) { goldText(g, l1, cx, cy - h * 0.15, Math.round(19 * k), 'center'); text(g, l2, cx, cy + h * 0.24, Math.round(11 * k), 'rgba(240,226,196,.85)', 'center', 600); }
+    else goldText(g, l1, cx, cy + 1, Math.round(19 * k), 'center');
+  },
+  // a soft theatre spotlight falling from the ceiling onto a spot
+  spot(g, cx, y, w, a = 1) {
+    g.save(); g.globalCompositeOperation = 'lighter';
+    const cone = g.createLinearGradient(0, 0, 0, y); cone.addColorStop(0, `rgba(255,232,190,${0.11 * a})`); cone.addColorStop(1, `rgba(255,232,190,${0.03 * a})`);
+    g.fillStyle = cone; g.beginPath(); g.moveTo(cx - 24, 0); g.lineTo(cx + 24, 0); g.lineTo(cx + w * 0.62, y); g.lineTo(cx - w * 0.62, y); g.closePath(); g.fill();
+    const pool = g.createRadialGradient(cx, y - 60, 10, cx, y - 40, w * 0.75); pool.addColorStop(0, `rgba(255,222,170,${0.2 * a})`); pool.addColorStop(1, 'rgba(255,222,170,0)'); g.fillStyle = pool; g.fillRect(cx - w, y - w, w * 2, w * 1.6);
+    g.restore();
+  },
+  // dust drifting through the spotlight
+  dust(g, cx, top, bot, w, t) {
+    if (!this.motes.length) for (let i = 0; i < 46; i++) this.motes.push({ u: Math.random(), v: Math.random(), s: 0.3 + Math.random() * 0.7, p: Math.random() * TAU });
+    g.save(); g.globalCompositeOperation = 'lighter';
+    for (const m of this.motes) {
+      const v = (m.v + t * 0.012 * m.s) % 1, y = top + v * (bot - top), half = 24 + (w * 0.62 - 24) * v, x = cx + (m.u * 2 - 1) * half + Math.sin(t * 0.5 + m.p) * 8;
+      const a = 0.35 * Math.sin(Math.PI * v) * (0.5 + 0.5 * Math.sin(t * 1.3 + m.p));
+      g.fillStyle = `rgba(255,240,210,${a})`; g.beginPath(); g.arc(x, y, 0.8 + m.s, 0, TAU); g.fill();
+    }
+    g.restore();
+  },
+};
+// a grand button: gold for the main action, dark glass with a gilt edge otherwise
+function grandButton(ui, g, x, y, label, fn, main, k = 0, w0) {
+  g.font = '700 20px "Atkinson Hyperlegible", system-ui, sans-serif'; const w = w0 || g.measureText(label).width + 60, h = 50;
+  if (main) { const gg = g.createRadialGradient(x, y, 10, x, y, w * 0.75); gg.addColorStop(0, `rgba(255,205,110,${0.22 + k * 0.18})`); gg.addColorStop(1, 'rgba(255,205,110,0)'); g.fillStyle = gg; g.fillRect(x - w, y - w * 0.5, w * 2, w); }
+  g.fillStyle = 'rgba(0,0,0,.45)'; roundRect(g, x - w / 2 + 2, y - h / 2 + 4, w, h, h / 2); g.fill();
+  g.fillStyle = goldFill(g, y - h / 2, y + h / 2); roundRect(g, x - w / 2, y - h / 2, w, h, h / 2); g.fill();
+  if (!main) { const d = g.createLinearGradient(0, y - h / 2, 0, y + h / 2); d.addColorStop(0, '#2a1810'); d.addColorStop(1, '#120a06'); g.fillStyle = d; roundRect(g, x - w / 2 + 2.5, y - h / 2 + 2.5, w - 5, h - 5, h / 2); g.fill(); }
+  else { const sh = g.createLinearGradient(0, y - h / 2, 0, y); sh.addColorStop(0, 'rgba(255,255,255,.45)'); sh.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = sh; roundRect(g, x - w / 2 + 4, y - h / 2 + 3, w - 8, h / 2 - 2, h / 2); g.fill(); }
+  if (main) { g.font = '700 20px "Atkinson Hyperlegible", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,240,200,.6)'; g.fillText(label, x, y + 2); g.fillStyle = '#3a2108'; g.fillText(label, x, y + 1); }
+  else goldText(g, label, x, y + 1, 20, 'center', 700, 'ui');
+  ui.push({ x: x - w / 2 - 6, y: y - h / 2 - 6, w: w + 12, h: h + 12, fn });
+}
