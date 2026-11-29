@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Builds dist/: one self-contained index.html (no network needed) + PWA files.
+set -euo pipefail
+cd "$(dirname "$0")"
+ID="${BUILD_ID:-OR-$(date -u +%m%d-%H%M)}"
+mkdir -p dist
+node -e '
+const fs=require("fs"); const id=process.argv[1];
+const js=["core","audio","michael","gallery","casey","main"].map(f=>fs.readFileSync(`src/${f}.js`,"utf8")).join("\n").replace(/__BUILD_ID__/g,id);
+let html=fs.readFileSync("web/shell.html","utf8");
+const pwa=`<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">`;
+const reg=`\nif("serviceWorker" in navigator&&location.protocol==="https:"){navigator.serviceWorker.register("sw.js").catch(()=>{});}\n`;
+fs.writeFileSync("dist/index.html", html.replace("<!--PWA-->",pwa).replace("/*GAME*/",()=>js+reg));
+fs.writeFileSync("dist/play.html", html.replace("<!--PWA-->","").replace("/*GAME*/",()=>js));
+// claude.ai artifact page: the publisher wraps it in its own document skeleton
+const style=html.match(/<style>[\s\S]*?<\/style>/)[0];
+fs.writeFileSync("dist/artifact.html", `<title>Opening Rounds</title>\n${style}\n<canvas id="game"></canvas>\n<script>\n${js}\n</script>\n`);
+fs.writeFileSync("dist/sw.js", fs.readFileSync("web/sw.js","utf8").replace(/__BUILD_ID__/g,id));
+fs.copyFileSync("web/manifest.webmanifest","dist/manifest.webmanifest");
+' "$ID"
+[ -f web/icon-512.png ] && cp web/icon-*.png dist/ || true
+echo "$ID"
