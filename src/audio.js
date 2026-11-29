@@ -121,13 +121,23 @@ const Sfx = {
     const t = this.now();
     [523, 659, 784, 1046].forEach((f, i) => this.tone(t + i * 0.11, 0.6, { f, type: 'triangle', gain: 0.06 }));
   },
+  lightSwitch() {   // a chunky Bakelite switch, then the bulbs warming up
+    const t = this.now();
+    this.nz(t, 0.03, { type: 'bandpass', f: 2400, q: 3, gain: 0.25 }); this.tone(t, 0.04, { f: 900, type: 'square', gain: 0.03 });
+    this.nz(t + 0.02, 0.5, { type: 'bandpass', f: 6000, q: 0.7, gain: 0.012, attack: 0.2 });
+  },
+  musicBox(t, f, accent) {   // tine: bright fundamental, quick inharmonic shimmer, long soft decay
+    this.tone(t, 1.3, { f, gain: accent ? 0.075 : 0.055, attack: 0.002 });
+    this.tone(t, 0.25, { f: f * 4.2, gain: 0.012, attack: 0.001 });
+    this.tone(t, 0.6, { f: f * 2.01, gain: 0.015, attack: 0.002 });
+  },
   // continuous motor (clockwork-ish electric drive under the display)
-  motorOn() {
+  motorOn(level = 0.06) {
     if (!this.ctx || this.motor) return; const c = this.ctx, t = c.currentTime;
     const o1 = c.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = 58;
     const o2 = c.createOscillator(); o2.type = 'square'; o2.frequency.value = 117;
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380; lp.Q.value = 2;
-    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.25);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(level, t + 0.25);
     const g2 = c.createGain(); g2.gain.value = 0.3;
     o1.connect(lp); o2.connect(g2); g2.connect(lp); lp.connect(g); g.connect(this.bus);
     o1.frequency.setValueAtTime(30, t); o1.frequency.exponentialRampToValueAtTime(58, t + 0.4);

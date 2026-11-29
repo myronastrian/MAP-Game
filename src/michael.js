@@ -6,9 +6,10 @@ const Michael = {
   phase: 0, moving: false,
   r: 0.27,                // collision radius (m)
   STEP: 0.58,             // one footfall every 0.58 m
-  WALK: 1.35,             // m/s
+  WALK: 1.75,             // m/s
   path: null, onArrive: null, faceOnArrive: null,
-  palette: { coat: '#2f3a55', coatHi: '#46567a', coatLo: '#1e2639', shirt: '#dfe7ef', tie: '#7a2b2b', pants: '#9d8c6c', pantsLo: '#7b6c50', shoe: '#3a2a20', skin: '#e0b48f', skinLo: '#c4936e', hair: '#d9d6cf', glasses: '#2c2c2c' },
+  // Michael's signature look, from Nick's photos: dark double-breasted suit, white shirt, red tie, wavy shoulder-length auburn hair, moustache
+  palette: { coat: '#24242b', coatHi: '#40404a', coatLo: '#141418', shirt: '#f4f3ef', tie: '#c8151d', pants: '#22222a', pantsLo: '#131317', shoe: '#0e0e10', skin: '#e8b995', skinLo: '#c8916d', hair: '#7b4826', hairHi: '#a0643a', stache: '#6a3b1f' },
 
   // advance gait by distance actually travelled so feet never skate
   advanceGait(dist) {
@@ -33,9 +34,10 @@ const Michael = {
   },
 
   // ---------- drawing ----------
-  draw(g, cam) {
+  draw(g, cam, refl) {
     const P = this.palette;
     const ox = this.x * PX - cam.x, oy = this.y * PX * DEPTH - cam.y;
+    if (refl) { g.save(); g.translate(0, oy); g.scale(1, -0.75); g.translate(0, -oy); }
     const fx = Math.cos(this.yaw), fy = Math.sin(this.yaw);   // forward (world)
     const rx = -fy, ry = fx;                                    // right (world)
     const amp = this.moving ? 1 : clamp(Math.abs(Math.sin(this.phase)) * 1.2, 0, 1);
@@ -47,7 +49,7 @@ const Michael = {
     const W = (u, f, z) => [ox + (u * rx + f * fx) * PX, oy + (u * ry + f * fy) * PX * DEPTH - z * HT, u * ry + f * fy];
 
     // shadow (contact + soft)
-    g.save();
+    g.save(); if (refl) g.globalAlpha = 0;
     g.fillStyle = 'rgba(40,30,20,.28)'; g.beginPath(); g.ellipse(ox, oy, 0.36 * PX, 0.22 * PX * DEPTH, 0, 0, TAU); g.fill();
     g.fillStyle = 'rgba(30,20,10,.25)'; g.beginPath(); g.ellipse(ox, oy, 0.22 * PX, 0.13 * PX * DEPTH, 0, 0, TAU); g.fill();
     g.restore();
@@ -93,8 +95,9 @@ const Michael = {
       if (facing > 0.15) {          // front: shirt V, tie, lapels
         const w = Math.max(2, wL * 0.22) * facing;
         g.fillStyle = P.shirt; g.beginPath(); g.moveTo(cx - w, cy); g.lineTo(cx + w, cy); g.lineTo(cx, cy + 12); g.closePath(); g.fill();
-        g.strokeStyle = P.tie; g.lineWidth = 2; g.beginPath(); g.moveTo(cx, cy + 1); g.lineTo(cx, cy + 13); g.stroke();
-        g.fillStyle = 'rgba(220,210,180,.8)'; g.fillRect(cx + w * 0.3, cy + 14, 1.2, 1.2);   // button
+        g.fillStyle = P.tie; g.beginPath(); g.moveTo(cx - 1.4, cy + 1); g.lineTo(cx + 1.4, cy + 1); g.lineTo(cx + 2, cy + 12); g.lineTo(cx, cy + 14); g.lineTo(cx - 2, cy + 12); g.closePath(); g.fill();
+        g.strokeStyle = P.coatHi; g.lineWidth = 0.8; g.beginPath(); g.moveTo(cx - w - 1, cy); g.lineTo(cx + 2, cy + 15); g.moveTo(cx + w + 1, cy); g.lineTo(cx + 3, cy + 13); g.stroke();   // lapels
+        g.fillStyle = 'rgba(160,160,170,.9)'; for (const by of [16, 21]) { g.fillRect(cx - 4 * facing, cy + by, 1.3, 1.3); g.fillRect(cx + 4 * facing, cy + by, 1.3, 1.3); }   // double-breasted
       } else if (facing < -0.15) {  // back: collar + center seam
         g.strokeStyle = P.coatLo; g.lineWidth = 1; g.beginPath(); g.moveTo(cx, cy + 3); g.lineTo(cx, cy + 20); g.stroke();
       } else {                       // profile: lapel edge toward facing direction
@@ -108,26 +111,30 @@ const Michael = {
       const n = W(sway * 0.6, 0.01, 1.5 + bob), h = W(sway * 0.6, 0.02, 1.64 + bob);
       g.fillStyle = P.skinLo; g.fillRect(n[0] - 2, n[1] - 3, 4, 4);
       const hw = 5.6, hh = 6.6;
+      const hairBack = (full) => { g.fillStyle = P.hair; g.beginPath(); g.ellipse(h[0] - fx * 0.8, h[1] + 1.5, hw + 2.2, hh + 3.2, 0, 0, TAU); g.fill();
+        if (full) { g.beginPath(); g.ellipse(h[0] - fx * 1.2, h[1] + 7.5, hw + 2.6, 3.4, 0, 0, TAU); g.fill(); } };
+      if (fy >= -0.2) hairBack();
       g.fillStyle = P.skin; g.beginPath(); g.ellipse(h[0], h[1], hw, hh, 0, 0, TAU); g.fill();
-      // hair: white/grey, receding; covers the back of the head when facing away
-      g.fillStyle = P.hair;
-      if (fy < -0.2) { g.beginPath(); g.ellipse(h[0], h[1] - 0.5, hw + 0.4, hh, 0, 0, TAU); g.fill(); }
-      else {
-        g.beginPath(); g.ellipse(h[0] - fx * 2.2, h[1] - 2.5, hw * (1 - Math.abs(fx) * 0.25) + 0.4, hh * 0.6, 0, Math.PI * 1.05, Math.PI * 1.95); g.fill();
-        // side hair over the far ear
-        g.beginPath(); g.ellipse(h[0] - fx * 3.8, h[1] - 0.5, 2.2, 4, 0, 0, TAU); g.fill();
+      // hair: wavy, auburn, down to the collar all round
+      if (fy < -0.2) {
+        hairBack(true);
+        g.strokeStyle = P.hairHi; g.lineWidth = 0.8; for (const dx of [-3, 0, 3]) { g.beginPath(); g.moveTo(h[0] + dx, h[1] - hh + 1); g.quadraticCurveTo(h[0] + dx + 2, h[1], h[0] + dx - 1, h[1] + 8); g.stroke(); }
+      } else {
+        // locks behind the face, then the face, then the crown and side waves over it
+        g.fillStyle = P.hair;
+        g.beginPath(); g.ellipse(h[0] - fx * 1.6, h[1] - 3.2, hw + 1.4, hh * 0.62, 0, Math.PI * 0.98, Math.PI * 2.02); g.fill();
+        for (const sd of [-1, 1]) { if (sd * fx > 0.55) continue; g.beginPath(); g.ellipse(h[0] + sd * (hw + 0.6) - fx * 1.5, h[1] + 3, 2.3, 6.2, sd * -0.15, 0, TAU); g.fill(); }
+        g.strokeStyle = P.hairHi; g.lineWidth = 0.9; g.beginPath(); g.arc(h[0] - fx * 2 - 1, h[1] - 3.5, hw * 0.7, Math.PI * 1.15, Math.PI * 1.75); g.stroke();
         // face features offset by facing
-        const ex = h[0] + fx * 2.4, ey = h[1] - 0.2;
-        g.strokeStyle = P.glasses; g.lineWidth = 0.9;
-        const spread = 2.3 * Math.max(0.25, fy);
+        const ex = h[0] + fx * 2.4, ey = h[1] - 0.4, spread = 2.2 * Math.max(0.25, fy);
         if (fy > -0.2) {
-          g.beginPath(); g.ellipse(ex - spread, ey, 1.6, 1.2, 0, 0, TAU); g.stroke();
-          if (fy > 0.2) { g.beginPath(); g.ellipse(ex + spread, ey, 1.6, 1.2, 0, 0, TAU); g.stroke(); }
-          g.fillStyle = '#3a2a22'; g.fillRect(ex - spread - 0.5, ey - 0.4, 1, 1); if (fy > 0.2) g.fillRect(ex + spread - 0.5, ey - 0.4, 1, 1);
-          g.strokeStyle = '#a06d58'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(ex - 1.2, h[1] + 3.2); g.lineTo(ex + 1.2, h[1] + 3.2); g.stroke();
+          g.fillStyle = '#3a2418'; g.fillRect(ex - spread - 0.6, ey - 0.5, 1.3, 1.1); if (fy > 0.2) g.fillRect(ex + spread - 0.6, ey - 0.5, 1.3, 1.1);
+          g.strokeStyle = P.stache; g.lineWidth = 0.9; g.beginPath(); g.moveTo(ex - spread - 1.3, ey - 1.8); g.lineTo(ex - spread + 1, ey - 2); if (fy > 0.2) { g.moveTo(ex + spread - 1, ey - 2); g.lineTo(ex + spread + 1.3, ey - 1.8); } g.stroke();
+          // moustache
+          g.fillStyle = P.stache; g.beginPath(); g.ellipse(ex, h[1] + 2.9, 2.6 * Math.max(0.5, fy), 1.1, 0, 0, TAU); g.fill();
+          g.fillStyle = 'rgba(150,80,60,.5)'; g.fillRect(ex - 0.9, h[1] + 4.1, 1.8, 0.6);
         }
-        // ear
-        if (Math.abs(fx) > 0.3) { g.fillStyle = P.skinLo; g.beginPath(); g.ellipse(h[0] - fx * 2.4, h[1] + 0.5, 1.3, 2, 0, 0, TAU); g.fill(); }
+        if (Math.abs(fx) > 0.3) { g.fillStyle = P.skinLo; g.beginPath(); g.ellipse(h[0] - fx * 2.4, h[1] + 0.5, 1.2, 1.8, 0, 0, TAU); g.fill(); }
       }
     } };
     const L = leg(-1), R = leg(1), AL = arm(-1), AR = arm(1);
@@ -137,6 +144,7 @@ const Michael = {
     parts.sort((a, b) => a.depth - b.depth);
     // torso/head always over the far limbs, under the near ones
     for (const pt of parts) pt.draw();
+    if (refl) g.restore();
   },
 };
 function limb(g, a, b, w, col, colLo) {

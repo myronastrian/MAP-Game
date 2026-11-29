@@ -150,3 +150,14 @@ function prompt(g, label, words, x, y, align = 'left') {
   return w;
 }
 const IS_TOUCH = matchMedia('(pointer: coarse)').matches;
+
+// ---------- Photo assets (bundled next to the page; cached for offline by the service worker) ----------
+const Assets = {
+  cache: {},
+  img(path) {
+    let im = this.cache[path];
+    if (!im) { im = new Image(); im.decoding = 'async'; im.src = path; this.cache[path] = im; }
+    return im.complete && im.naturalWidth ? im : null;
+  },
+  preload(paths) { paths.forEach(p => this.img(p)); },
+};
