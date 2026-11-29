@@ -15,14 +15,13 @@ const Show = {
   ex() { return EXHIBITS[this.i]; },
   preload() { for (const d of [0, 1, -1, 2]) { const e = EXHIBITS[(this.i + d + EXHIBITS.length) % EXHIBITS.length]; Assets.img('assets/b/' + e.b.id + '.webp'); } },
   leave() { Sfx.motorOff(); },
-  go(d) { this.i = (this.i + d + EXHIBITS.length) % EXHIBITS.length; Sfx.page(); this.reset(); },
-  seenCount() { return Object.keys(Save.data.seen || {}).length; },
+  go(d) {   // step to the next piece you've collected
+    for (let k = 1; k <= EXHIBITS.length; k++) { const j = (this.i + d * k + EXHIBITS.length * k) % EXHIBITS.length; if (Collection.has(EXHIBITS[j])) { if (j !== this.i) { this.i = j; Sfx.page(); this.reset(); } return; } }
+  },
   switchOn() {
     if (this.on) { this.burst = 1; Sfx.bell(0, 0.6); return; }
     this.on = true; this.burst = 1; Sfx.lightSwitch(); Sfx.motorOn(0.025);
     this.nextNote = Sfx.now() + 0.35;
-    const id = this.ex().id; Save.data.seen = Save.data.seen || {};
-    if (!Save.data.seen[id]) { Save.data.seen[id] = 1; Save.write(); }
   },
   // bright, opaque points on the piece where glints can appear
   glintPoints(im) {
@@ -112,7 +111,7 @@ const Show = {
     this.ui.push({ x: x - w / 2 - 6, y: y - h / 2 - 6, w: w + 12, h: h + 12, fn });
   },
   drawCard(g, ex) {
-    const b = ex.b, x = 676, y = 74, w = 262, h = 392;
+    const b = ex.b, x = 676, y = 56, w = 262, h = 418;
     g.fillStyle = 'rgba(0,0,0,.35)'; roundRect(g, x + 4, y + 6, w, h, 10); g.fill();
     g.fillStyle = '#f4ecd9'; roundRect(g, x, y, w, h, 10); g.fill();
     g.strokeStyle = '#b8924a'; g.lineWidth = 2; roundRect(g, x + 7, y + 7, w - 14, h - 14, 6); g.stroke();
@@ -126,10 +125,12 @@ const Show = {
     const bl = wrap(g, BLURBS[b.th], w - 44, 'italic 500 17px "Cormorant Garamond", Georgia, serif');
     bl.forEach((ln, k) => { g.font = 'italic 500 17px "Cormorant Garamond", Georgia, serif'; g.fillStyle = '#4a3a26'; g.textAlign = 'center'; g.fillText(ln, x + w / 2, yy + 46 + k * 21); });
     yy += 46 + bl.length * 21;
-    text(g, 'From the Pollack collection', x + w / 2, yy + 8, 13, '#8a6a3a', 'center', 700);
-    const seen = this.seenCount();
-    g.fillStyle = '#c9963a'; star(g, x + 40, y + h - 98, 7);
-    text(g, `${seen} of ${EXHIBITS.length} switched on`, x + 54, y + h - 97, 15, '#3a2a18', 'left', 700);
+    text(g, 'DID YOU KNOW?', x + w / 2, yy + 10, 11, '#8a6a3a', 'center', 700);
+    const fl = wrap(g, factFor(b), w - 40, '600 13px "Atkinson Hyperlegible", system-ui, sans-serif');
+    fl.slice(0, 4).forEach((ln, k) => text(g, ln, x + w / 2, yy + 29 + k * 17, 13, '#3a2a18', 'center', 600));
+    const seen = Collection.count();
+    g.fillStyle = '#c9963a'; star(g, x + 40, y + h - 88, 7);
+    text(g, `${seen} of ${EXHIBITS.length} collected`, x + 54, y + h - 87, 15, '#3a2a18', 'left', 700);
     // navigation
     this.button(g, x + 66, y + h - 44, '‹ Back', () => this.go(-1), false, 0, 104);
     this.button(g, x + w - 66, y + h - 44, 'Next ›', () => this.go(1), false, 0, 104);

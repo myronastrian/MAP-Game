@@ -683,7 +683,7 @@ const CaseyScene = {
     btn(this.motor ? 'Stop' : 'Run', 424, 56, () => this.toggleMotor(), 'go', this.motor);
     if (this.simple && this.sstep() === 'run' && !this.motor) { const a = 0.5 + 0.4 * Math.sin(this.t * 4); g.strokeStyle = `rgba(255,226,140,${a})`; g.lineWidth = 4; roundRect(g, bx - 4, 420, bw + 8, 64, 15); g.stroke(); }
     if (!this.simple) btn('Hint', 488, 42, () => this.nextHint());
-    else if (this.done) btn('Back to gallery', 488, 42, () => Game.backToGallery());
+    else if (this.done) btn('Back to collection', 488, 42, () => Game.backToGallery());
     // status tag at the top
     const st = this.statusLine();
     g.font = '700 19px "Atkinson Hyperlegible", system-ui, sans-serif';
