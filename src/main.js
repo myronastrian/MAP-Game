@@ -11,7 +11,8 @@ const Game = {
     Assets.preload(['assets/atlas.webp']);
     Hub.sel = clamp(Save.data.hubSel || 0, 0, EXHIBITS.length - 1); Hub.enter();
     // first time: straight into the first puzzle. After that: open on the collection.
-    if (Collection.count() === 0) { this.scene = 'puzzle'; Puzzle.start(0); }
+    if (Save.data.choosing) { this.scene = 'puzzle'; Puzzle.start(Math.max(0, Collection.nextLevel() - 1)); Puzzle.beginReveal(); }   // won but didn't choose yet
+    else if (Collection.count() === 0) { this.scene = 'puzzle'; Puzzle.start(0); }
     addEventListener('resize', () => this.resize()); this.resize();
     const c = this.canvas;
     const pos = e => {

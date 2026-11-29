@@ -24,7 +24,7 @@ const Hub = {
   activate() {
     const ex = this.ex();
     if (Collection.has(ex)) Game.openShow(ex, 'hub');
-    else { this.shake = 1; Sfx.tone(Sfx.now(), 0.15, { f: 220, gain: 0.05 }); this.msg = `Win level ${levelOf(ex) + 1} to collect this one.`; this.msgT = 2.4; }
+    else { this.shake = 1; Sfx.tone(Sfx.now(), 0.15, { f: 220, gain: 0.05 }); this.msg = 'Win a level, then choose it from the four!'; this.msgT = 2.4; }
   },
   // each piece stands on its own plinth; the selected one is up front under the spotlight, the rest step back
   card(k) {
@@ -106,7 +106,7 @@ const Hub = {
     // engraved plaque on the plinth
     const pk = c.sc;
     if (pk > 0.5) {
-      const lines = have ? [ex.b.t, `${ex.b.m} \u00b7 ${ex.b.y}`] : ['Not yet collected', `Win level ${levelOf(ex) + 1}`];
+      const lines = have ? [ex.b.t, `${ex.b.m} \u00b7 ${ex.b.y}`] : ['Not yet collected', 'Win a level to choose it'];
       g.font = `700 ${Math.round(19 * pk)}px Georgia, serif`; const tw = Math.min(pw * 0.78 - 8, Math.max(150 * pk, g.measureText(lines[0]).width + 30 * pk));
       Decor.plaque(g, x, c.top + ph * 0.52, tw, 50 * pk, lines[0], lines[1], pk);
     }

@@ -22,4 +22,7 @@ fs.copyFileSync("web/manifest.webmanifest","dist/manifest.webmanifest");
 ' "$ID"
 rm -rf dist/assets && cp -r assets dist/assets
 [ -f web/icon-512.png ] && cp web/icon-*.png dist/ || true
+# GitHub Pages copy (Settings > Pages > branch claude/project-thread-rad7u4, folder /docs)
+rm -rf docs && mkdir docs && cp -r dist/index.html dist/sw.js dist/manifest.webmanifest dist/assets docs/ && cp dist/icon-*.png docs/ 2>/dev/null || true
+touch docs/.nojekyll
 echo "$ID"

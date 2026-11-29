@@ -18,32 +18,32 @@ const FACTS = [
 ];
 const factFor = b => FACTS[b.id % FACTS.length];
 
-// The order pieces are won: a mix of themes, earliest first within each, with Casey Jones in the very first prize.
-const REWARD_ORDER = (() => {
-  const by = THEMES.map((_, i) => EXHIBITS.filter(e => e.b.th === i).sort((a, b) => a.b.y - b.b.y || a.b.t.localeCompare(b.b.t)));
-  const out = [], casey = EXHIBITS.find(e => e.playable);
-  if (casey) { out.push(casey); by[casey.b.th].splice(by[casey.b.th].indexOf(casey), 1); }
-  let more = true;
-  while (more) { more = false; for (const list of by) if (list.length) { out.push(list.shift()); more = true; } }
-  return out;
-})();
-const LEVEL_COUNT = Math.ceil(REWARD_ORDER.length / PER_LEVEL);
-const levelPrizes = n => REWARD_ORDER.slice(n * PER_LEVEL, n * PER_LEVEL + PER_LEVEL);
-const levelOf = ex => Math.floor(REWARD_ORDER.indexOf(ex) / PER_LEVEL);
-
+// One piece per level: after each win Michael picks one of four silhouettes.
+const LEVEL_COUNT = 40;   // distinct level layouts; play continues past this (layouts repeat, harder) until every piece is collected
 const Collection = {
   init() { Save.data.got = Save.data.got || {}; Save.data.level = Save.data.level || 0; Save.data.tries = Save.data.tries || {}; },
   has(ex) { return !!Save.data.got[ex.b.id]; },
   count() { return Object.keys(Save.data.got).length; },
   nextLevel() { return Save.data.level; },
-  allDone() { return Save.data.level >= LEVEL_COUNT; },
-  win(n) {
-    const prizes = levelPrizes(n), fresh = prizes.filter(e => !this.has(e));
-    for (const e of prizes) Save.data.got[e.b.id] = 1;
-    if (n >= Save.data.level) Save.data.level = n + 1;
-    delete Save.data.tries[n]; Save.write();
-    return { prizes, fresh };
+  allDone() { return this.count() >= EXHIBITS.length; },
+  // the four choices for the current level (kept in the save, so closing the app doesn't reshuffle them)
+  offer() {
+    const left = EXHIBITS.filter(e => !this.has(e));
+    let ids = (Save.data.offer || []).filter(id => !Save.data.got[id]);
+    if (ids.length < Math.min(4, left.length)) {
+      ids = [];
+      const casey = EXHIBITS.find(e => e.playable);
+      if (this.count() === 0 && casey) ids.push(casey.b.id);   // the very first choice always includes Casey Jones
+      const pool = left.filter(e => !ids.includes(e.b.id)).sort(() => Math.random() - 0.5);
+      for (const e of pool) { if (ids.length >= 4) break; const themes = ids.map(id => EXHIBITS.find(x => x.b.id === id).b.th); if (!themes.includes(e.b.th) || pool.length - ids.length < 8) ids.push(e.b.id); }
+      for (const e of pool) { if (ids.length >= 4) break; if (!ids.includes(e.b.id)) ids.push(e.b.id); }
+      ids.sort(() => Math.random() - 0.5);
+      Save.data.offer = ids; Save.write();
+    }
+    return ids.map(id => EXHIBITS.find(e => e.b.id === id));
   },
+  win(n) { if (n >= Save.data.level) Save.data.level = n + 1; delete Save.data.tries[n]; Save.data.choosing = 1; Save.write(); },
+  pick(ex) { Save.data.got[ex.b.id] = 1; delete Save.data.offer; delete Save.data.choosing; Save.write(); },
 };
 
 // ---------- drawing helpers shared by the collection screens ----------
