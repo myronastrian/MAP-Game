@@ -10,7 +10,7 @@ canvas#game{display:block;position:fixed;inset:0;touch-action:none}
 <script>
 // Opening Rounds — core: constants, helpers, input (gamepad + keyboard + touch), save.
 'use strict';
-const BUILD_ID = 'OR-1129-1721';
+const BUILD_ID = 'OR-1130-0625';
 const VW = 960, VH = 540;            // logical view, 16:9 like a 1080p handheld
 const PX = 48;                       // pixels per metre (horizontal)
 const DEPTH = 0.78;                 // floor foreshortening
@@ -1476,7 +1476,7 @@ const Show = {
   enter(i) { this.i = i; this.reset(); },
   reset() { this.on = true; this.lit = 0.2; this.t = 0; this.sparks = []; this.step = 0; this.burst = 0.6; Sfx.motorOff(); this.nextNote = Sfx.now() + 0.7; this.preload(); },
   ex() { return EXHIBITS[this.i]; },
-  preload() { for (const d of [0, 1, -1, 2]) { const e = EXHIBITS[(this.i + d + EXHIBITS.length) % EXHIBITS.length]; Assets.img('assets/b/' + e.b.id + '.webp'); } },
+  preload() { for (const d of [0, 1, -1, 2]) { const e = EXHIBITS[(this.i + d + EXHIBITS.length) % EXHIBITS.length]; Assets.img('assets/b/' + e.b.id + '.webp'); } const b = this.ex().b; if (Anim.has(b)) Anim.preload(b); },
   leave() { Sfx.motorOff(); },
   go(d) {   // step to the next piece you've collected
     for (let k = 1; k <= EXHIBITS.length; k++) { const j = (this.i + d * k + EXHIBITS.length * k) % EXHIBITS.length; if (Collection.has(EXHIBITS[j])) { if (j !== this.i) { this.i = j; Sfx.page(); this.reset(); } return; } }
@@ -1507,9 +1507,10 @@ const Show = {
       let n = 3; for (let k = 0; k < 16; k++) { n = clamp(n + Math.round((R() - 0.5) * 4), 0, scale.length - 1); tune.push(R() < 0.18 ? 0 : scale[n]); }
       while (this.nextNote < Sfx.now() + 0.12) { const f = tune[this.step % 16]; if (f) Sfx.musicBox(this.nextNote, f, this.step % 4 === 0); this.nextNote += this.step % 8 === 7 ? 0.5 : 0.25; this.step++; }
     }
+    if (Anim.has(this.ex().b)) Anim.sound(this.ex().b, this.t, this.t - dt);
     if (Input.hit('left')) this.go(-1);
     if (Input.hit('right')) this.go(1);
-    if (Input.hit('a')) this.switchOn();
+    if (Input.hit('a')) Game.openInspect(this.ex());
   },
   layout() {
     const ex = this.ex(), b = ex.b, asp = b.w / b.h;
@@ -1532,7 +1533,8 @@ const Show = {
     const breathe = 1 + Math.sin(t * 1.6) * 0.004;
     const dw = L.w * breathe, dh = L.h * breathe, x0 = L.cx - dw / 2, y0 = L.base + 2 - dh;
     g.fillStyle = 'rgba(20,8,4,.5)'; g.beginPath(); g.ellipse(L.cx, L.base + 3, dw * 0.5, 7, 0, 0, TAU); g.fill();
-    if (im) g.drawImage(im, x0, y0, dw, dh);
+    if (Anim.has(b) && Anim.draw(g, b, x0, y0, dw, dh, t)) { /* it moves */ }
+    else if (im) g.drawImage(im, x0, y0, dw, dh);
     else { const atlas = Assets.img('assets/atlas.webp'); if (atlas) { const r = atlasRect(b); g.drawImage(atlas, r[0], r[1], r[2], r[3], x0, y0, dw, dh); } }
     g.save(); g.globalCompositeOperation = 'lighter';
     const sg = g.createRadialGradient(L.cx, y0 + dh * 0.35, 10, L.cx, y0 + dh * 0.5, Math.max(dw, dh) * 0.75);
@@ -1546,8 +1548,8 @@ const Show = {
     }
     g.restore();
     Decor.dust(g, L.cx, 0, L.base, Math.max(L.w, 300) + 40, t);
-    this.ui.push({ x: x0, y: y0, w: dw, h: dh, fn: () => this.switchOn() });
-    Decor.plaque(g, L.cx, L.base + 66, Math.min(pw * 0.7, 300), 46, `Baranger Studios · ${b.m}`, `${b.y}  ·  Pasadena, California`, 0.9);
+    this.ui.push({ x: x0, y: y0, w: dw, h: dh, fn: () => Game.openInspect(ex) });
+    Decor.plaque(g, L.cx, L.base + 58, Math.min(pw * 0.7, 300), 46, `Baranger Studios · ${b.m}`, `${b.y}  ·  Pasadena, California`, 0.9);
     this.drawCard(g, ex);
   },
   button(g, x, y, label, fn, glow, k = 0, w0) { grandButton(this.ui, g, x, y, label, fn, glow, k, w0); },
@@ -1577,7 +1579,8 @@ const Show = {
     text(g, `${Collection.count()} of ${EXHIBITS.length} collected`, x + 60, y + h - 85, 14, 'rgba(244,234,214,.92)', 'left', 700);
     this.button(g, x + 70, y + h - 40, '‹ Back', () => this.go(-1), false, 0, 112);
     this.button(g, x + w - 70, y + h - 40, 'Next ›', () => this.go(1), false, 0, 112);
-    if (ex.playable) this.button(g, 340, 506, 'Open the case and fix it', () => Game.openCasey(), false, 0);
+    if (ex.playable) { this.button(g, 200, 506, 'Look closer', () => Game.openInspect(ex), false, 0, 200); this.button(g, 452, 506, 'Open the case and fix it', () => Game.openCasey(), false, 0, 268); }
+    else this.button(g, 340, 506, 'Look closer', () => Game.openInspect(ex), false, 0, 220);
   },
   pointer(x, y) { for (let k = this.ui.length - 1; k >= 0; k--) { const u = this.ui[k]; if (x > u.x && x < u.x + u.w && y > u.y && y < u.y + u.h) { u.fn(); return true; } } return false; },
 };
@@ -2175,7 +2178,6 @@ const Puzzle = {
       if (!lit) goldText(g, '?', p.cx, p.base - p.mh * 0.4 + bob, 54);
       if (!R.chosen && i === R.hi) { g.strokeStyle = 'rgba(255,230,160,.7)'; g.lineWidth = 2; roundRect(g, r.x - 8, r.y - 8, r.w + 16, r.h + 16, 8); g.stroke(); }
       if (lit && f > 0) { g.save(); g.globalCompositeOperation = 'lighter'; for (let s = 0; s < 10; s++) { const a = s * TAU / 10 + t * 1.5; glint(g, p.cx + Math.cos(a) * p.mw * 0.45 * (1.3 - f), p.base - p.mh * 0.5 + Math.sin(a) * p.mh * 0.45 * (1.3 - f), 4 + f * 8, f); } g.restore(); }
-      if (!R.chosen) Decor.plaque(g, p.cx, p.base + 50, Math.min(pw, 210), 40, THEMES[p.e.b.th], null, 0.58);
       if (lit && done) Decor.plaque(g, p.cx, p.base + 52, 300, 52, p.e.b.t, `Baranger Studios · ${p.e.b.m} · ${p.e.b.y}`, 0.9);
       g.restore();
     });
@@ -2295,12 +2297,384 @@ const Hub = {
     }
     // engraved plaque on the plinth
     const pk = c.sc;
-    if (pk > 0.5) {
-      const lines = have ? [ex.b.t, `${ex.b.m} \u00b7 ${ex.b.y}`] : ['Not yet collected', 'Win a level to choose it'];
+    if (pk > 0.5 && have) {
+      const lines = [ex.b.t, `${ex.b.m} \u00b7 ${ex.b.y}`];
       g.font = `700 ${Math.round(19 * pk)}px Georgia, serif`; const tw = Math.min(pw * 0.78 - 8, Math.max(150 * pk, g.measureText(lines[0]).width + 30 * pk));
       Decor.plaque(g, x, c.top + ph * 0.52, tw, 50 * pk, lines[0], lines[1], pk);
     }
     const dim = clamp(c.ad * 0.32, 0, 0.7); if (dim > 0) { g.fillStyle = `rgba(14,3,5,${dim})`; g.fillRect(x - pw * 0.5, c.top, pw, ph + 2); }
+  },
+};
+
+// Opening Rounds — six Barangers that really move, the way they do in the museum.
+// Each is a 2D puppet cut from the museum's own photos (tools/build_anim.py): wheels and discs turn, riders rock and bob.
+// Parts that move away from their spot sit on a cleaned-up base photo; things in front of a moving part (cupid, a flume)
+// are laid back on top. All coordinates are fractions of the photo.
+'use strict';
+const AP = 'assets/anim/';
+const ANIMS = {
+  7127: { name: 'Casey Jones', tick: 2.4, sound: 'chuff', parts: [   // drivers, pilot and tender wheels roll; the stack smokes
+    { type: 'spin', cx: 0.458, cy: 0.685, r: 0.064, speed: -3 },
+    { type: 'spin', cx: 0.611, cy: 0.685, r: 0.064, speed: -3 },
+    { type: 'spin', cx: 0.172, cy: 0.736, r: 0.024, speed: -8 },
+    { type: 'spin', cx: 0.777, cy: 0.736, r: 0.033, speed: -6 },
+    { type: 'spin', cx: 0.882, cy: 0.736, r: 0.033, speed: -6 },
+    { type: 'smoke', cx: 0.205, cy: 0.315 },
+  ] },
+  7257: { name: 'Wheel Of Fortune', tick: 4, over: AP + '7257_over.webp', parts: [   // the lettered disc turns behind cupid
+    { type: 'part', part: AP + '7257_p0.webp', cx: 0.49, cy: 0.341, speed: 0.8 },
+  ] },
+  7208: { name: 'Old Saw Mill', tick: 3, parts: [   // the engine's flywheel drives the saw by its belt
+    { type: 'spin', cx: 0.217, cy: 0.604, r: 0.052, speed: 3.2 },
+    { type: 'spin', cx: 0.446, cy: 0.570, r: 0.033, speed: 5 },
+  ] },
+  7221: { name: 'See-Saw', base: AP + '7221_base.webp', parts: [   // the couple rock up and down on the plank
+    { type: 'part', part: AP + '7221_p0.webp', cx: 0.5169, cy: 0.6382, amp: 0.065, off: -0.065, freq: 0.42 },
+  ] },
+  7199: { name: 'Merry Go Round', base: AP + '7199_base.webp', parts: [   // the riders rise and fall on their horses
+    { type: 'part', part: AP + '7199_p0.webp', cx: 0.2, cy: 0.40, bob: 0.013, freq: 0.55, ph: 0 },
+    { type: 'part', part: AP + '7199_p1.webp', cx: 0.465, cy: 0.377, bob: 0.013, freq: 0.55, ph: 0.5 },
+  ] },
+  7235: { name: 'The Old Mill', over: AP + '7235_over.webp', parts: [   // the water wheel turns
+    { type: 'part', part: AP + '7235_p0.webp', cx: 0.7783, cy: 0.6827, speed: -0.9 },
+  ] },
+};
+const Anim = {
+  has(b) { return !!ANIMS[b.id]; },
+  assets(b) {
+    const A = ANIMS[b.id]; if (!A) return [];
+    const out = ['assets/hd/' + b.id + '.webp']; if (A.base) out.push(A.base); if (A.over) out.push(A.over);
+    for (const p of A.parts) if (p.part) out.push(p.part);
+    return out;
+  },
+  preload(b) { Assets.preload(this.assets(b)); },
+  ready(b) { return this.assets(b).every(a => Assets.img(a)); },
+  // draw the moving piece into the box (x, y, w, h); returns false if its photos aren't loaded yet
+  draw(g, b, x, y, w, h, t, on = true) {
+    const A = ANIMS[b.id]; if (!A || !this.ready(b)) return false;
+    const im = Assets.img('assets/hd/' + b.id + '.webp');
+    g.drawImage(A.base ? Assets.img(A.base) : im, x, y, w, h);
+    for (const p of A.parts) {
+      const cx = x + p.cx * w, cy = y + p.cy * h;
+      let a = 0, dy = 0;
+      if (on && p.speed) a = t * p.speed;
+      if (on && p.amp) a = (p.off || 0) + Math.sin(t * p.freq * TAU) * p.amp;
+      if (on && p.bob) dy = Math.sin((t * p.freq + (p.ph || 0)) * TAU) * p.bob * h;
+      if (p.type === 'spin') {   // a round part turning in place
+        g.save(); g.beginPath(); g.arc(cx, cy, p.r * w, 0, TAU); g.clip();
+        g.translate(cx, cy); g.rotate(a); g.translate(-cx, -cy); g.drawImage(im, x, y, w, h); g.restore();
+      } else if (p.type === 'part') {   // a cut-out part turning, rocking or bobbing on the base
+        g.save(); g.translate(cx, cy + dy); g.rotate(a); g.translate(-cx, -cy); g.drawImage(Assets.img(p.part), x, y, w, h); g.restore();
+      } else if (p.type === 'smoke' && on) {   // puffs from a smokestack
+        g.save();
+        for (let k = 0; k < 6; k++) {
+          const u = (t * 0.7 + k / 6) % 1, sx = cx + u * w * 0.05 + Math.sin(u * 6 + k) * w * 0.01, sy = cy - u * h * 0.3, r = w * (0.015 + u * 0.05);
+          g.globalAlpha = 0.5 * (1 - u) * Math.min(1, u * 6);
+          const gr = g.createRadialGradient(sx, sy, 0, sx, sy, r); gr.addColorStop(0, 'rgba(250,248,244,1)'); gr.addColorStop(1, 'rgba(230,226,220,0)'); g.fillStyle = gr; g.beginPath(); g.arc(sx, sy, r, 0, TAU); g.fill();
+        }
+        g.restore();
+      }
+    }
+    if (A.over) g.drawImage(Assets.img(A.over), x, y, w, h);
+    return true;
+  },
+  // a little mechanical sound per piece while it runs
+  sound(b, t, last) {
+    const A = ANIMS[b.id]; if (!A || !A.tick || !Sfx.ctx || Save.data.muted) return;
+    const k = Math.floor(t * A.tick), k0 = Math.floor(last * A.tick);
+    if (k !== k0) { if (A.sound === 'chuff' && Sfx.chuff) Sfx.chuff(0.5, 0); else Sfx.nz(Sfx.now(), 0.025, { type: 'bandpass', f: 2600, q: 4, gain: 0.03 }); }
+  },
+};
+
+// Opening Rounds — the magnifying glass: one piece fills the screen, pinch / double-tap / scroll to zoom right in, drag to look around.
+'use strict';
+const Inspect = {
+  ex: null, t: 0, z: 1, cx: 480, cy: 270, anim: null, ptrs: new Map(), pinch: null, lastTap: null, ui: [], hint: 4, downUi: null,
+  enter(ex) {
+    this.ex = ex; this.t = 0; this.z = 1; this.cx = 480; this.cy = 270; this.anim = null; this.ptrs.clear(); this.pinch = null; this.lastTap = null; this.hint = 4;
+    Assets.img('assets/hd/' + ex.b.id + '.webp'); if (Anim.has(ex.b)) Anim.preload(ex.b);
+  },
+  img() { const b = this.ex.b; return Assets.img('assets/hd/' + b.id + '.webp') || Assets.img('assets/b/' + b.id + '.webp'); },
+  fit() { const b = this.ex.b, asp = b.w / b.h; let w = 900, h = w / asp; if (h > 470) { h = 470; w = h * asp; } return { w, h }; },
+  clampView() {
+    const F = this.fit(), w = F.w * this.z, h = F.h * this.z;
+    this.cx = w <= VW ? 480 : clamp(this.cx, VW - w / 2, w / 2);
+    this.cy = h <= VH - 20 ? 272 : clamp(this.cy, VH - h / 2, h / 2);
+  },
+  zmax() { const im = this.img(); return im ? clamp(im.naturalWidth / this.fit().w * 2.2, 2.5, 6) : 3; },
+  zoomAt(x, y, f) {
+    this.anim = null;
+    const nz = clamp(this.z * f, 1, this.zmax()), k = nz / this.z; if (k === 1) return;
+    this.cx = x + (this.cx - x) * k; this.cy = y + (this.cy - y) * k; this.z = nz; this.clampView(); this.hint = Math.min(this.hint, 0.6);
+  },
+  // glide smoothly to a zoom level around a point (double-tap and the +/- buttons)
+  glideTo(x, y, nz) {
+    const z0 = this.z, cx0 = this.cx, cy0 = this.cy;
+    const k = nz / z0; this.z = nz; this.cx = x + (cx0 - x) * k; this.cy = y + (cy0 - y) * k; this.clampView();
+    this.anim = { z0, cx0, cy0, z1: this.z, cx1: this.cx, cy1: this.cy, u: 0 };
+    this.z = z0; this.cx = cx0; this.cy = cy0; this.hint = Math.min(this.hint, 0.6);
+  },
+  update(dt) {
+    this.t += dt; this.hint -= dt;
+    if (this.anim) {
+      const A = this.anim; A.u = Math.min(1, A.u + dt / 0.32); const e = 1 - Math.pow(1 - A.u, 3);
+      this.z = lerp(A.z0, A.z1, e); this.cx = lerp(A.cx0, A.cx1, e); this.cy = lerp(A.cy0, A.cy1, e);
+      if (A.u >= 1) this.anim = null;
+    }
+    if (Input.hit('b') || Input.hit('y')) Game.closeInspect();
+    if (Input.hit('up') || Input.hit('a')) this.glideTo(480, 272, clamp(this.z * 1.6, 1, this.zmax()));
+    if (Input.hit('down')) this.glideTo(480, 272, clamp(this.z / 1.6, 1, 6));
+    const m = Input.move; if (Math.abs(m.x) > 0.2 || Math.abs(m.y) > 0.2) { this.cx -= m.x * dt * 500; this.cy -= m.y * dt * 500; this.clampView(); }
+    if (Anim.has(this.ex.b)) Anim.sound(this.ex.b, this.t, this.t - dt);
+  },
+  pointer(type, x, y, id) {
+    if (type === 'down') {
+      for (let k = this.ui.length - 1; k >= 0; k--) { const u = this.ui[k]; if (x > u.x && x < u.x + u.w && y > u.y && y < u.y + u.h) { u.fn(); return; } }
+      this.anim = null; this.ptrs.set(id, { x, y, x0: x, y0: y });
+      if (this.ptrs.size === 2) { const [a, b] = [...this.ptrs.values()]; this.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; this.lastTap = null; }
+    } else if (type === 'move') {
+      const p = this.ptrs.get(id); if (!p) return;
+      const dx = x - p.x, dy = y - p.y; p.x = x; p.y = y;
+      if (this.ptrs.size >= 2 && this.pinch) {
+        const [a, b] = [...this.ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y) || 1, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        this.cx += mx - this.pinch.mx; this.cy += my - this.pinch.my;
+        this.zoomAt(mx, my, d / this.pinch.d); this.pinch = { d, mx, my };
+      } else if (this.ptrs.size === 1) { this.cx += dx; this.cy += dy; this.clampView(); }
+    } else if (type === 'up') {
+      const p = this.ptrs.get(id); this.ptrs.delete(id);
+      if (this.ptrs.size < 2) this.pinch = null;
+      if (!p || this.ptrs.size) return;
+      if (Math.hypot(p.x - p.x0, p.y - p.y0) < 12) {   // a tap: two quick taps zoom in (or back out)
+        const now = this.t, L = this.lastTap;
+        if (L && now - L.t < 0.38 && Math.hypot(x - L.x, y - L.y) < 40) { this.glideTo(x, y, this.z > 1.6 ? 1 : Math.min(3, this.zmax())); this.lastTap = null; }
+        else this.lastTap = { t: now, x, y };
+      } else this.lastTap = null;
+    }
+  },
+  draw(g) {
+    this.ui = []; const b = this.ex.b, F = this.fit(), w = F.w * this.z, h = F.h * this.z, x0 = this.cx - w / 2, y0 = this.cy - h / 2;
+    // deep velvet behind, a soft pool of light
+    g.fillStyle = '#120507'; g.fillRect(-400, -400, VW + 800, VH + 800);
+    const bg = g.createRadialGradient(480, 290, 40, 480, 290, 620); bg.addColorStop(0, '#3a1016'); bg.addColorStop(0.6, '#1d070b'); bg.addColorStop(1, '#0b0304'); g.fillStyle = bg; g.fillRect(0, 0, VW, VH);
+    if (!(Anim.has(b) && Anim.draw(g, b, x0, y0, w, h, this.t))) {
+      const im = this.img();
+      if (im) g.drawImage(im, x0, y0, w, h);
+      else { const atlas = Assets.img('assets/atlas.webp'); if (atlas) { const r = atlasRect(b); g.drawImage(atlas, r[0], r[1], r[2], r[3], x0, y0, w, h); } }
+    }
+    // top bar: name and Close
+    const top = g.createLinearGradient(0, 0, 0, 70); top.addColorStop(0, 'rgba(8,2,3,.78)'); top.addColorStop(1, 'rgba(8,2,3,0)'); g.fillStyle = top; g.fillRect(0, 0, VW, 70);
+    goldText(g, b.t, 480, 34, 22);
+    grandButton(this.ui, g, VW - 86, 36, 'Close ✕', () => Game.closeInspect(), false, 0, 140);
+    // zoom buttons
+    const zb = (x, label, fn, ok) => {
+      g.globalAlpha = ok ? 1 : 0.35;
+      g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(x + 1, 499, 27, 0, TAU); g.fill();
+      g.fillStyle = goldFill(g, 470, 524); g.beginPath(); g.arc(x, 496, 26, 0, TAU); g.fill();
+      g.fillStyle = '#1a0d06'; g.beginPath(); g.arc(x, 496, 22.5, 0, TAU); g.fill();
+      text(g, label, x, 498, 30, '#f3d888', 'center', 700); g.globalAlpha = 1;
+      this.ui.push({ x: x - 34, y: 462, w: 68, h: 68, fn });
+    };
+    zb(VW - 108, '−', () => this.glideTo(480, 272, clamp(this.z / 1.8, 1, 6)), this.z > 1.01);
+    zb(VW - 44, '+', () => this.glideTo(480, 272, clamp(this.z * 1.8, 1, this.zmax())), this.z < this.zmax() - 0.01);
+    if (this.hint > 0) {
+      const a = clamp(this.hint, 0, 1); g.globalAlpha = a;
+      Decor.plaque(g, 480, 506, 430, 40, IS_TOUCH ? 'Pinch or double-tap to zoom in · drag to look around' : 'Scroll or double-click to zoom in · drag to look around', null, 0.8);
+      g.globalAlpha = 1;
+    }
+  },
+};
+
+// Opening Rounds — the main menu and the opening story (told visual-novel style, plays once, skippable).
+'use strict';
+function drawMichael(g, x, base, h, t, alpha = 1) {
+  const im = Assets.img('assets/m/suit.webp'); if (!im) return;
+  const w = h * im.width / im.height, br = 1 + Math.sin(t * 1.4) * 0.004;
+  g.save(); g.globalAlpha = alpha;
+  g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.ellipse(x, base, w * 0.55, 9, 0, 0, TAU); g.fill();
+  g.drawImage(im, x - w / 2, base - h * br, w, h * br);
+  g.restore();
+}
+
+// ---------- main menu ----------
+const Menu = {
+  t: 0, ui: [], feat: null,
+  enter() {
+    this.t = 0;
+    const have = EXHIBITS.filter(e => Collection.has(e));
+    this.feat = have.length ? have[Math.floor(Math.random() * have.length)] : EXHIBITS.find(e => e.playable);
+    Assets.img('assets/b/' + this.feat.b.id + '.webp');
+  },
+  update(dt) { this.t += dt; if (Input.hit('a') || Input.hit('start')) Game.resume(); },
+  pointer(type, x, y) { if (type !== 'down') return; for (let k = this.ui.length - 1; k >= 0; k--) { const u = this.ui[k]; if (x > u.x && x < u.x + u.w && y > u.y && y < u.y + u.h) { u.fn(); return; } } },
+  draw(g) {
+    this.ui = []; const t = this.t, n = Collection.count();
+    g.drawImage(Decor.hall(), 0, 0, VW, VH);
+    g.fillStyle = 'rgba(8,2,3,.25)'; g.fillRect(0, 0, VW, VH);
+    // the featured piece on a plinth, right
+    const fx = 790, ft = 330, have = Collection.has(this.feat);
+    Decor.spot(g, fx, ft, 230, 0.9);
+    g.save(); g.globalAlpha = 0.14; g.translate(0, (ft + 120) * 2); g.scale(1, -1); Decor.plinth(g, fx, ft, 180, 120); g.restore();
+    Decor.plinth(g, fx, ft, 180, 120);
+    const r = drawPiece(g, this.feat, fx, ft + 2, 210, 170, !have);
+    if (!have) goldText(g, '?', fx, ft - 70, 56);
+    else { const im = Assets.img('assets/b/' + this.feat.b.id + '.webp'); if (im) { const pts = Show.glintPoints(im); g.save(); g.globalCompositeOperation = 'lighter'; for (let s = 0; s < 3; s++) { const ph = (t * 0.6 + s / 3) % 1, p = pts[Math.floor(rng(Math.floor(t * 0.6 + s / 3) * 13 + s)() * pts.length)]; if (p) glint(g, r.x + p[0] * r.w, r.y + p[1] * r.h, 3 + 3 * Math.sin(ph * Math.PI), Math.sin(ph * Math.PI)); } g.restore(); } }
+    if (have) Decor.plaque(g, fx, ft + 60, 170, 40, this.feat.b.t, null, 0.62);
+    // Michael, left
+    Decor.spot(g, 150, 470, 200, 0.6);
+    drawMichael(g, 150, 478, 400, t);
+    Decor.dust(g, 480, 0, 330, 360, t);
+    // title
+    const tw = 1 + Math.sin(t * 1.2) * 0.01;
+    g.save(); g.translate(480, 92); g.scale(tw, tw); goldText(g, 'Opening Rounds', 0, 0, 58); g.restore();
+    text(g, 'THE POLLACK COLLECTION', 480, 136, 15, 'rgba(244,226,186,.85)', 'center', 700);
+    g.fillStyle = goldFill(g, 150, 156); g.fillRect(380, 152, 70, 1.5); g.fillRect(510, 152, 70, 1.5);
+    g.beginPath(); g.moveTo(480, 147); g.lineTo(486, 153); g.lineTo(480, 159); g.lineTo(474, 153); g.closePath(); g.fill();
+    // buttons: one huge Play, two smaller ones
+    const k = 0.5 + 0.5 * Math.sin(t * 2.6), sub = Save.data.choosing ? 'Choose your new piece' : n === 0 && !Save.data.storySeen ? 'Start here' : `Level ${Collection.nextLevel() + 1}`;
+    g.save(); g.translate(480, 240); const s = 1 + k * 0.03; g.scale(s, s);
+    g.font = '700 34px "Atkinson Hyperlegible", system-ui, sans-serif';
+    const gg = g.createRadialGradient(0, 0, 20, 0, 0, 220); gg.addColorStop(0, `rgba(255,205,110,${0.25 + k * 0.2})`); gg.addColorStop(1, 'rgba(255,205,110,0)'); g.fillStyle = gg; g.fillRect(-240, -110, 480, 220);
+    g.fillStyle = 'rgba(0,0,0,.5)'; roundRect(g, -150 + 3, -44 + 6, 300, 88, 44); g.fill();
+    g.fillStyle = goldFill(g, -44, 44); roundRect(g, -150, -44, 300, 88, 44); g.fill();
+    const sh = g.createLinearGradient(0, -44, 0, 0); sh.addColorStop(0, 'rgba(255,255,255,.5)'); sh.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = sh; roundRect(g, -144, -40, 288, 40, 40); g.fill();
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,240,200,.6)'; g.fillText('▶  Play', 0, -6); g.fillStyle = '#3a2108'; g.fillText('▶  Play', 0, -8);
+    g.font = '700 14px "Atkinson Hyperlegible", system-ui, sans-serif'; g.fillStyle = 'rgba(58,33,8,.8)'; g.fillText(sub, 0, 22);
+    g.restore();
+    this.ui.push({ x: 320, y: 186, w: 320, h: 108, fn: () => Game.resume() });
+    grandButton(this.ui, g, 480, 336, `My Collection  ·  ${n} of ${EXHIBITS.length}`, () => Game.toCollection(), false, 0, 300);
+    grandButton(this.ui, g, 480, 404, 'Watch the Story', () => Game.playStory(false), false, 0, 300);
+    text(g, BUILD_ID, 12, VH - 10, 10, 'rgba(240,220,180,.35)', 'left', 600);
+  },
+};
+
+// ---------- the opening story ----------
+// Michael speaks in his own words; the facts come from pollackmuseum.com. The vault is the game's make-believe.
+const STORY = [
+  { who: null, say: 'Mesa, Arizona. After hours at the Pollack Advertising Museum…', scene: 'lights' },
+  { who: 'Michael', say: 'I bought my very first advertising sign when I was fourteen years old.', scene: 'sign' },
+  { who: 'Michael', say: 'Fifty years later, Guinness World Records called it the largest collection of advertising statues in the world.', scene: 'record' },
+  { who: 'Michael', say: 'But my favorites are the Barangers: little moving windows built in Pasadena to help jewelers sell jewelry.', scene: 'parade' },
+  { who: null, say: 'Then one night, every Baranger was packed away inside the jeweler’s vault.', scene: 'vault' },
+  { who: 'Michael', say: 'Every jewel puzzle I solve opens that vault a little. Win a round, and I pick one to bring home.', scene: 'jewels' },
+  { who: 'Michael', say: 'Let’s fill this hall again!', scene: 'finale' },
+];
+const Story = {
+  i: 0, t: 0, lt: 0, chars: 0, ui: [], thenPlay: true, parade: [],
+  enter(thenPlay) {
+    this.thenPlay = thenPlay; this.i = 0; this.t = 0; this.lt = 0; this.chars = 0;
+    const pool = EXHIBITS.slice().sort(() => Math.random() - 0.5).slice(0, 8);
+    this.parade = pool; pool.forEach(e => Assets.img('assets/b/' + e.b.id + '.webp'));
+    Assets.preload(['assets/m/suit.webp', 'assets/m/face.webp']);
+  },
+  line() { return STORY[this.i]; },
+  advance() {
+    const L = this.line();
+    if (this.chars < L.say.length) { this.chars = L.say.length; return; }   // first tap finishes the line
+    if (this.i >= STORY.length - 1) { this.finish(); return; }
+    this.i++; this.lt = 0; this.chars = 0; Sfx.page();
+    const sc = this.line().scene;
+    if (sc === 'vault') { const t = Sfx.now(); Sfx.nz(t + 0.8, 1.2, { type: 'lowpass', f: 300, f2: 80, gain: 0.25 }); Sfx.tone(t + 1.6, 0.5, { f: 70, f2: 40, gain: 0.2 }); }
+    if (sc === 'record') { const t = Sfx.now(); [523.25, 659.25, 783.99].forEach((f, k) => Sfx.musicBox(t + 0.3 + k * 0.1, f, k === 0)); }
+    if (sc === 'finale') Sfx.success();
+  },
+  finish() { Save.data.storySeen = 1; Save.write(); if (this.thenPlay) Game.playNext(); else Game.toMenu(); },
+  update(dt) {
+    this.t += dt; this.lt += dt;
+    const L = this.line(); if (this.chars < L.say.length) { const before = Math.floor(this.chars); this.chars = Math.min(L.say.length, this.chars + dt * 42); if (Math.floor(this.chars) > before && Math.floor(this.chars) % 3 === 0 && L.who) Sfx.tone(Sfx.now(), 0.03, { f: 520 + Math.random() * 60, gain: 0.012 }); }
+    if (Input.hit('a')) this.advance();
+    if (Input.hit('b') || Input.hit('start')) this.finish();
+  },
+  pointer(type, x, y) {
+    if (type !== 'down') return;
+    for (let k = this.ui.length - 1; k >= 0; k--) { const u = this.ui[k]; if (x > u.x && x < u.x + u.w && y > u.y && y < u.y + u.h) { u.fn(); return; } }
+    this.advance();
+  },
+  draw(g) {
+    this.ui = []; const t = this.t, lt = this.lt, L = this.line(), sc = L.scene;
+    g.drawImage(Decor.hall(), 0, 0, VW, VH);
+    // lights: dark at first, spotlights click on during the first line
+    const dark = sc === 'lights' ? clamp(1 - lt / 2.4, 0.25, 1) : sc === 'vault' ? 0.45 + 0.2 * clamp(lt - 1, 0, 1) : 0.25;
+    g.fillStyle = `rgba(4,1,2,${0.55 * dark + 0.1})`; g.fillRect(0, 0, VW, VH);
+    const spots = [[300, 1.0], [640, 1.6], [860, 2.1]];
+    for (const [x, at] of spots) if (sc !== 'lights' || lt > at) Decor.spot(g, x, 330, 200, sc === 'vault' ? 0.4 : 0.8);
+    Decor.dust(g, 640, 0, 330, 360, t);
+    const cx = 640;   // the stage area, right of Michael
+    if (sc === 'sign') {   // a little enamel sign swings in
+      const a = Math.sin(lt * 2.2) * 0.12 * Math.exp(-lt * 0.6), y0 = lerp(-140, 150, clamp(lt / 0.7, 0, 1));
+      g.save(); g.translate(cx, y0); g.rotate(a);
+      g.strokeStyle = goldFill(g, -60, 0); g.lineWidth = 2; g.beginPath(); g.moveTo(-60, -70); g.lineTo(0, -120); g.lineTo(60, -70); g.stroke();
+      g.fillStyle = 'rgba(0,0,0,.4)'; roundRect(g, -128, -66, 260, 140, 16); g.fill();
+      g.fillStyle = '#f2e6c8'; roundRect(g, -130, -70, 260, 140, 16); g.fill();
+      g.strokeStyle = '#b3261e'; g.lineWidth = 6; roundRect(g, -118, -58, 236, 116, 10); g.stroke();
+      text(g, 'MY FIRST SIGN', 0, -22, 24, '#b3261e', 'center', 800);
+      text(g, 'AGE 14', 0, 20, 40, '#1f2a5c', 'center', 800, 'serif');
+      g.restore();
+    } else if (sc === 'record') {   // a gold medallion counts up to 8,917
+      const k = clamp(lt / 2.2, 0, 1), n = Math.round(8917 * (1 - Math.pow(1 - k, 3))), s = 0.6 + 0.4 * clamp(lt / 0.5, 0, 1);
+      g.save(); g.translate(cx, 190); g.scale(s, s); g.rotate(Math.sin(t) * 0.03);
+      for (let r = 0; r < 16; r++) { const a = r * TAU / 16 + t * 0.2; g.fillStyle = goldFill(g, -130, 130); g.beginPath(); g.moveTo(Math.cos(a) * 100, Math.sin(a) * 100); g.lineTo(Math.cos(a + 0.12) * 128, Math.sin(a + 0.12) * 128); g.lineTo(Math.cos(a + 0.24) * 100, Math.sin(a + 0.24) * 100); g.fill(); }
+      g.fillStyle = goldFill(g, -104, 104); g.beginPath(); g.arc(0, 0, 104, 0, TAU); g.fill();
+      g.fillStyle = '#1a0d08'; g.beginPath(); g.arc(0, 0, 92, 0, TAU); g.fill();
+      text(g, 'WORLD RECORD', 0, -46, 14, 'rgba(240,207,115,.9)', 'center', 800);
+      goldText(g, n.toLocaleString(), 0, 2, 46);
+      text(g, 'ADVERTISING STATUES', 0, 46, 11, 'rgba(240,207,115,.9)', 'center', 800);
+      g.restore();
+      if (k >= 1) { g.save(); g.globalCompositeOperation = 'lighter'; for (let s2 = 0; s2 < 8; s2++) { const a = s2 * TAU / 8 + t; glint(g, cx + Math.cos(a) * 150, 190 + Math.sin(a) * 150, 4, 0.5 + 0.5 * Math.sin(t * 3 + s2)); } g.restore(); }
+    } else if (sc === 'parade' || sc === 'vault') {   // Barangers glide by on plinth-light; then they turn to silhouettes and fly into the vault
+      const vx = cx, vy = 190, vaultK = sc === 'vault' ? clamp((lt - 0.4) / 1.2, 0, 1) : 0;
+      if (sc === 'vault') {
+        const open = 1 - clamp((lt - 1.7) / 0.5, 0, 1);
+        g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.arc(vx + 3, vy + 6, 96, 0, TAU); g.fill();
+        g.fillStyle = steelGrad(g, vx - 95, vy - 95, vx + 95, vy + 95); g.beginPath(); g.arc(vx, vy, 95, 0, TAU); g.fill();
+        g.fillStyle = '#050303'; g.beginPath(); g.arc(vx, vy, 74 * open + 0.1, 0, TAU); g.fill();
+        if (open < 1) { g.save(); g.translate(vx, vy); g.rotate((1 - open) * 2); g.fillStyle = steelGrad(g, -74, -74, 74, 74); g.beginPath(); g.arc(0, 0, 74 * (1 - open), 0, TAU); g.fill(); g.strokeStyle = '#c9cdd1'; g.lineWidth = 6; for (let s = 0; s < 6; s++) { const a = s * TAU / 6; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * 60 * (1 - open), Math.sin(a) * 60 * (1 - open)); g.stroke(); } g.restore(); }
+        for (let s = 0; s < 12; s++) { const a = s * TAU / 12; g.fillStyle = '#e6e9ec'; g.beginPath(); g.arc(vx + Math.cos(a) * 85, vy + Math.sin(a) * 85, 3, 0, TAU); g.fill(); }
+        if (lt > 1.7 && lt < 2.3) { const s = (2.3 - lt) * 10; g.translate((Math.random() - 0.5) * s, (Math.random() - 0.5) * s); }
+      }
+      this.parade.forEach((e, k) => {
+        const u = ((t * 0.07 + k / this.parade.length) % 1), px = lerp(1000, 300, u), py = 250 + Math.sin(u * Math.PI * 2 + k) * 10;
+        if (vaultK >= 1) return;
+        const x = lerp(px, vx, vaultK), y = lerp(py, vy, vaultK), s = 1 - vaultK * 0.85;
+        drawPiece(g, e, x, y, 130 * s, 100 * s, vaultK > 0.15, sc === 'vault' ? 1 : clamp(Math.sin(u * Math.PI) * 2, 0, 1));
+      });
+    } else if (sc === 'jewels') {   // the six jewels orbit, each one a key to the vault
+      Puzzle.makeSprites();
+      for (let k = 0; k < 6; k++) { const a = k * TAU / 6 + t * 0.8, x = cx + Math.cos(a) * 120, y = 200 + Math.sin(a) * 60, s = 1.6 + Math.sin(a) * 0.4; Puzzle.jewel(g, k, x, y, BR * s, t * 2); }
+      g.fillStyle = steelGrad(g, cx - 40, 160, cx + 40, 240); g.beginPath(); g.arc(cx, 200, 40, 0, TAU); g.fill(); g.fillStyle = '#050303'; g.beginPath(); g.arc(cx, 200, 30 * clamp(lt / 1.5, 0.1, 1), 0, TAU); g.fill();
+      g.save(); g.globalCompositeOperation = 'lighter'; const gl = g.createRadialGradient(cx, 200, 2, cx, 200, 30); gl.addColorStop(0, `rgba(255,230,160,${0.6 * clamp(lt / 1.5, 0, 1)})`); gl.addColorStop(1, 'rgba(255,230,160,0)'); g.fillStyle = gl; g.fillRect(cx - 30, 170, 60, 60); g.restore();
+    } else if (sc === 'finale') {   // the hall lights up with pieces on plinths
+      const ps = this.parade.slice(0, 3);
+      ps.forEach((e, k) => { const x = 440 + k * 200, pop = clamp((lt - k * 0.25) / 0.4, 0, 1); if (pop <= 0) return; Decor.plinth(g, x, 300, 120, 70, pop); drawPiece(g, e, x, 302, 150 * pop, 110 * pop, false, pop); });
+      g.save(); g.globalCompositeOperation = 'lighter'; for (let s = 0; s < 14; s++) { const a = s * 2.4 + t * 0.6; glint(g, 640 + Math.cos(a) * 300, 180 + Math.sin(a * 1.3) * 120, 3 + 2 * Math.sin(t * 3 + s), 0.5 + 0.5 * Math.sin(t * 2 + s)); } g.restore();
+    }
+    // Michael steps in from the left on his first line
+    const firstSpeak = STORY.findIndex(l => l.who), mx = this.i < firstSpeak ? -200 : this.i === firstSpeak ? lerp(-120, 180, clamp(lt / 0.9, 0, 1)) : 180;
+    if (mx > -150) { Decor.spot(g, 180, 470, 200, 0.5); drawMichael(g, mx, 470, 380, t); }
+    // the dialogue box: black marble in a gilt frame
+    const bx = 290, by = 372, bw = 640, bh = 140;
+    g.fillStyle = 'rgba(0,0,0,.55)'; roundRect(g, bx + 3, by + 6, bw, bh, 12); g.fill();
+    g.fillStyle = goldFill(g, by, by + bh); roundRect(g, bx, by, bw, bh, 12); g.fill();
+    g.fillStyle = Decor.pat(g, 'black'); roundRect(g, bx + 4, by + 4, bw - 8, bh - 8, 9); g.fill();
+    g.fillStyle = 'rgba(10,4,2,.35)'; roundRect(g, bx + 4, by + 4, bw - 8, bh - 8, 9); g.fill();
+    g.strokeStyle = 'rgba(240,200,110,.45)'; g.lineWidth = 1; roundRect(g, bx + 10, by + 10, bw - 20, bh - 20, 6); g.stroke();
+    let tx = bx + 28;
+    if (L.who) {   // his face in a small gilt oval, and a name plate
+      const face = Assets.img('assets/m/face.webp');
+      g.save(); g.beginPath(); g.ellipse(bx + 66, by + 70, 42, 50, 0, 0, TAU); g.clip(); g.fillStyle = '#5a1420'; g.fillRect(bx + 20, by + 18, 92, 104);
+      if (face) { const fw = 120, fh = fw * face.height / face.width; g.drawImage(face, bx + 66 - fw / 2, by + 18, fw, fh); }
+      g.restore(); g.strokeStyle = goldFill(g, by + 20, by + 120); g.lineWidth = 3.5; g.beginPath(); g.ellipse(bx + 66, by + 70, 42, 50, 0, 0, TAU); g.stroke();
+      tx = bx + 128;
+      g.fillStyle = goldFill(g, by - 16, by + 12); roundRect(g, tx - 6, by - 16, 190, 30, 8); g.fill(); g.fillStyle = '#1a0d08'; roundRect(g, tx - 4, by - 14, 186, 26, 7); g.fill();
+      goldText(g, 'Michael Pollack', tx + 89, by - 1, 18);
+    }
+    const said = L.say.slice(0, Math.floor(this.chars)), font = L.who ? '600 21px "Atkinson Hyperlegible", system-ui, sans-serif' : 'italic 500 24px "Cormorant Garamond", Georgia, serif';
+    const lines = wrap(g, L.say, bx + bw - 30 - tx, font); let left = said.length;
+    g.font = font; g.fillStyle = 'rgba(248,240,222,.96)'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    lines.forEach((ln, k) => { const part = ln.slice(0, Math.max(0, left)); left -= ln.length + 1; g.fillText(part, tx, by + 42 + k * 30); });
+    if (this.chars >= L.say.length) { const a = 0.5 + 0.5 * Math.sin(t * 5); g.fillStyle = `rgba(240,207,115,${a})`; g.beginPath(); g.moveTo(bx + bw - 34, by + bh - 30); g.lineTo(bx + bw - 22, by + bh - 30); g.lineTo(bx + bw - 28, by + bh - 22); g.closePath(); g.fill(); }
+    // progress pips + skip
+    for (let k = 0; k < STORY.length; k++) { g.fillStyle = k <= this.i ? '#f0cf73' : 'rgba(255,255,255,.2)'; g.beginPath(); g.arc(bx + bw / 2 - (STORY.length - 1) * 8 + k * 16, by + bh + 14, 3.5, 0, TAU); g.fill(); }
+    grandButton(this.ui, g, 92, 35, 'Skip ›', () => this.finish(), false, 0, 140);
   },
 };
 
@@ -2317,8 +2691,8 @@ const Game = {
     Assets.preload(['assets/atlas.webp']);
     Hub.sel = clamp(Save.data.hubSel || 0, 0, EXHIBITS.length - 1); Hub.enter();
     // first time: straight into the first puzzle. After that: open on the collection.
-    if (Save.data.choosing) { this.scene = 'puzzle'; Puzzle.start(Math.max(0, Collection.nextLevel() - 1)); Puzzle.beginReveal(); }   // won but didn't choose yet
-    else if (Collection.count() === 0) { this.scene = 'puzzle'; Puzzle.start(0); }
+    Assets.preload(['assets/m/suit.webp', 'assets/m/face.webp']);
+    this.scene = 'menu'; Menu.enter();   // always opens on the main menu
     addEventListener('resize', () => this.resize()); this.resize();
     const c = this.canvas;
     const pos = e => {
@@ -2326,10 +2700,11 @@ const Game = {
       if (this.rot) { const t = x; x = this.vh - y; y = t; }   // portrait: game drawn sideways
       return [(x - this.ox) / this.scale, (y - this.oy) / this.scale];
     };
-    c.addEventListener('pointerdown', e => { e.preventDefault(); Sfx.start(); Input.lastDevice = e.pointerType === 'mouse' ? 'mouse' : 'touch'; try { c.setPointerCapture(e.pointerId); } catch (_) {} this.pointer('down', ...pos(e)); });
-    c.addEventListener('pointermove', e => { e.preventDefault(); if (e.pointerType === 'mouse') Input.lastDevice = 'mouse'; this.pointer('move', ...pos(e)); });
-    c.addEventListener('pointerup', e => { e.preventDefault(); this.pointer('up', ...pos(e)); });
-    c.addEventListener('pointercancel', () => this.pointer('up', -999, -999));
+    c.addEventListener('pointerdown', e => { e.preventDefault(); Sfx.start(); Input.lastDevice = e.pointerType === 'mouse' ? 'mouse' : 'touch'; try { c.setPointerCapture(e.pointerId); } catch (_) {} this.pointer('down', ...pos(e), e.pointerId); });
+    c.addEventListener('pointermove', e => { e.preventDefault(); if (e.pointerType === 'mouse') Input.lastDevice = 'mouse'; this.pointer('move', ...pos(e), e.pointerId); });
+    c.addEventListener('pointerup', e => { e.preventDefault(); this.pointer('up', ...pos(e), e.pointerId); });
+    c.addEventListener('pointercancel', e => this.pointer('up', -999, -999, e.pointerId));
+    c.addEventListener('wheel', e => { e.preventDefault(); if (this.scene === 'inspect') { const [x, y] = pos(e); Inspect.zoomAt(x, y, Math.exp(-e.deltaY * 0.0022)); } }, { passive: false });
     addEventListener('keydown', () => Sfx.start());
     document.addEventListener('gesturestart', e => e.preventDefault());
     document.addEventListener('visibilitychange', () => { if (document.hidden) Save.write(); });
@@ -2355,6 +2730,17 @@ const Game = {
     const n = Collection.allDone() ? Math.floor(Math.random() * LEVEL_COUNT) : Collection.nextLevel();
     Sfx.select(); Show.leave(); this.go('puzzle', () => Puzzle.start(n));
   },
+  // the big Play button: finish a pending choice, watch the story the first time, otherwise the next level
+  resume() {
+    Sfx.select();
+    if (Save.data.choosing) this.go('puzzle', () => { Puzzle.start(Math.max(0, Collection.nextLevel() - 1)); Puzzle.beginReveal(); });
+    else if (!Save.data.storySeen && Collection.count() === 0) this.playStory(true);
+    else this.playNext();
+  },
+  playStory(thenPlay) { Sfx.select(); this.go('story', () => Story.enter(thenPlay)); },
+  openInspect(ex) { Sfx.select(); this.go('inspect', () => Inspect.enter(ex)); },
+  closeInspect() { this.go('show'); },
+  toMenu() { Show.leave(); this.go('menu', () => Menu.enter()); },
   toCollection(ex) { Show.leave(); this.go('hub', () => Hub.enter(ex)); },
   openShow(ex, from) { this.showFrom = from; Sfx.select(); this.go('show', () => Show.enter(EXHIBITS.indexOf(ex))); },
   backFromShow() {
@@ -2371,8 +2757,11 @@ const Game = {
     if (this.fadeTo) { this.fade = Math.min(1, this.fade + dt / 0.28); if (this.fade >= 1) { this.scene = this.fadeTo; this.fadeTo = null; if (this.fadeCb) this.fadeCb(); this.fadeCb = null; } }
     else this.fade = Math.max(0, this.fade - dt / 0.28);
     const s = this.scene;
-    if (s === 'hub') Hub.update(dt);
-    else if (s === 'puzzle') { Puzzle.update(dt); if (Input.hit('b') && Puzzle.state !== 'reveal') this.toCollection(); }
+    if (s === 'inspect') Inspect.update(dt);
+    else if (s === 'menu') Menu.update(dt);
+    else if (s === 'story') Story.update(dt);
+    else if (s === 'hub') { Hub.update(dt); if (Input.hit('b')) this.toMenu(); }
+    else if (s === 'puzzle') { Puzzle.update(dt); if (Input.hit('b') && Puzzle.state !== 'reveal') this.toMenu(); }
     else if (s === 'show') { Show.update(dt); if (Input.hit('b') || Input.hit('y')) this.backFromShow(); }
     else this.updateCasey(dt);
     this.render();
@@ -2388,11 +2777,14 @@ const Game = {
   },
 
   // ---------- pointer ----------
-  pointer(type, x, y) {
+  pointer(type, x, y, id = 0) {
     if (this.fadeTo) return;
     if (type === 'down') { const b = this.hudHit(x, y); if (b) { b.fn(); return; } }
     const s = this.scene;
-    if (s === 'hub') Hub.pointer(type, x, y);
+    if (s === 'inspect') { Inspect.pointer(type, x, y, id); return; }
+    if (s === 'menu') Menu.pointer(type, x, y);
+    else if (s === 'story') Story.pointer(type, x, y);
+    else if (s === 'hub') Hub.pointer(type, x, y);
     else if (s === 'puzzle') Puzzle.pointer(type, x, y);
     else if (s === 'show') { if (type === 'down') Show.pointer(x, y); }
     else {
@@ -2421,7 +2813,9 @@ const Game = {
     };
     const back = (cx, cy) => { g.strokeStyle = '#f6efe0'; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); g.moveTo(cx + 4, cy - 8); g.lineTo(cx - 4, cy); g.lineTo(cx + 4, cy + 8); g.stroke(); };
     const s = this.scene;
-    if (s === 'puzzle' && Puzzle.state !== 'reveal') chip(14, 14, 168, 42, 'Collection', () => this.toCollection(), back);
+    if (s === 'story' || s === 'inspect') return;   // these draw their own buttons
+    if (s === 'puzzle' && Puzzle.state !== 'reveal') chip(14, 14, 130, 42, 'Menu', () => this.toMenu(), back);
+    else if (s === 'hub') chip(14, 14, 130, 42, 'Menu', () => this.toMenu(), back);
     else if (s === 'show') chip(14, 14, 168, 42, this.showFrom === 'reveal' ? 'Back' : 'Collection', () => this.backFromShow(), back);
     else if (s === 'casey') chip(14, 14, 150, 42, 'Back', () => this.backToGallery(), back);
     chip(VW - 136, 14, 122, 42, muted ? 'Muted' : 'Sound', () => this.toggleSound(), speaker);
@@ -2436,9 +2830,8 @@ const Game = {
     g.translate(this.ox, this.oy); g.scale(this.scale, this.scale);
     g.save(); g.beginPath(); g.rect(0, 0, VW, VH); g.clip();
     const s = this.scene;
-    if (s === 'hub') Hub.draw(g); else if (s === 'puzzle') Puzzle.draw(g); else if (s === 'show') Show.draw(g); else CaseyScene.draw(g);
+    if (s === 'inspect') Inspect.draw(g); else if (s === 'menu') Menu.draw(g); else if (s === 'story') Story.draw(g); else if (s === 'hub') Hub.draw(g); else if (s === 'puzzle') Puzzle.draw(g); else if (s === 'show') Show.draw(g); else CaseyScene.draw(g);
     this.drawHud(g);
-    if (s === 'hub') text(g, BUILD_ID, 12, VH - 10, 10, 'rgba(240,220,180,.35)', 'left', 600);
     if (this.fade > 0) { g.fillStyle = `rgba(12,9,6,${this.fade})`; g.fillRect(0, 0, VW, VH); }
     g.restore();
   },

@@ -105,8 +105,8 @@ const Hub = {
     }
     // engraved plaque on the plinth
     const pk = c.sc;
-    if (pk > 0.5) {
-      const lines = have ? [ex.b.t, `${ex.b.m} \u00b7 ${ex.b.y}`] : ['Not yet collected', 'Win a level to choose it'];
+    if (pk > 0.5 && have) {
+      const lines = [ex.b.t, `${ex.b.m} \u00b7 ${ex.b.y}`];
       g.font = `700 ${Math.round(19 * pk)}px Georgia, serif`; const tw = Math.min(pw * 0.78 - 8, Math.max(150 * pk, g.measureText(lines[0]).width + 30 * pk));
       Decor.plaque(g, x, c.top + ph * 0.52, tw, 50 * pk, lines[0], lines[1], pk);
     }

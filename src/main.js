@@ -11,8 +11,8 @@ const Game = {
     Assets.preload(['assets/atlas.webp']);
     Hub.sel = clamp(Save.data.hubSel || 0, 0, EXHIBITS.length - 1); Hub.enter();
     // first time: straight into the first puzzle. After that: open on the collection.
-    if (Save.data.choosing) { this.scene = 'puzzle'; Puzzle.start(Math.max(0, Collection.nextLevel() - 1)); Puzzle.beginReveal(); }   // won but didn't choose yet
-    else if (Collection.count() === 0) { this.scene = 'puzzle'; Puzzle.start(0); }
+    Assets.preload(['assets/m/suit.webp', 'assets/m/face.webp']);
+    this.scene = 'menu'; Menu.enter();   // always opens on the main menu
     addEventListener('resize', () => this.resize()); this.resize();
     const c = this.canvas;
     const pos = e => {
@@ -20,10 +20,11 @@ const Game = {
       if (this.rot) { const t = x; x = this.vh - y; y = t; }   // portrait: game drawn sideways
       return [(x - this.ox) / this.scale, (y - this.oy) / this.scale];
     };
-    c.addEventListener('pointerdown', e => { e.preventDefault(); Sfx.start(); Input.lastDevice = e.pointerType === 'mouse' ? 'mouse' : 'touch'; try { c.setPointerCapture(e.pointerId); } catch (_) {} this.pointer('down', ...pos(e)); });
-    c.addEventListener('pointermove', e => { e.preventDefault(); if (e.pointerType === 'mouse') Input.lastDevice = 'mouse'; this.pointer('move', ...pos(e)); });
-    c.addEventListener('pointerup', e => { e.preventDefault(); this.pointer('up', ...pos(e)); });
-    c.addEventListener('pointercancel', () => this.pointer('up', -999, -999));
+    c.addEventListener('pointerdown', e => { e.preventDefault(); Sfx.start(); Input.lastDevice = e.pointerType === 'mouse' ? 'mouse' : 'touch'; try { c.setPointerCapture(e.pointerId); } catch (_) {} this.pointer('down', ...pos(e), e.pointerId); });
+    c.addEventListener('pointermove', e => { e.preventDefault(); if (e.pointerType === 'mouse') Input.lastDevice = 'mouse'; this.pointer('move', ...pos(e), e.pointerId); });
+    c.addEventListener('pointerup', e => { e.preventDefault(); this.pointer('up', ...pos(e), e.pointerId); });
+    c.addEventListener('pointercancel', e => this.pointer('up', -999, -999, e.pointerId));
+    c.addEventListener('wheel', e => { e.preventDefault(); if (this.scene === 'inspect') { const [x, y] = pos(e); Inspect.zoomAt(x, y, Math.exp(-e.deltaY * 0.0022)); } }, { passive: false });
     addEventListener('keydown', () => Sfx.start());
     document.addEventListener('gesturestart', e => e.preventDefault());
     document.addEventListener('visibilitychange', () => { if (document.hidden) Save.write(); });
@@ -49,6 +50,17 @@ const Game = {
     const n = Collection.allDone() ? Math.floor(Math.random() * LEVEL_COUNT) : Collection.nextLevel();
     Sfx.select(); Show.leave(); this.go('puzzle', () => Puzzle.start(n));
   },
+  // the big Play button: finish a pending choice, watch the story the first time, otherwise the next level
+  resume() {
+    Sfx.select();
+    if (Save.data.choosing) this.go('puzzle', () => { Puzzle.start(Math.max(0, Collection.nextLevel() - 1)); Puzzle.beginReveal(); });
+    else if (!Save.data.storySeen && Collection.count() === 0) this.playStory(true);
+    else this.playNext();
+  },
+  playStory(thenPlay) { Sfx.select(); this.go('story', () => Story.enter(thenPlay)); },
+  openInspect(ex) { Sfx.select(); this.go('inspect', () => Inspect.enter(ex)); },
+  closeInspect() { this.go('show'); },
+  toMenu() { Show.leave(); this.go('menu', () => Menu.enter()); },
   toCollection(ex) { Show.leave(); this.go('hub', () => Hub.enter(ex)); },
   openShow(ex, from) { this.showFrom = from; Sfx.select(); this.go('show', () => Show.enter(EXHIBITS.indexOf(ex))); },
   backFromShow() {
@@ -65,8 +77,11 @@ const Game = {
     if (this.fadeTo) { this.fade = Math.min(1, this.fade + dt / 0.28); if (this.fade >= 1) { this.scene = this.fadeTo; this.fadeTo = null; if (this.fadeCb) this.fadeCb(); this.fadeCb = null; } }
     else this.fade = Math.max(0, this.fade - dt / 0.28);
     const s = this.scene;
-    if (s === 'hub') Hub.update(dt);
-    else if (s === 'puzzle') { Puzzle.update(dt); if (Input.hit('b') && Puzzle.state !== 'reveal') this.toCollection(); }
+    if (s === 'inspect') Inspect.update(dt);
+    else if (s === 'menu') Menu.update(dt);
+    else if (s === 'story') Story.update(dt);
+    else if (s === 'hub') { Hub.update(dt); if (Input.hit('b')) this.toMenu(); }
+    else if (s === 'puzzle') { Puzzle.update(dt); if (Input.hit('b') && Puzzle.state !== 'reveal') this.toMenu(); }
     else if (s === 'show') { Show.update(dt); if (Input.hit('b') || Input.hit('y')) this.backFromShow(); }
     else this.updateCasey(dt);
     this.render();
@@ -82,11 +97,14 @@ const Game = {
   },
 
   // ---------- pointer ----------
-  pointer(type, x, y) {
+  pointer(type, x, y, id = 0) {
     if (this.fadeTo) return;
     if (type === 'down') { const b = this.hudHit(x, y); if (b) { b.fn(); return; } }
     const s = this.scene;
-    if (s === 'hub') Hub.pointer(type, x, y);
+    if (s === 'inspect') { Inspect.pointer(type, x, y, id); return; }
+    if (s === 'menu') Menu.pointer(type, x, y);
+    else if (s === 'story') Story.pointer(type, x, y);
+    else if (s === 'hub') Hub.pointer(type, x, y);
     else if (s === 'puzzle') Puzzle.pointer(type, x, y);
     else if (s === 'show') { if (type === 'down') Show.pointer(x, y); }
     else {
@@ -115,7 +133,9 @@ const Game = {
     };
     const back = (cx, cy) => { g.strokeStyle = '#f6efe0'; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); g.moveTo(cx + 4, cy - 8); g.lineTo(cx - 4, cy); g.lineTo(cx + 4, cy + 8); g.stroke(); };
     const s = this.scene;
-    if (s === 'puzzle' && Puzzle.state !== 'reveal') chip(14, 14, 168, 42, 'Collection', () => this.toCollection(), back);
+    if (s === 'story' || s === 'inspect') return;   // these draw their own buttons
+    if (s === 'puzzle' && Puzzle.state !== 'reveal') chip(14, 14, 130, 42, 'Menu', () => this.toMenu(), back);
+    else if (s === 'hub') chip(14, 14, 130, 42, 'Menu', () => this.toMenu(), back);
     else if (s === 'show') chip(14, 14, 168, 42, this.showFrom === 'reveal' ? 'Back' : 'Collection', () => this.backFromShow(), back);
     else if (s === 'casey') chip(14, 14, 150, 42, 'Back', () => this.backToGallery(), back);
     chip(VW - 136, 14, 122, 42, muted ? 'Muted' : 'Sound', () => this.toggleSound(), speaker);
@@ -130,9 +150,8 @@ const Game = {
     g.translate(this.ox, this.oy); g.scale(this.scale, this.scale);
     g.save(); g.beginPath(); g.rect(0, 0, VW, VH); g.clip();
     const s = this.scene;
-    if (s === 'hub') Hub.draw(g); else if (s === 'puzzle') Puzzle.draw(g); else if (s === 'show') Show.draw(g); else CaseyScene.draw(g);
+    if (s === 'inspect') Inspect.draw(g); else if (s === 'menu') Menu.draw(g); else if (s === 'story') Story.draw(g); else if (s === 'hub') Hub.draw(g); else if (s === 'puzzle') Puzzle.draw(g); else if (s === 'show') Show.draw(g); else CaseyScene.draw(g);
     this.drawHud(g);
-    if (s === 'hub') text(g, BUILD_ID, 12, VH - 10, 10, 'rgba(240,220,180,.35)', 'left', 600);
     if (this.fade > 0) { g.fillStyle = `rgba(12,9,6,${this.fade})`; g.fillRect(0, 0, VW, VH); }
     g.restore();
   },

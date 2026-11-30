@@ -579,7 +579,6 @@ const Puzzle = {
       if (!lit) goldText(g, '?', p.cx, p.base - p.mh * 0.4 + bob, 54);
       if (!R.chosen && i === R.hi) { g.strokeStyle = 'rgba(255,230,160,.7)'; g.lineWidth = 2; roundRect(g, r.x - 8, r.y - 8, r.w + 16, r.h + 16, 8); g.stroke(); }
       if (lit && f > 0) { g.save(); g.globalCompositeOperation = 'lighter'; for (let s = 0; s < 10; s++) { const a = s * TAU / 10 + t * 1.5; glint(g, p.cx + Math.cos(a) * p.mw * 0.45 * (1.3 - f), p.base - p.mh * 0.5 + Math.sin(a) * p.mh * 0.45 * (1.3 - f), 4 + f * 8, f); } g.restore(); }
-      if (!R.chosen) Decor.plaque(g, p.cx, p.base + 50, Math.min(pw, 210), 40, THEMES[p.e.b.th], null, 0.58);
       if (lit && done) Decor.plaque(g, p.cx, p.base + 52, 300, 52, p.e.b.t, `Baranger Studios · ${p.e.b.m} · ${p.e.b.y}`, 0.9);
       g.restore();
     });

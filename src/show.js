@@ -13,7 +13,7 @@ const Show = {
   enter(i) { this.i = i; this.reset(); },
   reset() { this.on = true; this.lit = 0.2; this.t = 0; this.sparks = []; this.step = 0; this.burst = 0.6; Sfx.motorOff(); this.nextNote = Sfx.now() + 0.7; this.preload(); },
   ex() { return EXHIBITS[this.i]; },
-  preload() { for (const d of [0, 1, -1, 2]) { const e = EXHIBITS[(this.i + d + EXHIBITS.length) % EXHIBITS.length]; Assets.img('assets/b/' + e.b.id + '.webp'); } },
+  preload() { for (const d of [0, 1, -1, 2]) { const e = EXHIBITS[(this.i + d + EXHIBITS.length) % EXHIBITS.length]; Assets.img('assets/b/' + e.b.id + '.webp'); } const b = this.ex().b; if (Anim.has(b)) Anim.preload(b); },
   leave() { Sfx.motorOff(); },
   go(d) {   // step to the next piece you've collected
     for (let k = 1; k <= EXHIBITS.length; k++) { const j = (this.i + d * k + EXHIBITS.length * k) % EXHIBITS.length; if (Collection.has(EXHIBITS[j])) { if (j !== this.i) { this.i = j; Sfx.page(); this.reset(); } return; } }
@@ -44,9 +44,10 @@ const Show = {
       let n = 3; for (let k = 0; k < 16; k++) { n = clamp(n + Math.round((R() - 0.5) * 4), 0, scale.length - 1); tune.push(R() < 0.18 ? 0 : scale[n]); }
       while (this.nextNote < Sfx.now() + 0.12) { const f = tune[this.step % 16]; if (f) Sfx.musicBox(this.nextNote, f, this.step % 4 === 0); this.nextNote += this.step % 8 === 7 ? 0.5 : 0.25; this.step++; }
     }
+    if (Anim.has(this.ex().b)) Anim.sound(this.ex().b, this.t, this.t - dt);
     if (Input.hit('left')) this.go(-1);
     if (Input.hit('right')) this.go(1);
-    if (Input.hit('a')) this.switchOn();
+    if (Input.hit('a')) Game.openInspect(this.ex());
   },
   layout() {
     const ex = this.ex(), b = ex.b, asp = b.w / b.h;
@@ -69,7 +70,8 @@ const Show = {
     const breathe = 1 + Math.sin(t * 1.6) * 0.004;
     const dw = L.w * breathe, dh = L.h * breathe, x0 = L.cx - dw / 2, y0 = L.base + 2 - dh;
     g.fillStyle = 'rgba(20,8,4,.5)'; g.beginPath(); g.ellipse(L.cx, L.base + 3, dw * 0.5, 7, 0, 0, TAU); g.fill();
-    if (im) g.drawImage(im, x0, y0, dw, dh);
+    if (Anim.has(b) && Anim.draw(g, b, x0, y0, dw, dh, t)) { /* it moves */ }
+    else if (im) g.drawImage(im, x0, y0, dw, dh);
     else { const atlas = Assets.img('assets/atlas.webp'); if (atlas) { const r = atlasRect(b); g.drawImage(atlas, r[0], r[1], r[2], r[3], x0, y0, dw, dh); } }
     g.save(); g.globalCompositeOperation = 'lighter';
     const sg = g.createRadialGradient(L.cx, y0 + dh * 0.35, 10, L.cx, y0 + dh * 0.5, Math.max(dw, dh) * 0.75);
@@ -83,8 +85,8 @@ const Show = {
     }
     g.restore();
     Decor.dust(g, L.cx, 0, L.base, Math.max(L.w, 300) + 40, t);
-    this.ui.push({ x: x0, y: y0, w: dw, h: dh, fn: () => this.switchOn() });
-    Decor.plaque(g, L.cx, L.base + 66, Math.min(pw * 0.7, 300), 46, `Baranger Studios · ${b.m}`, `${b.y}  ·  Pasadena, California`, 0.9);
+    this.ui.push({ x: x0, y: y0, w: dw, h: dh, fn: () => Game.openInspect(ex) });
+    Decor.plaque(g, L.cx, L.base + 58, Math.min(pw * 0.7, 300), 46, `Baranger Studios · ${b.m}`, `${b.y}  ·  Pasadena, California`, 0.9);
     this.drawCard(g, ex);
   },
   button(g, x, y, label, fn, glow, k = 0, w0) { grandButton(this.ui, g, x, y, label, fn, glow, k, w0); },
@@ -114,7 +116,8 @@ const Show = {
     text(g, `${Collection.count()} of ${EXHIBITS.length} collected`, x + 60, y + h - 85, 14, 'rgba(244,234,214,.92)', 'left', 700);
     this.button(g, x + 70, y + h - 40, '‹ Back', () => this.go(-1), false, 0, 112);
     this.button(g, x + w - 70, y + h - 40, 'Next ›', () => this.go(1), false, 0, 112);
-    if (ex.playable) this.button(g, 340, 506, 'Open the case and fix it', () => Game.openCasey(), false, 0);
+    if (ex.playable) { this.button(g, 200, 506, 'Look closer', () => Game.openInspect(ex), false, 0, 200); this.button(g, 452, 506, 'Open the case and fix it', () => Game.openCasey(), false, 0, 268); }
+    else this.button(g, 340, 506, 'Look closer', () => Game.openInspect(ex), false, 0, 220);
   },
   pointer(x, y) { for (let k = this.ui.length - 1; k >= 0; k--) { const u = this.ui[k]; if (x > u.x && x < u.x + u.w && y > u.y && y < u.y + u.h) { u.fn(); return true; } } return false; },
 };
