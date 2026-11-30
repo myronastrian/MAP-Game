@@ -23,7 +23,7 @@ canvas#game{display:block;position:fixed;inset:0;touch-action:none}
 <script>
 // Opening Rounds — core: constants, helpers, input (gamepad + keyboard + touch), save.
 'use strict';
-const BUILD_ID = 'OR-1130-0810';
+const BUILD_ID = 'OR-1130-0830';
 const VW = 960, VH = 540;            // logical view, 16:9 like a 1080p handheld
 const PX = 48;                       // pixels per metre (horizontal)
 const DEPTH = 0.78;                 // floor foreshortening
@@ -619,12 +619,28 @@ const Decor = {
   },
   // a gilt-framed black plaque with engraved gold lettering
   plaque(g, cx, cy, w, h, l1, l2, k = 1) {
+    // the title always fits: shrink it a little, else break it over two lines and make the plaque taller
+    const T = this.fitTitle(g, l1, w - 20 * k, Math.round(19 * k)), extra = T.lines.length > 1 ? T.size * 0.98 : 0;
+    h += extra; cy += extra * 0.2;
     g.fillStyle = 'rgba(0,0,0,.4)'; roundRect(g, cx - w / 2 + 2, cy - h / 2 + 3, w, h, 4 * k); g.fill();
     g.fillStyle = goldFill(g, cy - h / 2, cy + h / 2); roundRect(g, cx - w / 2, cy - h / 2, w, h, 4 * k); g.fill();
     g.fillStyle = this.pat(g, 'black'); roundRect(g, cx - w / 2 + 3 * k, cy - h / 2 + 3 * k, w - 6 * k, h - 6 * k, 3 * k); g.fill();
     g.strokeStyle = 'rgba(240,200,110,.45)'; g.lineWidth = 0.8; roundRect(g, cx - w / 2 + 6 * k, cy - h / 2 + 6 * k, w - 12 * k, h - 12 * k, 2 * k); g.stroke();
-    if (l2) { goldText(g, l1, cx, cy - h * 0.15, Math.round(19 * k), 'center'); text(g, l2, cx, cy + h * 0.24, Math.round(11 * k), 'rgba(240,226,196,.85)', 'center', 600); }
-    else goldText(g, l1, cx, cy + 1, Math.round(19 * k), 'center');
+    const n = T.lines.length, lh = T.size * 0.98;
+    let sub = Math.round(11 * k); if (l2) { g.font = `600 ${sub}px "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif`; const sw = g.measureText(l2).width; if (sw > w - 16 * k) sub = Math.max(7, Math.floor(sub * (w - 16 * k) / sw)); }
+    const top = l2 ? cy - (h - extra) * 0.15 - (n - 1) * lh * 0.5 - extra * 0.25 : cy + 1 - (n - 1) * lh * 0.5;
+    T.lines.forEach((ln, i) => goldText(g, ln, cx, top + i * lh, T.size, 'center'));
+    if (l2) text(g, l2, cx, cy + h / 2 - (h - extra) * 0.26, sub, 'rgba(240,226,196,.85)', 'center', 600);
+  },
+  // size (and, if needed, a two-line split) that fits a gold title into width avail
+  fitTitle(g, s, avail, base) {
+    const fam = '"Cormorant Garamond", "Playfair Display", Georgia, serif', meas = (t, z) => { g.font = `700 ${z}px ${fam}`; return g.measureText(t).width; };
+    const w1 = meas(s, base); if (w1 <= avail) return { lines: [s], size: base };
+    const z1 = Math.floor(base * avail / w1), words = s.split(' ');
+    if (z1 >= base * 0.8 || words.length < 2) return { lines: [s], size: Math.max(8, z1) };
+    let best = null;
+    for (let i = 1; i < words.length; i++) { const a = words.slice(0, i).join(' '), b = words.slice(i).join(' '), m = Math.max(meas(a, base), meas(b, base)); if (!best || m < best.m) best = { m, lines: [a, b] }; }
+    return { lines: best.lines, size: Math.max(8, Math.min(Math.round(base * 0.9), Math.floor(base * avail / best.m))) };
   },
   // a soft theatre spotlight falling from the ceiling onto a spot
   spot(g, cx, y, w, a = 1) {
@@ -1980,7 +1996,7 @@ const Hub = {
     const pk = c.sc;
     if (pk > 0.5 && have) {
       const lines = [ex.b.t, `${ex.b.m} \u00b7 ${ex.b.y}`];
-      g.font = `700 ${Math.round(19 * pk)}px Georgia, serif`; const tw = Math.min(pw * 0.78 - 8, Math.max(150 * pk, g.measureText(lines[0]).width + 30 * pk));
+      g.font = `700 ${Math.round(19 * pk)}px "Cormorant Garamond", "Playfair Display", Georgia, serif`; const tw = Math.min(pw * 0.78 - 8, Math.max(150 * pk, g.measureText(lines[0]).width + 30 * pk));
       Decor.plaque(g, x, c.top + ph * 0.52, tw, 50 * pk, lines[0], lines[1], pk);
     }
     const dim = clamp(c.ad * 0.32, 0, 0.7); if (dim > 0) { g.fillStyle = `rgba(14,3,5,${dim})`; g.fillRect(x - pw * 0.5, c.top, pw, ph + 2); }

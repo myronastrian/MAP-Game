@@ -107,7 +107,7 @@ const Hub = {
     const pk = c.sc;
     if (pk > 0.5 && have) {
       const lines = [ex.b.t, `${ex.b.m} \u00b7 ${ex.b.y}`];
-      g.font = `700 ${Math.round(19 * pk)}px Georgia, serif`; const tw = Math.min(pw * 0.78 - 8, Math.max(150 * pk, g.measureText(lines[0]).width + 30 * pk));
+      g.font = `700 ${Math.round(19 * pk)}px "Cormorant Garamond", "Playfair Display", Georgia, serif`; const tw = Math.min(pw * 0.78 - 8, Math.max(150 * pk, g.measureText(lines[0]).width + 30 * pk));
       Decor.plaque(g, x, c.top + ph * 0.52, tw, 50 * pk, lines[0], lines[1], pk);
     }
     const dim = clamp(c.ad * 0.32, 0, 0.7); if (dim > 0) { g.fillStyle = `rgba(14,3,5,${dim})`; g.fillRect(x - pw * 0.5, c.top, pw, ph + 2); }
