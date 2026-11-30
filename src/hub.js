@@ -55,7 +55,7 @@ const Hub = {
   },
   draw(g) {
     this.ui = []; const t = this.t;
-    g.drawImage(Decor.hall(), 0, 0, VW, VH);
+    g.drawImage(Photo.backdrop(0, 0.5), 0, 0, VW, VH);
     const n = Collection.count();
     goldText(g, 'The Pollack Collection', 480, 58, 30);
     text(g, `${n} of ${EXHIBITS.length} Barangers collected`, 480, 84, 13, 'rgba(240,222,186,.8)', 'center', 700);

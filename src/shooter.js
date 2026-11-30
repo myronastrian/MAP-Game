@@ -129,12 +129,13 @@ const Puzzle = {
   makeBoard() {
     const c = document.createElement('canvas'), S = 2; c.width = VW * S; c.height = VH * S;
     const g = c.getContext('2d'); g.scale(S, S);
-    // a jeweller's table: polished walnut with a gilt inlay
-    const bg = g.createLinearGradient(0, 0, VW, VH); bg.addColorStop(0, '#4f2c17'); bg.addColorStop(0.5, '#3c2011'); bg.addColorStop(1, '#2a160a'); g.fillStyle = bg; g.fillRect(0, 0, VW, VH);
-    const R = rng(77 + this.lvl);
-    for (let i = 0; i < 300; i++) {
-      const y = R() * VH, a = 0.03 + R() * 0.06; g.strokeStyle = R() < 0.5 ? `rgba(20,8,2,${a})` : `rgba(160,100,55,${a * 0.7})`; g.lineWidth = 0.6 + R() * 1.6;
-      g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= VW; x += 40) g.lineTo(x, y + Math.sin(x * 0.006 + i) * 6 + Math.sin(x * 0.02 + i * 3) * 1.5); g.stroke();
+    // behind the track: a real photograph of the museum, softened and dimmed so the jewels stand out
+    const room = Assets.img(MUS('room' + (this.lvl % ROOMS) + '_soft')); this.boardPhoto = !!room;
+    if (room) {
+      Photo.cover(g, room, 0, 0, VW, VH, 1.04);
+      g.fillStyle = 'rgba(16,6,5,.5)'; g.fillRect(0, 0, VW, VH);
+    } else {   // until the photo has loaded: polished walnut
+      const bg = g.createLinearGradient(0, 0, VW, VH); bg.addColorStop(0, '#4f2c17'); bg.addColorStop(0.5, '#3c2011'); bg.addColorStop(1, '#2a160a'); g.fillStyle = bg; g.fillRect(0, 0, VW, VH);
     }
     g.strokeStyle = goldFill(g, 0, VH); g.lineWidth = 3; g.strokeRect(8, 8, VW - 16, VH - 16);
     g.strokeStyle = 'rgba(240,200,110,.35)'; g.lineWidth = 1; g.strokeRect(15, 15, VW - 30, VH - 30);
@@ -401,6 +402,7 @@ const Puzzle = {
     const t = this.t, B = this.balls, dt = 1 / 60;
     g.save();
     if (this.shake > 0) { const s = this.shake * this.shake * 7; g.translate((Math.random() - 0.5) * s, (Math.random() - 0.5) * s); }
+    if (!this.boardPhoto && Assets.img(MUS('room' + (this.lvl % ROOMS) + '_soft'))) this.makeBoard();
     g.drawImage(this.board, -10, -10, VW + 20, VH + 20);
     const e = this.at(this.L);
     if (B.length) {   // the vault glows red as the string gets close
@@ -562,8 +564,7 @@ const Puzzle = {
   },
   drawReveal(g) {
     const R = this.reveal, t = this.t, done = !!R.chosen && R.ct > 0.9, none = !this.prizes.length;
-    g.drawImage(Decor.hall(), 0, 0, VW, VH);
-    g.fillStyle = 'rgba(8,2,3,.5)'; g.fillRect(0, 0, VW, VH);
+    g.drawImage(Photo.backdrop(2, 0.6), 0, 0, VW, VH);
     goldText(g, none ? 'Every piece is in your collection!' : R.chosen ? 'New in your collection!' : 'Choose one for your collection', 480, 64, none ? 34 : 38);
     if (!R.chosen && !none) text(g, 'Tap the one you want', 480, 98, 15, 'rgba(244,234,214,.85)', 'center', 600);
     const L = this.revealLayout(), f = R.chosen ? Math.max(0, 1 - R.ct / 1.2) : 0;

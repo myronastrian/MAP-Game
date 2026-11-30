@@ -158,3 +158,60 @@ function grandButton(ui, g, x, y, label, fn, main, k = 0, w0) {
   else goldText(g, label, x, y + 1, 20, 'center', 700, 'ui');
   ui.push({ x: x - w / 2 - 6, y: y - h / 2 - 6, w: w + 12, h: h + 12, fn });
 }
+
+// ---------- real photographs of the museum (assets/mus, from pollackmuseum.com and Nick's uploads) ----------
+const ROOMS = 5;
+const MUS = p => 'assets/mus/' + p + '.webp';
+const Photo = {
+  _bd: {},
+  preload() { const a = []; for (let k = 0; k < ROOMS; k++) a.push(MUS('room' + k + '_soft'), MUS('room' + k)); Assets.preload(a.concat(['banner', 'guinness', 'michael_bosch', 'michael_statues', 'hamms', 'oldcrow', 'duck', 'bosch', 'ratcatcher', 'captain', 'tour'].map(MUS))); },
+  // draw an image so it covers the box; zoom > 1 pushes in, (fx, fy) picks the point to keep in view
+  cover(g, im, x, y, w, h, zoom = 1, fx = 0.5, fy = 0.5) {
+    if (!im) return false;
+    const s = Math.max(w / im.width, h / im.height) * zoom, dw = im.width * s, dh = im.height * s;
+    const dx = x + (w - dw) * fx, dy = y + (h - dh) * fy;
+    g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.drawImage(im, dx, dy, dw, dh); g.restore(); return true;
+  },
+  // a slow "Ken Burns" push across a museum room
+  room(g, k, t, x = 0, y = 0, w = VW, h = VH, dur = 9) {
+    const im = Assets.img(MUS('room' + (k % ROOMS))) || Assets.img(MUS('room' + (k % ROOMS) + '_soft')); if (!im) return false;
+    const u = (t % dur) / dur, dir = k % 2 ? 1 : -1;
+    return this.cover(g, im, x, y, w, h, 1.06 + u * 0.08, 0.5 + dir * (u - 0.5) * 0.6, 0.5);
+  },
+  // a soft, dimmed photo of the museum behind a screen (built once per room and darkness)
+  backdrop(k, dim = 0.5) {
+    k = ((k % ROOMS) + ROOMS) % ROOMS; const key = k + ':' + dim;
+    if (this._bd[key]) return this._bd[key];
+    const im = Assets.img(MUS('room' + k + '_soft')); if (!im) return Decor.hall();
+    const c = document.createElement('canvas'); c.width = VW; c.height = VH; const g = c.getContext('2d');
+    this.cover(g, im, 0, 0, VW, VH, 1.04);
+    const v = g.createLinearGradient(0, 0, 0, VH); v.addColorStop(0, `rgba(12,4,5,${dim + 0.15})`); v.addColorStop(0.45, `rgba(20,8,6,${dim - 0.05})`); v.addColorStop(1, `rgba(8,3,3,${Math.min(0.95, dim + 0.3)})`);
+    g.fillStyle = v; g.fillRect(0, 0, VW, VH);
+    const r = g.createRadialGradient(VW / 2, VH * 0.55, 120, VW / 2, VH * 0.55, 620); r.addColorStop(0, 'rgba(0,0,0,0)'); r.addColorStop(1, 'rgba(0,0,0,.55)'); g.fillStyle = r; g.fillRect(0, 0, VW, VH);
+    // a warm gilt edge, like a picture frame around the whole screen
+    g.strokeStyle = goldFill(g, 0, VH); g.lineWidth = 3; g.strokeRect(6, 6, VW - 12, VH - 12);
+    g.strokeStyle = 'rgba(240,200,110,.3)'; g.lineWidth = 1; g.strokeRect(12, 12, VW - 24, VH - 24);
+    return (this._bd[key] = c);
+  },
+  // a photograph in a carved gilt frame
+  framed(g, im, cx, cy, w, h, t = 0, kb = true) {
+    g.fillStyle = 'rgba(0,0,0,.5)'; roundRect(g, cx - w / 2 - 10, cy - h / 2 - 4, w + 24, h + 24, 6); g.fill();
+    g.fillStyle = goldFill(g, cy - h / 2 - 14, cy + h / 2 + 14); roundRect(g, cx - w / 2 - 14, cy - h / 2 - 14, w + 28, h + 28, 6); g.fill();
+    g.strokeStyle = 'rgba(90,55,10,.8)'; g.lineWidth = 2; g.strokeRect(cx - w / 2 - 4, cy - h / 2 - 4, w + 8, h + 8);
+    g.strokeStyle = 'rgba(255,245,200,.5)'; g.lineWidth = 1; g.strokeRect(cx - w / 2 - 10, cy - h / 2 - 10, w + 20, h + 20);
+    g.fillStyle = '#120808'; g.fillRect(cx - w / 2, cy - h / 2, w, h);
+    if (im) this.cover(g, im, cx - w / 2, cy - h / 2, w, h, kb ? 1.02 + (t % 12) / 12 * 0.06 : 1);
+    const sh = g.createLinearGradient(0, cy - h / 2, 0, cy + h / 2); sh.addColorStop(0, 'rgba(255,240,210,.10)'); sh.addColorStop(0.4, 'rgba(255,240,210,0)'); g.fillStyle = sh; g.fillRect(cx - w / 2, cy - h / 2, w, h);
+  },
+  // a snapshot with a white border, tipped at an angle, with a handwritten caption
+  snap(g, im, cx, cy, w, h, rot = 0, caption = '', alpha = 1) {
+    g.save(); g.globalAlpha = alpha; g.translate(cx, cy); g.rotate(rot);
+    const b = Math.max(6, w * 0.05), cb = caption ? b * 3.4 : b;
+    g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(-w / 2 - b + 4, -h / 2 - b + 7, w + b * 2, h + b + cb);
+    g.fillStyle = '#f7f2e8'; g.fillRect(-w / 2 - b, -h / 2 - b, w + b * 2, h + b + cb);
+    g.fillStyle = '#222'; g.fillRect(-w / 2, -h / 2, w, h);
+    if (im) this.cover(g, im, -w / 2, -h / 2, w, h, 1, 0.5, 0.3);
+    if (caption) { g.font = `italic 600 ${Math.round(b * 1.9)}px "Cormorant Garamond", Georgia, serif`; g.fillStyle = '#3b2a1a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(caption, 0, h / 2 + cb * 0.5); }
+    g.restore();
+  },
+};

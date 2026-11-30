@@ -58,8 +58,7 @@ const Show = {
     const ex = this.ex(), b = ex.b, L = this.layout(), t = this.t, lit = this.lit;
     this.ui = [];
     // the grand hall, lights down, one spotlight
-    g.drawImage(Decor.hall(), 0, 0, VW, VH);
-    g.fillStyle = `rgba(8,2,3,${0.62 - 0.12 * lit})`; g.fillRect(0, 0, VW, VH);
+    g.drawImage(Photo.backdrop(1 + (b.id % 4), 0.62), 0, 0, VW, VH);
     Decor.spot(g, L.cx, L.base, Math.max(L.w, 300) + 40, 0.6 + 0.4 * lit);
     // plinth and its reflection in the floor
     const pw = Math.max(380, L.w * 0.9), ph = 150;

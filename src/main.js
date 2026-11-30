@@ -11,7 +11,7 @@ const Game = {
     Assets.preload(['assets/atlas.webp']);
     Hub.sel = clamp(Save.data.hubSel || 0, 0, EXHIBITS.length - 1); Hub.enter();
     // first time: straight into the first puzzle. After that: open on the collection.
-    Assets.preload(['assets/m/suit.webp', 'assets/m/face.webp']);
+    Assets.preload(['assets/m/suit.webp', 'assets/m/face.webp']); Photo.preload();
     this.scene = 'menu'; Menu.enter();   // always opens on the main menu
     addEventListener('resize', () => this.resize()); this.resize();
     const c = this.canvas;

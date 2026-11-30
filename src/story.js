@@ -22,8 +22,13 @@ const Menu = {
   pointer(type, x, y) { if (type !== 'down') return; for (let k = this.ui.length - 1; k >= 0; k--) { const u = this.ui[k]; if (x > u.x && x < u.x + u.w && y > u.y && y < u.y + u.h) { u.fn(); return; } } },
   draw(g) {
     this.ui = []; const t = this.t, n = Collection.count();
-    g.drawImage(Decor.hall(), 0, 0, VW, VH);
-    g.fillStyle = 'rgba(8,2,3,.25)'; g.fillRect(0, 0, VW, VH);
+    // the real museum, slowly drifting from room to room
+    const per = 8, rk = Math.floor(t / per), u = (t % per) / per;
+    if (!Photo.room(g, rk, t)) g.drawImage(Decor.hall(), 0, 0, VW, VH);
+    if (u > 0.85) { g.globalAlpha = (u - 0.85) / 0.15; Photo.room(g, rk + 1, t); g.globalAlpha = 1; }
+    const dk = g.createLinearGradient(0, 0, 0, VH); dk.addColorStop(0, 'rgba(10,3,4,.72)'); dk.addColorStop(0.35, 'rgba(10,3,4,.45)'); dk.addColorStop(1, 'rgba(10,3,4,.82)'); g.fillStyle = dk; g.fillRect(0, 0, VW, VH);
+    const vg = g.createRadialGradient(480, 260, 160, 480, 270, 600); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = vg; g.fillRect(0, 0, VW, VH);
+    g.strokeStyle = goldFill(g, 0, VH); g.lineWidth = 3; g.strokeRect(6, 6, VW - 12, VH - 12);
     // the featured piece on a plinth, right
     const fx = 790, ft = 330, have = Collection.has(this.feat);
     Decor.spot(g, fx, ft, 230, 0.9);
@@ -40,9 +45,9 @@ const Menu = {
     // title
     const tw = 1 + Math.sin(t * 1.2) * 0.01;
     g.save(); g.translate(480, 92); g.scale(tw, tw); goldText(g, 'Opening Rounds', 0, 0, 58); g.restore();
-    text(g, 'THE POLLACK COLLECTION', 480, 136, 15, 'rgba(244,226,186,.85)', 'center', 700);
-    g.fillStyle = goldFill(g, 150, 156); g.fillRect(380, 152, 70, 1.5); g.fillRect(510, 152, 70, 1.5);
-    g.beginPath(); g.moveTo(480, 147); g.lineTo(486, 153); g.lineTo(480, 159); g.lineTo(474, 153); g.closePath(); g.fill();
+    const ban = Assets.img(MUS('banner'));   // the museum's own banner
+    if (ban) { const bw = 330, bh = bw * ban.height / ban.width; g.drawImage(ban, 480 - bw / 2, 140 - bh / 2, bw, bh); }
+    else text(g, 'POLLACK ADVERTISING MUSEUM', 480, 136, 15, 'rgba(244,226,186,.85)', 'center', 700);
     // buttons: one huge Play, two smaller ones
     const k = 0.5 + 0.5 * Math.sin(t * 2.6), sub = Save.data.choosing ? 'Choose your new piece' : n === 0 && !Save.data.storySeen ? 'Start here' : `Level ${Collection.nextLevel() + 1}`;
     g.save(); g.translate(480, 240); const s = 1 + k * 0.03; g.scale(s, s);
@@ -62,15 +67,22 @@ const Menu = {
 };
 
 // ---------- the opening story ----------
-// Michael speaks in his own words; the facts come from pollackmuseum.com. The vault is the game's make-believe.
+// Michael's real story, from pollackmuseum.com and the press pieces it reprints (East Valley Tribune 2007 & 2016,
+// Phoenix Business Journal 2008, Worthwhile 2005, Antique & Collectables 2007) and Guinness World Records (2017).
+// Only the vault at the end is the game's make-believe.
 const STORY = [
-  { who: null, say: 'Mesa, Arizona. After hours at the Pollack Advertising Museum…', scene: 'lights' },
-  { who: 'Michael', say: 'I bought my very first advertising sign when I was fourteen years old.', scene: 'sign' },
-  { who: 'Michael', say: 'Fifty years later, Guinness World Records called it the largest collection of advertising statues in the world.', scene: 'record' },
-  { who: 'Michael', say: 'But my favorites are the Barangers: little moving windows built in Pasadena to help jewelers sell jewelry.', scene: 'parade' },
-  { who: null, say: 'Then one night, every Baranger was packed away inside the jeweler’s vault.', scene: 'vault' },
-  { who: 'Michael', say: 'Every jewel puzzle I solve opens that vault a little. Win a round, and I pick one to bring home.', scene: 'jewels' },
-  { who: 'Michael', say: 'Let’s fill this hall again!', scene: 'finale' },
+  { who: null, say: 'San Jose, California. A fourth-grader named Michael Pollack writes a report about his future.', scene: 'dream' },
+  { who: null, say: 'His teacher handed it back: “Great dreams… but remember, dreams don’t always come true.”', scene: 'teacher' },
+  { who: 'Michael', say: 'At fourteen I bought my very first advertising sign at the flea market. We got there at 5 a.m. to find the best ones.', scene: 'flea' },
+  { who: 'Michael', say: 'I fixed signs at night and sold them on Sundays… but I always kept one of each kind for myself.', scene: 'keep' },
+  { who: null, say: 'The hunt went around the world. In Germany, a rare Bosch man was found safe inside a coffin. A chalk statue from Cognac got its own seat on the plane.', scene: 'world' },
+  { who: null, say: 'In 2000, an old furniture warehouse in Mesa, Arizona became his headquarters, with a museum built right inside.', scene: 'museum' },
+  { who: 'Michael', say: 'My favorites are the Barangers: little moving shop windows, made in Pasadena and leased to jewelers to help sell diamonds.', scene: 'parade' },
+  { who: null, say: 'In 2017 Guinness World Records counted for nearly ten hours: 8,917 pieces, the largest collection of advertising statues in the world.', scene: 'record' },
+  { who: 'Michael', say: 'Boxes still arrive from all over the world. It’s like Christmas every day.', scene: 'christmas' },
+  { who: null, say: 'But in this game, every Baranger has been locked away in the jeweler’s vault…', scene: 'vault' },
+  { who: 'Michael', say: 'Every jewel puzzle I win opens the vault a little. Then I pick one to bring home.', scene: 'jewels' },
+  { who: 'Michael', say: 'So the teacher was wrong. Let’s fill the hall again!', scene: 'finale' },
 ];
 const Story = {
   i: 0, t: 0, lt: 0, chars: 0, ui: [], thenPlay: true, parade: [],
@@ -78,7 +90,7 @@ const Story = {
     this.thenPlay = thenPlay; this.i = 0; this.t = 0; this.lt = 0; this.chars = 0;
     const pool = EXHIBITS.slice().sort(() => Math.random() - 0.5).slice(0, 8);
     this.parade = pool; pool.forEach(e => Assets.img('assets/b/' + e.b.id + '.webp'));
-    Assets.preload(['assets/m/suit.webp', 'assets/m/face.webp']);
+    Assets.preload(['assets/m/suit.webp', 'assets/m/face.webp']); Photo.preload();
   },
   line() { return STORY[this.i]; },
   advance() {
@@ -86,9 +98,10 @@ const Story = {
     if (this.chars < L.say.length) { this.chars = L.say.length; return; }   // first tap finishes the line
     if (this.i >= STORY.length - 1) { this.finish(); return; }
     this.i++; this.lt = 0; this.chars = 0; Sfx.page();
-    const sc = this.line().scene;
-    if (sc === 'vault') { const t = Sfx.now(); Sfx.nz(t + 0.8, 1.2, { type: 'lowpass', f: 300, f2: 80, gain: 0.25 }); Sfx.tone(t + 1.6, 0.5, { f: 70, f2: 40, gain: 0.2 }); }
-    if (sc === 'record') { const t = Sfx.now(); [523.25, 659.25, 783.99].forEach((f, k) => Sfx.musicBox(t + 0.3 + k * 0.1, f, k === 0)); }
+    const sc = this.line().scene, t = Sfx.now();
+    if (sc === 'vault') { Sfx.nz(t + 0.8, 1.2, { type: 'lowpass', f: 300, f2: 80, gain: 0.25 }); Sfx.tone(t + 1.6, 0.5, { f: 70, f2: 40, gain: 0.2 }); }
+    if (sc === 'record' || sc === 'christmas') [523.25, 659.25, 783.99, 1046.5].forEach((f, k) => Sfx.musicBox(t + 0.3 + k * 0.12, f, k === 0));
+    if (sc === 'museum') Sfx.bell(0, 0.5);
     if (sc === 'finale') Sfx.success();
   },
   finish() { Save.data.storySeen = 1; Save.write(); if (this.thenPlay) Game.playNext(); else Game.toMenu(); },
@@ -103,29 +116,78 @@ const Story = {
     for (let k = this.ui.length - 1; k >= 0; k--) { const u = this.ui[k]; if (x > u.x && x < u.x + u.w && y > u.y && y < u.y + u.h) { u.fn(); return; } }
     this.advance();
   },
+  // the school report, written out line by line on lined paper
+  notebook(g, lt, teacher) {
+    const cx = 610, cy = 190, w = 430, h = 270, rot = -0.035;
+    g.save(); g.translate(cx, cy); g.rotate(rot);
+    g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(-w / 2 + 6, -h / 2 + 10, w, h);
+    g.fillStyle = '#fbf6e6'; g.fillRect(-w / 2, -h / 2, w, h);
+    g.strokeStyle = 'rgba(80,130,200,.35)'; g.lineWidth = 1; for (let y = -h / 2 + 52; y < h / 2; y += 30) { g.beginPath(); g.moveTo(-w / 2, y); g.lineTo(w / 2, y); g.stroke(); }
+    g.strokeStyle = 'rgba(210,60,60,.55)'; g.beginPath(); g.moveTo(-w / 2 + 50, -h / 2); g.lineTo(-w / 2 + 50, h / 2); g.stroke();
+    for (const y of [-80, 0, 80]) { g.fillStyle = '#d8d0bc'; g.beginPath(); g.arc(-w / 2 + 22, y, 8, 0, TAU); g.fill(); }
+    const hand = (s, x, y, size, col, k) => { g.font = `italic 600 ${size}px "Cormorant Garamond", Georgia, serif`; g.fillStyle = col; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillText(s.slice(0, Math.floor(s.length * clamp(k, 0, 1))), x, y); };
+    hand('My Future', -w / 2 + 64, -h / 2 + 40, 30, '#1f2a5c', teacher ? 1 : lt / 0.8);
+    const items = ['1. Run my own company', '2. Collect lots of things', '3. A limousine', '4. A really big TV'];
+    items.forEach((s, k) => hand(s, -w / 2 + 64, -h / 2 + 76 + k * 30, 24, '#26306a', teacher ? 1 : (lt - 0.8 - k * 0.9) / 0.8));
+    if (teacher) {   // the teacher's red pencil
+      const k = clamp((lt - 0.5) / 1.6, 0, 1);
+      g.save(); g.rotate(0.06); hand('Dreams don’t always come true!', -w / 2 + 70, h / 2 - 22, 25, '#c0262a', k); g.restore();
+      if (k >= 1) { g.strokeStyle = '#c0262a'; g.lineWidth = 2.5; g.beginPath(); g.ellipse(-w / 2 + 145, -h / 2 + 104, 100, 18, 0, 0, TAU); g.stroke(); }
+    }
+    g.restore();
+  },
   draw(g) {
     this.ui = []; const t = this.t, lt = this.lt, L = this.line(), sc = L.scene;
-    g.drawImage(Decor.hall(), 0, 0, VW, VH);
-    // lights: dark at first, spotlights click on during the first line
-    const dark = sc === 'lights' ? clamp(1 - lt / 2.4, 0.25, 1) : sc === 'vault' ? 0.45 + 0.2 * clamp(lt - 1, 0, 1) : 0.25;
-    g.fillStyle = `rgba(4,1,2,${0.55 * dark + 0.1})`; g.fillRect(0, 0, VW, VH);
-    const spots = [[300, 1.0], [640, 1.6], [860, 2.1]];
-    for (const [x, at] of spots) if (sc !== 'lights' || lt > at) Decor.spot(g, x, 330, 200, sc === 'vault' ? 0.4 : 0.8);
-    Decor.dust(g, 640, 0, 330, 360, t);
-    const cx = 640;   // the stage area, right of Michael
-    if (sc === 'sign') {   // a little enamel sign swings in
-      const a = Math.sin(lt * 2.2) * 0.12 * Math.exp(-lt * 0.6), y0 = lerp(-140, 150, clamp(lt / 0.7, 0, 1));
-      g.save(); g.translate(cx, y0); g.rotate(a);
-      g.strokeStyle = goldFill(g, -60, 0); g.lineWidth = 2; g.beginPath(); g.moveTo(-60, -70); g.lineTo(0, -120); g.lineTo(60, -70); g.stroke();
-      g.fillStyle = 'rgba(0,0,0,.4)'; roundRect(g, -128, -66, 260, 140, 16); g.fill();
-      g.fillStyle = '#f2e6c8'; roundRect(g, -130, -70, 260, 140, 16); g.fill();
-      g.strokeStyle = '#b3261e'; g.lineWidth = 6; roundRect(g, -118, -58, 236, 116, 10); g.stroke();
-      text(g, 'MY FIRST SIGN', 0, -22, 24, '#b3261e', 'center', 800);
-      text(g, 'AGE 14', 0, 20, 40, '#1f2a5c', 'center', 800, 'serif');
-      g.restore();
-    } else if (sc === 'record') {   // a gold medallion counts up to 8,917
-      const k = clamp(lt / 2.2, 0, 1), n = Math.round(8917 * (1 - Math.pow(1 - k, 3))), s = 0.6 + 0.4 * clamp(lt / 0.5, 0, 1);
-      g.save(); g.translate(cx, 190); g.scale(s, s); g.rotate(Math.sin(t) * 0.03);
+    const early = sc === 'dream' || sc === 'teacher' || sc === 'flea';
+    // backdrop: warm sepia for his boyhood, then the real museum
+    if (early) {
+      const bg = g.createLinearGradient(0, 0, 0, VH);
+      if (sc === 'flea') { const d = clamp(lt / 4, 0, 1); bg.addColorStop(0, `rgb(${lerp(20, 70, d) | 0},${lerp(24, 60, d) | 0},${lerp(60, 90, d) | 0})`); bg.addColorStop(0.55, `rgb(${lerp(60, 220, d) | 0},${lerp(40, 120, d) | 0},${lerp(60, 60, d) | 0})`); bg.addColorStop(1, '#1a0f0a'); }
+      else { bg.addColorStop(0, '#3a2414'); bg.addColorStop(1, '#140a06'); }
+      g.fillStyle = bg; g.fillRect(0, 0, VW, VH);
+      if (sc !== 'flea') { const R = rng(5); for (let k = 0; k < 120; k++) { g.fillStyle = `rgba(255,220,170,${0.03 * R()})`; g.fillRect(R() * VW, R() * VH, 2, 2); } }
+    } else {
+      const k = sc === 'museum' ? Math.floor(lt / 4.5) : this.i;
+      if (!Photo.room(g, k, t)) g.drawImage(Decor.hall(), 0, 0, VW, VH);
+      if (sc === 'museum' && lt % 4.5 > 3.9) { g.globalAlpha = (lt % 4.5 - 3.9) / 0.6; Photo.room(g, k + 1, t); g.globalAlpha = 1; }
+      const dim = sc === 'museum' ? clamp(0.7 - lt * 0.4, 0.08, 0.7) : sc === 'vault' ? 0.7 + 0.15 * clamp(lt - 1, 0, 1) : 0.6;
+      g.fillStyle = `rgba(8,3,3,${dim})`; g.fillRect(0, 0, VW, VH);
+      if (sc !== 'museum') Decor.dust(g, 640, 0, 330, 360, t);
+    }
+    const cx = 640, im = n => Assets.img(MUS(n));
+    if (sc === 'dream' || sc === 'teacher') this.notebook(g, lt, sc === 'teacher');
+    else if (sc === 'flea') {   // dawn over the flea market, and a clock reading 5:00
+      const d = clamp(lt / 4, 0, 1), sy = lerp(330, 250, d);
+      const sun = g.createRadialGradient(cx + 150, sy, 4, cx + 150, sy, 160); sun.addColorStop(0, `rgba(255,220,140,${0.9 * d})`); sun.addColorStop(1, 'rgba(255,170,90,0)'); g.fillStyle = sun; g.fillRect(cx - 200, sy - 170, 520, 340);
+      g.fillStyle = '#120a08'; for (let k = 0; k < 7; k++) { const x = 320 + k * 92; g.fillRect(x, 300, 74, 8); g.fillRect(x + 6, 308, 4, 40); g.fillRect(x + 64, 308, 4, 40); g.beginPath(); g.moveTo(x - 6, 300); g.lineTo(x + 37, 262 - (k % 2) * 8); g.lineTo(x + 80, 300); g.fill(); }
+      g.fillStyle = '#0d0705'; g.fillRect(0, 346, VW, VH);
+      Photo.snap(g, im('hamms'), cx - 120, 180, 120, 170, -0.08, 'One to keep', clamp((lt - 0.6) / 0.5, 0, 1));
+      // alarm clock
+      const ax = cx + 130, ay = 150; g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.arc(ax + 3, ay + 5, 54, 0, TAU); g.fill();
+      g.fillStyle = goldFill(g, ay - 54, ay + 54); g.beginPath(); g.arc(ax, ay, 54, 0, TAU); g.fill(); g.fillStyle = '#fbf3df'; g.beginPath(); g.arc(ax, ay, 46, 0, TAU); g.fill();
+      g.strokeStyle = '#2a1a10'; g.lineCap = 'round'; for (let k = 0; k < 12; k++) { const a = k * TAU / 12; g.lineWidth = k % 3 ? 1.5 : 3; g.beginPath(); g.moveTo(ax + Math.cos(a) * 38, ay + Math.sin(a) * 38); g.lineTo(ax + Math.cos(a) * 43, ay + Math.sin(a) * 43); g.stroke(); }
+      const ha = -Math.PI / 2 + 5 * TAU / 12; g.lineWidth = 4; g.beginPath(); g.moveTo(ax, ay); g.lineTo(ax + Math.cos(ha) * 24, ay + Math.sin(ha) * 24); g.stroke();
+      g.lineWidth = 2.5; g.beginPath(); g.moveTo(ax, ay); g.lineTo(ax, ay - 36); g.stroke();
+      if (lt < 1.6) { const s = Math.sin(lt * 60) * 3; g.save(); g.translate(s, 0); text(g, 'RING!', ax, ay - 74, 18, '#ffe7a8', 'center', 800); g.restore(); }
+      text(g, '5:00 a.m.', ax, ay + 76, 22, '#fff1cf', 'center', 800, 'serif');
+    } else if (sc === 'keep') {   // one of each kind, kept
+      [['hamms', -0.12], ['duck', 0.05], ['oldcrow', -0.03]].forEach(([n, r], k) => { const a = clamp((lt - k * 0.45) / 0.5, 0, 1); if (a > 0) Photo.snap(g, im(n), cx - 170 + k * 170, 190 + (1 - a) * 40, 130, 190, r, 'Keep!', a); });
+    } else if (sc === 'world') {   // across the world and home again
+      const k = clamp(lt / 3, 0, 1);
+      g.strokeStyle = 'rgba(255,240,200,.6)'; g.lineWidth = 2; g.setLineDash([6, 8]); g.beginPath(); g.moveTo(360, 300); g.quadraticCurveTo(620, 20, 900, 260); g.stroke(); g.setLineDash([]);
+      const px = (1 - k) * (1 - k) * 360 + 2 * (1 - k) * k * 620 + k * k * 900, py = (1 - k) * (1 - k) * 300 + 2 * (1 - k) * k * 20 + k * k * 260;
+      g.save(); g.translate(px, py); g.rotate(Math.atan2(2 * (1 - k) * (20 - 300) + 2 * k * (260 - 20), 2 * (1 - k) * (620 - 360) + 2 * k * (900 - 620))); g.fillStyle = '#fff3d6';
+      g.beginPath(); g.ellipse(0, 0, 16, 4, 0, 0, TAU); g.fill(); g.beginPath(); g.moveTo(-2, 0); g.lineTo(-8, -14); g.lineTo(4, 0); g.lineTo(-8, 14); g.fill(); g.restore();
+      Photo.snap(g, im('bosch'), cx - 150, 200, 120, 180, -0.07, 'Germany', clamp(lt / 0.5, 0, 1));
+      Photo.snap(g, im('ratcatcher'), cx + 30, 190, 130, 166, 0.06, 'Berlin attic', clamp((lt - 0.6) / 0.5, 0, 1));
+      const mb = im('michael_bosch'); if (mb) { const a = clamp((lt - 1.2) / 0.6, 0, 1), h = 320, w = h * mb.width / mb.height; g.globalAlpha = a; Decor.spot(g, 850, 350, 160, 0.7); g.drawImage(mb, 850 - w / 2, 352 - h, w, h); g.globalAlpha = 1; }
+    } else if (sc === 'museum') {   // the real rooms, and a plaque
+      const a = clamp((lt - 0.8) / 0.6, 0, 1); g.globalAlpha = a;
+      Decor.plaque(g, cx, 70, 420, 64, 'Pollack Advertising Museum', 'Mesa, Arizona  ·  built in 2000', 1.1); g.globalAlpha = 1;
+    } else if (sc === 'record') {   // the real photo of the day, and a medallion counting up to 8,917
+      Photo.framed(g, im('guinness'), 500, 180, 270, 180, t);
+      const k = clamp(lt / 2.4, 0, 1), n = Math.round(8917 * (1 - Math.pow(1 - k, 3))), s = 0.6 + 0.4 * clamp(lt / 0.5, 0, 1), mx = 790, my = 180;
+      g.save(); g.translate(mx, my); g.scale(s * 0.8, s * 0.8); g.rotate(Math.sin(t) * 0.03);
       for (let r = 0; r < 16; r++) { const a = r * TAU / 16 + t * 0.2; g.fillStyle = goldFill(g, -130, 130); g.beginPath(); g.moveTo(Math.cos(a) * 100, Math.sin(a) * 100); g.lineTo(Math.cos(a + 0.12) * 128, Math.sin(a + 0.12) * 128); g.lineTo(Math.cos(a + 0.24) * 100, Math.sin(a + 0.24) * 100); g.fill(); }
       g.fillStyle = goldFill(g, -104, 104); g.beginPath(); g.arc(0, 0, 104, 0, TAU); g.fill();
       g.fillStyle = '#1a0d08'; g.beginPath(); g.arc(0, 0, 92, 0, TAU); g.fill();
@@ -133,8 +195,11 @@ const Story = {
       goldText(g, n.toLocaleString(), 0, 2, 46);
       text(g, 'ADVERTISING STATUES', 0, 46, 11, 'rgba(240,207,115,.9)', 'center', 800);
       g.restore();
-      if (k >= 1) { g.save(); g.globalCompositeOperation = 'lighter'; for (let s2 = 0; s2 < 8; s2++) { const a = s2 * TAU / 8 + t; glint(g, cx + Math.cos(a) * 150, 190 + Math.sin(a) * 150, 4, 0.5 + 0.5 * Math.sin(t * 3 + s2)); } g.restore(); }
-    } else if (sc === 'parade' || sc === 'vault') {   // Barangers glide by on plinth-light; then they turn to silhouettes and fly into the vault
+      if (k >= 1) { g.save(); g.globalCompositeOperation = 'lighter'; for (let s2 = 0; s2 < 8; s2++) { const a = s2 * TAU / 8 + t; glint(g, mx + Math.cos(a) * 120, my + Math.sin(a) * 120, 4, 0.5 + 0.5 * Math.sin(t * 3 + s2)); } g.restore(); }
+    } else if (sc === 'christmas') {   // Michael among his pieces, with gold confetti
+      Photo.framed(g, im('michael_statues'), cx, 186, 300, 225, t);
+      g.save(); g.globalCompositeOperation = 'lighter'; for (let s2 = 0; s2 < 26; s2++) { const R = rng(s2 * 31), x = 320 + R() * 620, y = ((t * (30 + R() * 30) + R() * 400) % 400) - 20; glint(g, x, y, 2 + R() * 3, 0.4 + 0.4 * Math.sin(t * 3 + s2)); } g.restore();
+    } else if (sc === 'parade' || sc === 'vault') {   // Barangers glide by; then they turn to silhouettes and fly into the vault
       const vx = cx, vy = 190, vaultK = sc === 'vault' ? clamp((lt - 0.4) / 1.2, 0, 1) : 0;
       if (sc === 'vault') {
         const open = 1 - clamp((lt - 1.7) / 0.5, 0, 1);
@@ -149,21 +214,22 @@ const Story = {
         const u = ((t * 0.07 + k / this.parade.length) % 1), px = lerp(1000, 300, u), py = 250 + Math.sin(u * Math.PI * 2 + k) * 10;
         if (vaultK >= 1) return;
         const x = lerp(px, vx, vaultK), y = lerp(py, vy, vaultK), s = 1 - vaultK * 0.85;
+        if (sc === 'parade') Decor.spot(g, x, y, 120, 0.35 * clamp(Math.sin(u * Math.PI) * 2, 0, 1));
         drawPiece(g, e, x, y, 130 * s, 100 * s, vaultK > 0.15, sc === 'vault' ? 1 : clamp(Math.sin(u * Math.PI) * 2, 0, 1));
       });
-    } else if (sc === 'jewels') {   // the six jewels orbit, each one a key to the vault
+    } else if (sc === 'jewels') {   // the jewels orbit, each one a key to the vault
       Puzzle.makeSprites();
       for (let k = 0; k < 6; k++) { const a = k * TAU / 6 + t * 0.8, x = cx + Math.cos(a) * 120, y = 200 + Math.sin(a) * 60, s = 1.6 + Math.sin(a) * 0.4; Puzzle.jewel(g, k, x, y, BR * s, t * 2); }
       g.fillStyle = steelGrad(g, cx - 40, 160, cx + 40, 240); g.beginPath(); g.arc(cx, 200, 40, 0, TAU); g.fill(); g.fillStyle = '#050303'; g.beginPath(); g.arc(cx, 200, 30 * clamp(lt / 1.5, 0.1, 1), 0, TAU); g.fill();
       g.save(); g.globalCompositeOperation = 'lighter'; const gl = g.createRadialGradient(cx, 200, 2, cx, 200, 30); gl.addColorStop(0, `rgba(255,230,160,${0.6 * clamp(lt / 1.5, 0, 1)})`); gl.addColorStop(1, 'rgba(255,230,160,0)'); g.fillStyle = gl; g.fillRect(cx - 30, 170, 60, 60); g.restore();
-    } else if (sc === 'finale') {   // the hall lights up with pieces on plinths
+    } else if (sc === 'finale') {   // pieces pop up on plinths in the lit hall
       const ps = this.parade.slice(0, 3);
-      ps.forEach((e, k) => { const x = 440 + k * 200, pop = clamp((lt - k * 0.25) / 0.4, 0, 1); if (pop <= 0) return; Decor.plinth(g, x, 300, 120, 70, pop); drawPiece(g, e, x, 302, 150 * pop, 110 * pop, false, pop); });
+      ps.forEach((e, k) => { const x = 440 + k * 200, pop = clamp((lt - k * 0.25) / 0.4, 0, 1); if (pop <= 0) return; Decor.spot(g, x, 300, 140, 0.8 * pop); Decor.plinth(g, x, 300, 120, 70, pop); drawPiece(g, e, x, 302, 150 * pop, 110 * pop, false, pop); });
       g.save(); g.globalCompositeOperation = 'lighter'; for (let s = 0; s < 14; s++) { const a = s * 2.4 + t * 0.6; glint(g, 640 + Math.cos(a) * 300, 180 + Math.sin(a * 1.3) * 120, 3 + 2 * Math.sin(t * 3 + s), 0.5 + 0.5 * Math.sin(t * 2 + s)); } g.restore();
     }
     // Michael steps in from the left on his first line
-    const firstSpeak = STORY.findIndex(l => l.who), mx = this.i < firstSpeak ? -200 : this.i === firstSpeak ? lerp(-120, 180, clamp(lt / 0.9, 0, 1)) : 180;
-    if (mx > -150) { Decor.spot(g, 180, 470, 200, 0.5); drawMichael(g, mx, 470, 380, t); }
+    const firstSpeak = STORY.findIndex(l => l.who), mx = this.i < firstSpeak ? -200 : this.i === firstSpeak ? lerp(-120, 170, clamp(lt / 0.9, 0, 1)) : 170;
+    if (mx > -150 && sc !== 'museum') { Decor.spot(g, 170, 470, 200, 0.5); drawMichael(g, mx, 470, 380, t); }
     // the dialogue box: black marble in a gilt frame
     const bx = 290, by = 372, bw = 640, bh = 140;
     g.fillStyle = 'rgba(0,0,0,.55)'; roundRect(g, bx + 3, by + 6, bw, bh, 12); g.fill();
