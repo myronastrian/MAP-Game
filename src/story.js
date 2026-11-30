@@ -11,15 +11,67 @@ function drawMichael(g, x, base, h, t, alpha = 1) {
 
 // ---------- main menu ----------
 const Menu = {
-  t: 0, ui: [], feat: null,
+  t: 0, ui: [], feat: null, panel: null, code: '', codeMsg: '', codeT: 0, codeShake: 0, keysOn: false,
   enter() {
-    this.t = 0;
+    this.t = 0; this.panel = null; this.code = ''; this.codeMsg = '';
+    if (!this.keysOn) { this.keysOn = true; addEventListener('keydown', e => { if (Game.scene === 'menu' && this.panel === 'settings' && /^[0-9]$/.test(e.key)) this.digit(e.key); if (Game.scene === 'menu' && this.panel && e.key === 'Backspace') this.code = this.code.slice(0, -1); }); }
     const have = EXHIBITS.filter(e => Collection.has(e));
     this.feat = have.length ? have[Math.floor(Math.random() * have.length)] : EXHIBITS.find(e => e.playable);
     Assets.img('assets/b/' + this.feat.b.id + '.webp');
   },
-  update(dt) { this.t += dt; if (Input.hit('a') || Input.hit('start')) Game.resume(); },
-  pointer(type, x, y) { if (type !== 'down') return; for (let k = this.ui.length - 1; k >= 0; k--) { const u = this.ui[k]; if (x > u.x && x < u.x + u.w && y > u.y && y < u.y + u.h) { u.fn(); return; } } },
+  update(dt) {
+    this.t += dt; this.codeT = Math.max(0, this.codeT - dt); this.codeShake = Math.max(0, this.codeShake - dt * 3);
+    if (this.panel) { if (Input.hit('b')) this.closePanel(); return; }
+    if (Input.hit('a') || Input.hit('start')) Game.resume();
+  },
+  openSettings() { Sfx.select(); this.panel = 'settings'; this.code = ''; this.codeMsg = ''; },
+  closePanel() { Sfx.page(); this.panel = null; this.code = ''; },
+  // the secret code: four digits on a brass keypad
+  digit(d) {
+    if (this.code.length >= 4) this.code = '';
+    this.code += d; Sfx.tone(Sfx.now(), 0.06, { f: 700 + Number(d) * 40, gain: 0.04 });
+    if (this.code.length === 4) setTimeout(() => this.checkCode(), 250);
+  },
+  checkCode() {
+    if (this.code === '1136') {
+      for (const e of EXHIBITS) Save.data.got[e.b.id] = 1;
+      delete Save.data.offer; delete Save.data.choosing; Save.write();
+      this.codeMsg = 'Every piece is now in your collection!'; this.codeT = 4;
+      const t = Sfx.now(); [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, k) => Sfx.musicBox(t + k * 0.09, f, k === 0)); Sfx.success();
+      this.feat = EXHIBITS[Math.floor(Math.random() * EXHIBITS.length)]; Assets.img('assets/b/' + this.feat.b.id + '.webp');
+    } else { this.codeMsg = 'Not quite. Try again.'; this.codeT = 2; this.codeShake = 1; Sfx.tone(Sfx.now(), 0.2, { f: 200, gain: 0.05 }); }
+    this.code = '';
+  },
+  drawSettings(g) {
+    const t = this.t; g.fillStyle = 'rgba(8,2,3,.72)'; g.fillRect(0, 0, VW, VH);
+    this.ui = [{ x: 0, y: 0, w: VW, h: VH, fn: () => {} }];   // swallow taps outside the panel
+    Decor.marquee(g, 480, 270, 620, 460, t, null);
+    goldText(g, 'Settings', 480, 76, 40);
+    // sound
+    const muted = !!Save.data.muted;
+    text(g, 'Sound', 300, 140, 20, '#fbefd3', 'center', 700);
+    grandButton(this.ui, g, 300, 186, muted ? 'Sound is off' : 'Sound is on', () => { Game.toggleSound(); }, !muted, 0, 210);
+    grandButton(this.ui, g, 300, 256, 'Watch the Story', () => { this.panel = null; Game.playStory(false); }, false, 0, 210);
+    grandButton(this.ui, g, 300, 326, 'Close', () => this.closePanel(), true, 0.5 + 0.5 * Math.sin(t * 3), 210);
+    // secret code keypad
+    g.fillStyle = 'rgba(240,200,110,.3)'; g.fillRect(420, 120, 1, 300);
+    text(g, 'Secret code', 630, 120, 18, '#fbefd3', 'center', 700);
+    const sh = Math.sin(t * 50) * this.codeShake * 8;
+    for (let k = 0; k < 4; k++) { const x = 576 + k * 36 + sh; g.fillStyle = '#120507'; roundRect(g, x - 15, 140, 30, 38, 6); g.fill(); g.strokeStyle = goldFill(g, 140, 178); g.lineWidth = 2; roundRect(g, x - 15, 140, 30, 38, 6); g.stroke(); if (k < this.code.length) { g.fillStyle = '#f0cf73'; g.beginPath(); g.arc(x, 159, 6, 0, TAU); g.fill(); } }
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '\u2190', '0', ''];
+    keys.forEach((kk, i) => {
+      if (!kk) return; const x = 570 + (i % 3) * 60 - 0, y = 214 + Math.floor(i / 3) * 52;
+      const P = Game.press, pr = P && performance.now() - P.at < 160 && Math.abs(P.x - x) < 26 && Math.abs(P.y - y) < 22;
+      g.save(); g.translate(x, y); if (pr) g.scale(0.9, 0.9);
+      g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(1, 3, 23, 0, TAU); g.fill();
+      g.fillStyle = goldFill(g, -23, 23); g.beginPath(); g.arc(0, 0, 23, 0, TAU); g.fill();
+      const lq = g.createLinearGradient(0, -20, 0, 20); lq.addColorStop(0, '#5e1422'); lq.addColorStop(1, '#250609'); g.fillStyle = lq; g.beginPath(); g.arc(0, 0, 19.5, 0, TAU); g.fill();
+      goldText(g, kk, 0, 1, 22, 'center', 700, 'ui'); g.restore();
+      this.ui.push({ x: x - 27, y: y - 24, w: 54, h: 48, fn: () => { if (kk === '\u2190') this.code = this.code.slice(0, -1); else this.digit(kk); } });
+    });
+    if (this.codeT > 0) { g.globalAlpha = clamp(this.codeT, 0, 1); text(g, this.codeMsg, 480, 470, 17, this.codeMsg.startsWith('Every') ? '#ffe7a8' : '#ffb3a8', 'center', 700); g.globalAlpha = 1; }
+  },
+  pointer(type, x, y) { if (type !== 'down') return; if (this.panel) { for (let k = this.ui.length - 1; k >= 0; k--) { const u = this.ui[k]; if (x > u.x && x < u.x + u.w && y > u.y && y < u.y + u.h) { u.fn(); return; } } return; } for (let k = this.ui.length - 1; k >= 0; k--) { const u = this.ui[k]; if (x > u.x && x < u.x + u.w && y > u.y && y < u.y + u.h) { u.fn(); return; } } },
   draw(g) {
     this.ui = []; const t = this.t, n = Collection.count();
     // the real museum, slowly drifting from room to room
@@ -68,8 +120,10 @@ const Menu = {
     g.restore();
     this.ui.push({ x: 320, y: 208, w: 320, h: 108, fn: () => Game.resume() });
     grandButton(this.ui, g, 480, 356, `My Collection  ·  ${n} of ${EXHIBITS.length}`, () => Game.toCollection(), false, 0, 300);
-    grandButton(this.ui, g, 480, 422, 'Watch the Story', () => Game.playStory(false), false, 0, 300);
+    grandButton(this.ui, g, 370, 422, 'Watch the Story', () => Game.playStory(false), false, 0, 210);
+    grandButton(this.ui, g, 590, 422, '\u2699  Settings', () => this.openSettings(), false, 0, 210);
     text(g, BUILD_ID, 12, VH - 10, 10, 'rgba(240,220,180,.35)', 'left', 600);
+    if (this.panel === 'settings') this.drawSettings(g);
   },
 };
 
