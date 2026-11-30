@@ -33,28 +33,45 @@ const ANIMS = {
 };
 const Anim = {
   has(b) { return !!ANIMS[b.id]; },
+  // light-weight puppets (spin / sway / twinkle only) need nothing but the piece's own photo
+  light(A) { return !A.base && !A.over && A.parts.every(p => !p.part); },
   assets(b) {
     const A = ANIMS[b.id]; if (!A) return [];
+    if (this.light(A)) return ['assets/hd/' + b.id + '.webp'].concat(A.lb ? [A.lb] : []);
     const out = ['assets/hd/' + b.id + '.webp']; if (A.base) out.push(A.base); if (A.over) out.push(A.over);
     for (const p of A.parts) if (p.part) out.push(p.part);
     return out;
   },
   preload(b) { Assets.preload(this.assets(b)); },
-  ready(b) { return this.assets(b).every(a => Assets.img(a)); },
+  ready(b) { const A = ANIMS[b.id]; if (A && this.light(A)) return !!(Assets.img('assets/hd/' + b.id + '.webp') || Assets.img('assets/b/' + b.id + '.webp')); return this.assets(b).every(a => Assets.img(a)); },
   // draw the moving piece into the box (x, y, w, h); returns false if its photos aren't loaded yet
   draw(g, b, x, y, w, h, t, on = true) {
     const A = ANIMS[b.id]; if (!A || !this.ready(b)) return false;
-    const im = Assets.img('assets/hd/' + b.id + '.webp');
-    g.drawImage(A.base ? Assets.img(A.base) : im, x, y, w, h);
+    const im = Assets.img('assets/hd/' + b.id + '.webp') || Assets.img('assets/b/' + b.id + '.webp');   // coordinates are fractions, so the small photo works too (offline)
+    g.drawImage(A.base ? Assets.img(A.base) : (A.lb && Assets.img(A.lb)) || im, x, y, w, h);   // lb: the photo with moving figures painted out (optional, loads after)
     for (const p of A.parts) {
       const cx = x + p.cx * w, cy = y + p.cy * h;
       let a = 0, dy = 0;
       if (on && p.speed) a = t * p.speed;
       if (on && p.amp) a = (p.off || 0) + Math.sin(t * p.freq * TAU) * p.amp;
       if (on && p.bob) dy = Math.sin((t * p.freq + (p.ph || 0)) * TAU) * p.bob * h;
-      if (p.type === 'spin') {   // a round part turning in place
-        g.save(); g.beginPath(); g.arc(cx, cy, p.r * w, 0, TAU); g.clip();
-        g.translate(cx, cy); g.rotate(a); g.translate(-cx, -cy); g.drawImage(im, x, y, w, h); g.restore();
+      if (p.type === 'spin') {   // a round part turning in place (ry < 1: a wheel seen at an angle, turned in its own plane)
+        const ry = p.ry || 1;
+        g.save(); if (p.below != null) { g.beginPath(); g.rect(cx - p.r * w, cy + p.below * p.r * w * ry, 2 * p.r * w, 2 * p.r * w); g.clip(); }   // only the part of a wheel under the frame
+        g.beginPath(); g.ellipse(cx, cy, p.r * w, p.r * w * ry, p.tilt || 0, 0, TAU); if (p.inner) { g.moveTo(cx + p.inner * p.r * w, cy); g.ellipse(cx, cy, p.inner * p.r * w, p.inner * p.r * w * ry, p.tilt || 0, 0, TAU, true); } g.clip('evenodd');
+        g.translate(cx, cy); if (p.tilt) g.rotate(p.tilt); g.scale(1, ry); g.rotate(a); g.scale(1, 1 / ry); if (p.tilt) g.rotate(-p.tilt); g.translate(-cx, -cy); g.drawImage(im, x, y, w, h); g.restore();
+      } else if (p.type === 'sway') {   // a cut region of the photo rocking about a pivot, bobbing or sliding
+        const px = x + p.px * w, py = y + p.py * h, u = (t * (p.freq || 0.5) + (p.ph || 0)) * TAU;
+        const ang = on ? Math.sin(u) * (p.amp || 0) : 0, ddy = on ? Math.sin(u + (p.bph || 0)) * (p.bob || 0) * h : 0, ddx = on ? Math.sin(u) * (p.slide || 0) * w : 0;
+        g.save(); g.translate(px + ddx, py + ddy); g.rotate(ang); g.translate(-px, -py);
+        if (p.ell) { const e = p.ell, c = this.soft(p, im, w, h); g.drawImage(c, x + (e[0] - e[2]) * w, y + (e[1] - e[3]) * h, 2 * e[2] * w, 2 * e[3] * h); }
+        else { g.beginPath(); p.poly.forEach((q, k) => k ? g.lineTo(x + q[0] * w, y + q[1] * h) : g.moveTo(x + q[0] * w, y + q[1] * h)); g.closePath(); g.clip(); g.drawImage(im, x, y, w, h); }
+        g.restore();
+      } else if (p.type === 'twinkle' && on) {   // little lights glowing on and off
+        g.save(); g.globalCompositeOperation = 'lighter';
+        p.pts.forEach((q, k) => { const v = 0.5 + 0.5 * Math.sin(t * (p.freq || 2) * TAU / 2 + k * 2.1), r = (p.r || 0.02) * w * (0.7 + 0.5 * v);
+          const gr = g.createRadialGradient(x + q[0] * w, y + q[1] * h, 0, x + q[0] * w, y + q[1] * h, r); gr.addColorStop(0, `rgba(255,${p.col === 'red' ? 120 : 236},${p.col === 'red' ? 90 : 180},${0.55 * v})`); gr.addColorStop(1, 'rgba(255,220,160,0)'); g.fillStyle = gr; g.fillRect(x + q[0] * w - r, y + q[1] * h - r, 2 * r, 2 * r); });
+        g.restore();
       } else if (p.type === 'part') {   // a cut-out part turning, rocking or bobbing on the base
         g.save(); g.translate(cx, cy + dy); g.rotate(a); g.translate(-cx, -cy); g.drawImage(Assets.img(p.part), x, y, w, h); g.restore();
       } else if (p.type === 'smoke' && on) {   // puffs from a smokestack
@@ -70,10 +87,21 @@ const Anim = {
     if (A.over) g.drawImage(Assets.img(A.over), x, y, w, h);
     return true;
   },
+  // an oval cut of the photo with a feathered edge, so a moving figure blends into the scene (cached per size)
+  soft(p, im, w, h) {
+    const e = p.ell, cw = Math.max(4, Math.round(2 * e[2] * w)), ch = Math.max(4, Math.round(2 * e[3] * h)), key = cw + 'x' + ch + (im.naturalWidth || im.width);
+    if (p._c && p._k === key) return p._c;
+    const c = p._c || document.createElement('canvas'); c.width = cw; c.height = ch; const q = c.getContext('2d'), iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
+    q.drawImage(im, (e[0] - e[2]) * iw, (e[1] - e[3]) * ih, 2 * e[2] * iw, 2 * e[3] * ih, 0, 0, cw, ch);
+    q.globalCompositeOperation = 'destination-in'; q.setTransform(1, 0, 0, ch / cw, 0, 0);
+    const gr = q.createRadialGradient(cw / 2, cw / 2, 0, cw / 2, cw / 2, cw / 2); gr.addColorStop(0, '#000'); gr.addColorStop(p.hard || 0.72, '#000'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    q.fillStyle = gr; q.fillRect(0, 0, cw, cw);
+    p._c = c; p._k = key; return c;
+  },
   // a little mechanical sound per piece while it runs
   sound(b, t, last) {
-    const A = ANIMS[b.id]; if (!A || !A.tick || !Sfx.ctx || Save.data.muted) return;
-    const k = Math.floor(t * A.tick), k0 = Math.floor(last * A.tick);
+    const A = ANIMS[b.id]; if (!A || !Sfx.ctx || Save.data.muted) return;
+    const tk = A.tick || (this.light(A) && A.parts.some(p => p.type === 'spin') ? 1.6 : 0); if (!tk) return; const k = Math.floor(t * tk), k0 = Math.floor(last * tk);
     if (k !== k0) { if (A.sound === 'chuff' && Sfx.chuff) Sfx.chuff(0.5, 0); else Sfx.nz(Sfx.now(), 0.025, { type: 'bandpass', f: 2600, q: 4, gain: 0.03 }); }
   },
 };

@@ -23,7 +23,7 @@ canvas#game{display:block;position:fixed;inset:0;touch-action:none}
 <script>
 // Opening Rounds — core: constants, helpers, input (gamepad + keyboard + touch), save.
 'use strict';
-const BUILD_ID = 'OR-1130-0900';
+const BUILD_ID = 'OR-1130-1040';
 const VW = 960, VH = 540;            // logical view, 16:9 like a 1080p handheld
 const PX = 48;                       // pixels per metre (horizontal)
 const DEPTH = 0.78;                 // floor foreshortening
@@ -2096,28 +2096,45 @@ const ANIMS = {
 };
 const Anim = {
   has(b) { return !!ANIMS[b.id]; },
+  // light-weight puppets (spin / sway / twinkle only) need nothing but the piece's own photo
+  light(A) { return !A.base && !A.over && A.parts.every(p => !p.part); },
   assets(b) {
     const A = ANIMS[b.id]; if (!A) return [];
+    if (this.light(A)) return ['assets/hd/' + b.id + '.webp'].concat(A.lb ? [A.lb] : []);
     const out = ['assets/hd/' + b.id + '.webp']; if (A.base) out.push(A.base); if (A.over) out.push(A.over);
     for (const p of A.parts) if (p.part) out.push(p.part);
     return out;
   },
   preload(b) { Assets.preload(this.assets(b)); },
-  ready(b) { return this.assets(b).every(a => Assets.img(a)); },
+  ready(b) { const A = ANIMS[b.id]; if (A && this.light(A)) return !!(Assets.img('assets/hd/' + b.id + '.webp') || Assets.img('assets/b/' + b.id + '.webp')); return this.assets(b).every(a => Assets.img(a)); },
   // draw the moving piece into the box (x, y, w, h); returns false if its photos aren't loaded yet
   draw(g, b, x, y, w, h, t, on = true) {
     const A = ANIMS[b.id]; if (!A || !this.ready(b)) return false;
-    const im = Assets.img('assets/hd/' + b.id + '.webp');
-    g.drawImage(A.base ? Assets.img(A.base) : im, x, y, w, h);
+    const im = Assets.img('assets/hd/' + b.id + '.webp') || Assets.img('assets/b/' + b.id + '.webp');   // coordinates are fractions, so the small photo works too (offline)
+    g.drawImage(A.base ? Assets.img(A.base) : (A.lb && Assets.img(A.lb)) || im, x, y, w, h);   // lb: the photo with moving figures painted out (optional, loads after)
     for (const p of A.parts) {
       const cx = x + p.cx * w, cy = y + p.cy * h;
       let a = 0, dy = 0;
       if (on && p.speed) a = t * p.speed;
       if (on && p.amp) a = (p.off || 0) + Math.sin(t * p.freq * TAU) * p.amp;
       if (on && p.bob) dy = Math.sin((t * p.freq + (p.ph || 0)) * TAU) * p.bob * h;
-      if (p.type === 'spin') {   // a round part turning in place
-        g.save(); g.beginPath(); g.arc(cx, cy, p.r * w, 0, TAU); g.clip();
-        g.translate(cx, cy); g.rotate(a); g.translate(-cx, -cy); g.drawImage(im, x, y, w, h); g.restore();
+      if (p.type === 'spin') {   // a round part turning in place (ry < 1: a wheel seen at an angle, turned in its own plane)
+        const ry = p.ry || 1;
+        g.save(); if (p.below != null) { g.beginPath(); g.rect(cx - p.r * w, cy + p.below * p.r * w * ry, 2 * p.r * w, 2 * p.r * w); g.clip(); }   // only the part of a wheel under the frame
+        g.beginPath(); g.ellipse(cx, cy, p.r * w, p.r * w * ry, p.tilt || 0, 0, TAU); if (p.inner) { g.moveTo(cx + p.inner * p.r * w, cy); g.ellipse(cx, cy, p.inner * p.r * w, p.inner * p.r * w * ry, p.tilt || 0, 0, TAU, true); } g.clip('evenodd');
+        g.translate(cx, cy); if (p.tilt) g.rotate(p.tilt); g.scale(1, ry); g.rotate(a); g.scale(1, 1 / ry); if (p.tilt) g.rotate(-p.tilt); g.translate(-cx, -cy); g.drawImage(im, x, y, w, h); g.restore();
+      } else if (p.type === 'sway') {   // a cut region of the photo rocking about a pivot, bobbing or sliding
+        const px = x + p.px * w, py = y + p.py * h, u = (t * (p.freq || 0.5) + (p.ph || 0)) * TAU;
+        const ang = on ? Math.sin(u) * (p.amp || 0) : 0, ddy = on ? Math.sin(u + (p.bph || 0)) * (p.bob || 0) * h : 0, ddx = on ? Math.sin(u) * (p.slide || 0) * w : 0;
+        g.save(); g.translate(px + ddx, py + ddy); g.rotate(ang); g.translate(-px, -py);
+        if (p.ell) { const e = p.ell, c = this.soft(p, im, w, h); g.drawImage(c, x + (e[0] - e[2]) * w, y + (e[1] - e[3]) * h, 2 * e[2] * w, 2 * e[3] * h); }
+        else { g.beginPath(); p.poly.forEach((q, k) => k ? g.lineTo(x + q[0] * w, y + q[1] * h) : g.moveTo(x + q[0] * w, y + q[1] * h)); g.closePath(); g.clip(); g.drawImage(im, x, y, w, h); }
+        g.restore();
+      } else if (p.type === 'twinkle' && on) {   // little lights glowing on and off
+        g.save(); g.globalCompositeOperation = 'lighter';
+        p.pts.forEach((q, k) => { const v = 0.5 + 0.5 * Math.sin(t * (p.freq || 2) * TAU / 2 + k * 2.1), r = (p.r || 0.02) * w * (0.7 + 0.5 * v);
+          const gr = g.createRadialGradient(x + q[0] * w, y + q[1] * h, 0, x + q[0] * w, y + q[1] * h, r); gr.addColorStop(0, `rgba(255,${p.col === 'red' ? 120 : 236},${p.col === 'red' ? 90 : 180},${0.55 * v})`); gr.addColorStop(1, 'rgba(255,220,160,0)'); g.fillStyle = gr; g.fillRect(x + q[0] * w - r, y + q[1] * h - r, 2 * r, 2 * r); });
+        g.restore();
       } else if (p.type === 'part') {   // a cut-out part turning, rocking or bobbing on the base
         g.save(); g.translate(cx, cy + dy); g.rotate(a); g.translate(-cx, -cy); g.drawImage(Assets.img(p.part), x, y, w, h); g.restore();
       } else if (p.type === 'smoke' && on) {   // puffs from a smokestack
@@ -2133,13 +2150,56 @@ const Anim = {
     if (A.over) g.drawImage(Assets.img(A.over), x, y, w, h);
     return true;
   },
+  // an oval cut of the photo with a feathered edge, so a moving figure blends into the scene (cached per size)
+  soft(p, im, w, h) {
+    const e = p.ell, cw = Math.max(4, Math.round(2 * e[2] * w)), ch = Math.max(4, Math.round(2 * e[3] * h)), key = cw + 'x' + ch + (im.naturalWidth || im.width);
+    if (p._c && p._k === key) return p._c;
+    const c = p._c || document.createElement('canvas'); c.width = cw; c.height = ch; const q = c.getContext('2d'), iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
+    q.drawImage(im, (e[0] - e[2]) * iw, (e[1] - e[3]) * ih, 2 * e[2] * iw, 2 * e[3] * ih, 0, 0, cw, ch);
+    q.globalCompositeOperation = 'destination-in'; q.setTransform(1, 0, 0, ch / cw, 0, 0);
+    const gr = q.createRadialGradient(cw / 2, cw / 2, 0, cw / 2, cw / 2, cw / 2); gr.addColorStop(0, '#000'); gr.addColorStop(p.hard || 0.72, '#000'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    q.fillStyle = gr; q.fillRect(0, 0, cw, cw);
+    p._c = c; p._k = key; return c;
+  },
   // a little mechanical sound per piece while it runs
   sound(b, t, last) {
-    const A = ANIMS[b.id]; if (!A || !A.tick || !Sfx.ctx || Save.data.muted) return;
-    const k = Math.floor(t * A.tick), k0 = Math.floor(last * A.tick);
+    const A = ANIMS[b.id]; if (!A || !Sfx.ctx || Save.data.muted) return;
+    const tk = A.tick || (this.light(A) && A.parts.some(p => p.type === 'spin') ? 1.6 : 0); if (!tk) return; const k = Math.floor(t * tk), k0 = Math.floor(last * tk);
     if (k !== k0) { if (A.sound === 'chuff' && Sfx.chuff) Sfx.chuff(0.5, 0); else Sfx.nz(Sfx.now(), 0.025, { type: 'bandpass', f: 2600, q: 4, gain: 0.03 }); }
   },
 };
+
+// Generated by tools/anim_gen.py: light-weight puppets for the rest of the Barangers (spin, sway, twinkle on the piece's own photo).
+'use strict';
+Object.assign(ANIMS, {
+  7253: {"name":"Community Jewelers","parts":[{"type":"sway","ell":[0.41,0.54,0.12,0.23],"px":0.41,"py":0.76,"amp":0.035,"freq":0.4},{"type":"twinkle","pts":[[0.66,0.47],[0.71,0.46],[0.76,0.48],[0.81,0.5]],"r":0.025}],"lb":"assets/anim/7253_lb.webp"},
+  7174: {"name":"Bicycle rider","parts":[{"type":"sway","ell":[0.56,0.43,0.07,0.15],"px":0.56,"py":0.6,"bob":0.01,"freq":0.9},{"type":"twinkle","pts":[[0.7,0.37]],"r":0.03}],"lb":"assets/anim/7174_lb.webp"},
+  7222: {"name":"Serenade","parts":[{"type":"sway","ell":[0.3,0.62,0.09,0.19],"px":0.3,"py":0.8,"amp":0.04,"freq":0.5},{"type":"sway","ell":[0.78,0.5,0.06,0.11],"px":0.78,"py":0.6,"bob":0.01,"freq":0.5,"ph":0.3}],"lb":"assets/anim/7222_lb.webp"},
+  7133: {"name":"Telephone","parts":[{"type":"sway","ell":[0.48,0.71,0.11,0.16],"px":0.48,"py":0.86,"amp":0.03,"freq":0.6},{"type":"twinkle","pts":[[0.13,0.25],[0.88,0.25]],"r":0.05}],"lb":"assets/anim/7133_lb.webp"},
+  7122: {"name":"Bicycle Built For Two","parts":[{"type":"twinkle","pts":[[0.15,0.11],[0.84,0.11]],"r":0.04},{"type":"sway","ell":[0.54,0.47,0.16,0.11],"px":0.54,"py":0.56,"bob":0.006,"freq":1}],"lb":"assets/anim/7122_lb.webp"},
+  7200: {"name":"Chapel","parts":[{"type":"sway","ell":[0.31,0.2,0.05,0.07],"px":0.31,"py":0.14,"amp":0.22,"freq":0.7},{"type":"sway","ell":[0.39,0.6,0.09,0.15],"px":0.39,"py":0.7,"bob":0.008,"freq":1},{"type":"sway","ell":[0.67,0.6,0.15,0.15],"px":0.67,"py":0.7,"bob":0.008,"freq":1,"ph":0.5}],"lb":"assets/anim/7200_lb.webp"},
+  7159: {"name":"Garden swing","parts":[{"type":"sway","ell":[0.465,0.49,0.15,0.19],"px":0.465,"py":0.22,"amp":0.07,"freq":0.45}],"lb":"assets/anim/7159_lb.webp"},
+  7171: {"name":"Grandma wedding","parts":[{"type":"sway","ell":[0.495,0.52,0.09,0.22],"px":0.495,"py":0.73,"amp":0.03,"freq":0.5},{"type":"sway","ell":[0.23,0.59,0.1,0.17],"px":0.23,"py":0.7,"bob":0.006,"freq":1.2},{"type":"sway","ell":[0.7,0.5,0.09,0.2],"px":0.7,"py":0.7,"amp":0.03,"freq":0.5,"ph":0.5}],"lb":"assets/anim/7171_lb.webp"},
+  7166: {"name":"Castle","parts":[{"type":"sway","ell":[0.51,0.52,0.12,0.2],"px":0.51,"py":0.72,"amp":0.03,"freq":0.5},{"type":"sway","ell":[0.21,0.51,0.1,0.21],"px":0.21,"py":0.6,"bob":0.008,"freq":0.7},{"type":"sway","ell":[0.79,0.56,0.1,0.18],"px":0.79,"py":0.6,"bob":0.008,"freq":0.7,"ph":0.5}],"lb":"assets/anim/7166_lb.webp"},
+  7170: {"name":"Proposal","parts":[{"type":"sway","ell":[0.47,0.5,0.1,0.22],"px":0.47,"py":0.72,"amp":0.03,"freq":0.5},{"type":"sway","ell":[0.37,0.52,0.06,0.2],"px":0.37,"py":0.7,"bob":0.006,"freq":0.9,"ph":0.3},{"type":"twinkle","pts":[[0.25,0.38]],"r":0.03}],"lb":"assets/anim/7170_lb.webp"},
+  7194: {"name":"Carnival","parts":[{"type":"twinkle","pts":[[0.46,0.1],[0.56,0.1],[0.44,0.2],[0.58,0.2],[0.51,0.05],[0.51,0.26]],"r":0.02,"freq":3},{"type":"sway","ell":[0.25,0.62,0.1,0.12],"px":0.25,"py":0.7,"bob":0.008,"freq":0.8},{"type":"sway","ell":[0.75,0.62,0.1,0.12],"px":0.75,"py":0.7,"bob":0.008,"freq":0.8,"ph":0.5}],"lb":"assets/anim/7194_lb.webp"},
+  7229: {"name":"Stone Age","parts":[{"type":"sway","ell":[0.4,0.55,0.07,0.18],"px":0.4,"py":0.72,"amp":0.05,"freq":0.6},{"type":"sway","ell":[0.53,0.55,0.07,0.16],"px":0.53,"py":0.7,"bob":0.008,"freq":0.8},{"type":"sway","ell":[0.8,0.48,0.08,0.2],"px":0.8,"py":0.68,"amp":0.06,"freq":0.6,"ph":0.5}],"lb":"assets/anim/7229_lb.webp"},
+  7252: {"name":"Wedding cake","parts":[{"type":"sway","ell":[0.53,0.12,0.12,0.12],"px":0.53,"py":0.24,"amp":0.04,"freq":0.45},{"type":"sway","ell":[0.25,0.48,0.08,0.14],"px":0.25,"py":0.6,"bob":0.008,"freq":0.9},{"type":"sway","ell":[0.45,0.55,0.08,0.12],"px":0.45,"py":0.65,"bob":0.008,"freq":0.9,"ph":0.33},{"type":"sway","ell":[0.88,0.55,0.06,0.14],"px":0.88,"py":0.65,"bob":0.008,"freq":0.9,"ph":0.66}],"lb":"assets/anim/7252_lb.webp"},
+  7151: {"name":"Elopement","parts":[{"type":"sway","ell":[0.52,0.33,0.05,0.07],"px":0.52,"py":0.38,"bob":0.012,"freq":0.5},{"type":"twinkle","pts":[[0.39,0.62],[0.68,0.62]],"r":0.04}],"lb":"assets/anim/7151_lb.webp"},
+  7175: {"name":"Log cabin","parts":[{"type":"sway","ell":[0.53,0.22,0.04,0.06],"px":0.53,"py":0.26,"bob":0.012,"freq":0.6},{"type":"sway","ell":[0.66,0.47,0.07,0.07],"px":0.66,"py":0.5,"bob":0.01,"freq":0.6,"ph":0.5},{"type":"sway","ell":[0.92,0.58,0.04,0.12],"px":0.92,"py":0.7,"amp":0.06,"freq":0.7}],"lb":"assets/anim/7175_lb.webp"},
+  7255: {"name":"Ring workers","parts":[{"type":"sway","ell":[0.27,0.08,0.08,0.08],"px":0.27,"py":0.14,"amp":0.07,"freq":0.6},{"type":"sway","ell":[0.62,0.18,0.07,0.14],"px":0.62,"py":0.28,"bob":0.012,"freq":0.5},{"type":"sway","ell":[0.82,0.1,0.07,0.08],"px":0.82,"py":0.16,"amp":0.07,"freq":0.6,"ph":0.5}],"lb":"assets/anim/7255_lb.webp"},
+  7134: {"name":"Cupid bakers","parts":[{"type":"sway","ell":[0.22,0.57,0.07,0.16],"px":0.22,"py":0.72,"amp":0.05,"freq":0.6},{"type":"sway","ell":[0.4,0.65,0.07,0.14],"px":0.4,"py":0.78,"bob":0.008,"freq":0.9},{"type":"sway","ell":[0.77,0.52,0.07,0.17],"px":0.77,"py":0.68,"amp":0.05,"freq":0.6,"ph":0.5},{"type":"twinkle","pts":[[0.5,0.47],[0.53,0.5]],"r":0.04,"col":"red","freq":3}],"lb":"assets/anim/7134_lb.webp"},
+  7172: {"name":"Honeymoon car","parts":[{"type":"sway","ell":[0.53,0.55,0.17,0.12],"px":0.53,"py":0.65,"bob":0.005,"freq":2.2},{"type":"spin","cx":0.3722,"cy":0.7083,"r":0.0615,"speed":3},{"type":"spin","cx":0.6891,"cy":0.7012,"r":0.0639,"speed":3}],"lb":"assets/anim/7172_lb.webp"},
+  7177: {"name":"Locomotive","tick":2.4,"sound":"chuff","parts":[{"type":"spin","cx":0.41,"cy":0.61,"r":0.083,"speed":-3,"below":0.15},{"type":"spin","cx":0.225,"cy":0.63,"r":0.076,"speed":-3,"below":0.15},{"type":"spin","cx":0.72,"cy":0.6765,"r":0.047,"speed":-4,"below":0.3},{"type":"spin","cx":0.86,"cy":0.6737,"r":0.046,"speed":-4,"below":0.3},{"type":"smoke","cx":0.08,"cy":0.08}]},
+  7185: {"name":"Jeep","parts":[{"type":"sway","ell":[0.42,0.25,0.25,0.2],"px":0.42,"py":0.45,"bob":0.006,"amp":0.01,"freq":2.2},{"type":"twinkle","pts":[[0.12,0.12]],"r":0.03}],"lb":"assets/anim/7185_lb.webp"},
+  7193: {"name":"Mouse band","parts":[{"type":"sway","ell":[0.3,0.33,0.2,0.12],"px":0.3,"py":0.42,"bob":0.008,"freq":1.4},{"type":"sway","ell":[0.7,0.33,0.2,0.12],"px":0.7,"py":0.42,"bob":0.008,"freq":1.4,"ph":0.5}],"lb":"assets/anim/7193_lb.webp"},
+  7195: {"name":"Owl and parrots","parts":[{"type":"sway","ell":[0.52,0.5,0.07,0.08],"px":0.52,"py":0.56,"amp":0.08,"freq":0.5},{"type":"sway","ell":[0.22,0.53,0.07,0.12],"px":0.22,"py":0.62,"amp":0.07,"freq":0.6},{"type":"sway","ell":[0.82,0.53,0.07,0.12],"px":0.82,"py":0.62,"amp":0.07,"freq":0.6,"ph":0.5},{"type":"twinkle","pts":[[0.54,0.04]],"r":0.05}],"lb":"assets/anim/7195_lb.webp"},
+  8414: {"name":"Tandem","parts":[{"type":"sway","ell":[0.5,0.42,0.14,0.14],"px":0.5,"py":0.55,"bob":0.006,"freq":1}],"lb":"assets/anim/8414_lb.webp"},
+  7178: {"name":"Moon rocket","parts":[{"type":"sway","ell":[0.55,0.47,0.42,0.22],"px":0.55,"py":0.47,"amp":0.025,"slide":0.01,"freq":0.5}],"lb":"assets/anim/7178_lb.webp"},
+  7181: {"name":"Riders","parts":[{"type":"sway","ell":[0.45,0.45,0.3,0.38],"px":0.45,"py":0.8,"amp":0.035,"bob":0.005,"freq":0.7}],"lb":"assets/anim/7181_lb.webp"},
+  7146: {"name":"Ship wheel","parts":[{"type":"sway","ell":[0.5,0.5,0.17,0.18],"px":0.5,"py":0.62,"amp":0.05,"freq":0.5}],"lb":"assets/anim/7146_lb.webp"},
+  7173: {"name":"Helicopter","parts":[{"type":"sway","ell":[0.53,0.42,0.25,0.17],"px":0.53,"py":0.42,"bob":0.01,"amp":0.02,"freq":0.6}],"lb":"assets/anim/7173_lb.webp"}
+});
 
 // Opening Rounds — the magnifying glass: one piece fills the screen, pinch / double-tap / scroll to zoom right in, drag to look around.
 'use strict';
