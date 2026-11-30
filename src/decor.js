@@ -147,24 +147,71 @@ const Decor = {
   },
 };
 // a grand button: gold for the main action, dark glass with a gilt edge otherwise
+// the one button style used everywhere: a gilt frame around red lacquer (or solid gold for the main action).
+// It sinks a little when pressed and glows when the mouse is over it.
 function grandButton(ui, g, x, y, label, fn, main, k = 0, w0) {
-  g.font = '700 20px "Atkinson Hyperlegible", system-ui, sans-serif'; const w = w0 || g.measureText(label).width + 60, h = 50;
-  if (main) { const gg = g.createRadialGradient(x, y, 10, x, y, w * 0.75); gg.addColorStop(0, `rgba(255,205,110,${0.22 + k * 0.18})`); gg.addColorStop(1, 'rgba(255,205,110,0)'); g.fillStyle = gg; g.fillRect(x - w, y - w * 0.5, w * 2, w); }
-  g.fillStyle = 'rgba(0,0,0,.45)'; roundRect(g, x - w / 2 + 2, y - h / 2 + 4, w, h, h / 2); g.fill();
-  g.fillStyle = goldFill(g, y - h / 2, y + h / 2); roundRect(g, x - w / 2, y - h / 2, w, h, h / 2); g.fill();
-  if (!main) { const d = g.createLinearGradient(0, y - h / 2, 0, y + h / 2); d.addColorStop(0, '#2a1810'); d.addColorStop(1, '#120a06'); g.fillStyle = d; roundRect(g, x - w / 2 + 2.5, y - h / 2 + 2.5, w - 5, h - 5, h / 2); g.fill(); }
-  else { const sh = g.createLinearGradient(0, y - h / 2, 0, y); sh.addColorStop(0, 'rgba(255,255,255,.45)'); sh.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = sh; roundRect(g, x - w / 2 + 4, y - h / 2 + 3, w - 8, h / 2 - 2, h / 2); g.fill(); }
-  if (main) { g.font = '700 20px "Atkinson Hyperlegible", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,240,200,.6)'; g.fillText(label, x, y + 2); g.fillStyle = '#3a2108'; g.fillText(label, x, y + 1); }
-  else goldText(g, label, x, y + 1, 20, 'center', 700, 'ui');
+  g.font = '700 20px "Atkinson Hyperlegible", system-ui, sans-serif'; const w = w0 || g.measureText(label).width + 64, h = 52;
+  const P = Game.press, pressed = P && performance.now() - P.at < 180 && Math.abs(P.x - x) < w / 2 + 6 && Math.abs(P.y - y) < h / 2 + 6;
+  const hover = Input.lastDevice === 'mouse' && Math.abs(Game.mx - x) < w / 2 && Math.abs(Game.my - y) < h / 2;
+  g.save(); g.translate(x, y); const sc = pressed ? 0.94 : hover ? 1.03 : 1; g.scale(sc, sc);
+  if (main || hover) { const gg = g.createRadialGradient(0, 0, 10, 0, 0, w * 0.75); gg.addColorStop(0, `rgba(255,205,110,${(main ? 0.22 + k * 0.18 : 0) + (hover ? 0.18 : 0)})`); gg.addColorStop(1, 'rgba(255,205,110,0)'); g.fillStyle = gg; g.fillRect(-w, -w * 0.5, w * 2, w); }
+  g.fillStyle = 'rgba(0,0,0,.5)'; roundRect(g, -w / 2 + 2, -h / 2 + (pressed ? 2 : 5), w, h, h / 2); g.fill();
+  g.fillStyle = goldFill(g, -h / 2, h / 2); roundRect(g, -w / 2, -h / 2, w, h, h / 2); g.fill();
+  g.strokeStyle = 'rgba(90,55,10,.7)'; g.lineWidth = 1; roundRect(g, -w / 2 + 0.5, -h / 2 + 0.5, w - 1, h - 1, h / 2); g.stroke();
+  if (!main) {
+    const d = g.createLinearGradient(0, -h / 2, 0, h / 2); d.addColorStop(0, '#6a1a28'); d.addColorStop(0.5, '#43101a'); d.addColorStop(1, '#22070c'); g.fillStyle = d; roundRect(g, -w / 2 + 3.5, -h / 2 + 3.5, w - 7, h - 7, h / 2); g.fill();
+    g.strokeStyle = 'rgba(240,200,110,.35)'; g.lineWidth = 1; roundRect(g, -w / 2 + 6.5, -h / 2 + 6.5, w - 13, h - 13, h / 2); g.stroke();
+  }
+  const sh = g.createLinearGradient(0, -h / 2, 0, 0); sh.addColorStop(0, `rgba(255,255,255,${main ? 0.5 : 0.16})`); sh.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = sh; roundRect(g, -w / 2 + 6, -h / 2 + 4, w - 12, h / 2 - 3, h / 2); g.fill();
+  if (main) { g.font = '700 20px "Atkinson Hyperlegible", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,245,210,.7)'; g.fillText(label, 0, 2.5); g.fillStyle = '#3a2108'; g.fillText(label, 0, 1); }
+  else goldText(g, label, 0, 1, 20, 'center', 700, 'ui');
+  g.restore();
   ui.push({ x: x - w / 2 - 6, y: y - h / 2 - 6, w: w + 12, h: h + 12, fn });
 }
+// a vintage advertising marquee: gilt frame, red lacquer, and a ring of chasing light bulbs
+Decor.marquee = function (g, cx, cy, w, h, t, chase = true) {
+  const x = cx - w / 2, y = cy - h / 2, r = 18;
+  g.fillStyle = 'rgba(0,0,0,.55)'; roundRect(g, x + 3, y + 8, w, h, r); g.fill();
+  g.fillStyle = goldFill(g, y, y + h); roundRect(g, x, y, w, h, r); g.fill();
+  const d = g.createLinearGradient(0, y, 0, y + h); d.addColorStop(0, '#5e1422'); d.addColorStop(1, '#250609'); g.fillStyle = d; roundRect(g, x + 5, y + 5, w - 10, h - 10, r - 4); g.fill();
+  g.strokeStyle = 'rgba(240,200,110,.5)'; g.lineWidth = 1.2; roundRect(g, x + 22, y + 22, w - 44, h - 44, 8); g.stroke();
+  // bulbs around the inside edge
+  const pts = [], step = 21, ix = x + 13, iy = y + 13, iw = w - 26, ih = h - 26;
+  for (let u = 0; u < iw; u += step) pts.push([ix + u, iy]); for (let v = 0; v < ih; v += step) pts.push([ix + iw, iy + v]);
+  for (let u = iw; u > 0; u -= step) pts.push([ix + u, iy + ih]); for (let v = ih; v > 0; v -= step) pts.push([ix, iy + v]);
+  const ph = Math.floor(t * 9);
+  if (chase !== null) pts.forEach(([bx, by], i) => {
+    const on = !chase || (i + ph) % 3 !== 0;
+    g.fillStyle = on ? '#fff3c8' : '#6b4a2a'; g.beginPath(); g.arc(bx, by, 3.4, 0, TAU); g.fill();
+    if (on) { g.save(); g.globalCompositeOperation = 'lighter'; const gl = g.createRadialGradient(bx, by, 0, bx, by, 11); gl.addColorStop(0, 'rgba(255,220,140,.55)'); gl.addColorStop(1, 'rgba(255,200,100,0)'); g.fillStyle = gl; g.fillRect(bx - 11, by - 11, 22, 22); g.restore(); }
+  });
+};
+// stage curtains for moving between screens (built once)
+Decor.curtain = function () {
+  if (this._curtain) return this._curtain;
+  const c = document.createElement('canvas'), w = VW / 2 + 40; c.width = w; c.height = VH; const g = c.getContext('2d');
+  const f = g.createLinearGradient(0, 0, w, 0);
+  for (let k = 0; k <= 12; k++) { const u = k / 12; f.addColorStop(u, k % 2 ? '#7a1424' : '#3c0710'); }
+  g.fillStyle = f; g.fillRect(0, 0, w, VH);
+  const sh = g.createLinearGradient(0, 0, 0, VH); sh.addColorStop(0, 'rgba(0,0,0,.35)'); sh.addColorStop(0.3, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.45)'); g.fillStyle = sh; g.fillRect(0, 0, w, VH);
+  g.fillStyle = goldFill(g, 0, VH); g.fillRect(w - 10, 0, 6, VH);
+  for (let y = 8; y < VH; y += 14) { g.fillStyle = '#f0cf73'; g.beginPath(); g.arc(w - 7, y, 2.5, 0, TAU); g.fill(); }
+  return (this._curtain = c);
+};
+Decor.drawCurtains = function (g, k) {
+  if (k <= 0) return; const e = k < 1 ? 1 - Math.pow(1 - k, 3) : 1, c = this.curtain(), cw = c.width, off = (1 - e) * (cw + 10);
+  g.drawImage(c, -off - 40, 0);
+  g.save(); g.translate(VW + off + 40, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); g.restore();
+  // the gilt valance across the top
+  const vh = 34 * e; g.fillStyle = goldFill(g, 0, vh); g.fillRect(0, 0, VW, vh); g.fillStyle = '#5e1422'; g.fillRect(0, vh - 6 * e, VW, 3 * e);
+};
 
 // ---------- real photographs of the museum (assets/mus, from pollackmuseum.com and Nick's uploads) ----------
-const ROOMS = 5;
+const ROOMS = 8;
 const MUS = p => 'assets/mus/' + p + '.webp';
 const Photo = {
   _bd: {},
-  preload() { const a = []; for (let k = 0; k < ROOMS; k++) a.push(MUS('room' + k + '_soft'), MUS('room' + k)); Assets.preload(a.concat(['banner', 'guinness', 'michael_bosch', 'michael_statues', 'hamms', 'oldcrow', 'duck', 'bosch', 'ratcatcher', 'captain', 'tour'].map(MUS))); },
+  preload() { const a = []; for (let k = 0; k < ROOMS; k++) a.push(MUS('room' + k + '_soft'), MUS('room' + k)); Assets.preload(a.concat(['banner', 'guinness', 'michael_bosch', 'michael_bosch2', 'michael_captain', 'michael_museum', 'entrance', 'hallway', 'baranger_room', 'baranger_room2', 'michael_statues', 'hamms', 'oldcrow', 'duck', 'bosch', 'ratcatcher', 'slots'].map(MUS))); },
   // draw an image so it covers the box; zoom > 1 pushes in, (fx, fy) picks the point to keep in view
   cover(g, im, x, y, w, h, zoom = 1, fx = 0.5, fy = 0.5) {
     if (!im) return false;
@@ -177,6 +224,11 @@ const Photo = {
     const im = Assets.img(MUS('room' + (k % ROOMS))) || Assets.img(MUS('room' + (k % ROOMS) + '_soft')); if (!im) return false;
     const u = (t % dur) / dur, dir = k % 2 ? 1 : -1;
     return this.cover(g, im, x, y, w, h, 1.06 + u * 0.08, 0.5 + dir * (u - 0.5) * 0.6, 0.5);
+  },
+  // the same slow push on any named photo
+  kb(g, name, t, dur = 9, dir = 1, x = 0, y = 0, w = VW, h = VH) {
+    const im = Assets.img(MUS(name)); if (!im) return false; const u = (t % dur) / dur;
+    return this.cover(g, im, x, y, w, h, 1.04 + u * 0.08, 0.5 + dir * (u - 0.5) * 0.5, 0.5);
   },
   // a soft, dimmed photo of the museum behind a screen (built once per room and darkness)
   backdrop(k, dim = 0.5) {

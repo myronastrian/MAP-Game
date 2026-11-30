@@ -6,7 +6,7 @@ ID="${BUILD_ID:-OR-$(date -u +%m%d-%H%M)}"
 mkdir -p dist
 node -e '
 const fs=require("fs"); const id=process.argv[1];
-const js=["core","data","audio","decor","collection","casey","show","shooter","hub","anim","inspect","story","main"].map(f=>fs.readFileSync(`src/${f}.js`,"utf8")).join("\n").replace(/__BUILD_ID__/g,id);
+const js=["core","data","audio","decor","collection","fix","show","shooter","hub","anim","inspect","story","main"].map(f=>fs.readFileSync(`src/${f}.js`,"utf8")).join("\n").replace(/__BUILD_ID__/g,id);
 let html=fs.readFileSync("web/shell.html","utf8");
 const pwa=`<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">`;
 const reg=`\nif("serviceWorker" in navigator&&location.protocol==="https:"){navigator.serviceWorker.register("sw.js").catch(()=>{});}\n`;

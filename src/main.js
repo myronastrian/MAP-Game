@@ -3,7 +3,7 @@
 'use strict';
 const Game = {
   canvas: null, g: null, scale: 1, ox: 0, oy: 0, dpr: 1,
-  scene: 'hub', fade: 0, fadeTo: null, fadeCb: null, hud: [], showFrom: 'hub',
+  scene: 'hub', fade: 0, press: null, mx: -99, my: -99, fadeTo: null, fadeCb: null, hud: [], showFrom: 'hub',
 
   init() {
     Save.load(); Collection.init(); Sfx.muted = !!Save.data.muted; Input.init();
@@ -67,15 +67,15 @@ const Game = {
     Show.leave(); const ex = Show.ex();
     if (this.showFrom === 'reveal') this.go('puzzle'); else this.go('hub', () => Hub.enter(ex));
   },
-  openCasey() { Show.leave(); this.go('casey', () => CaseyScene.enter()); },
-  backToGallery() { CaseyScene.leave(); this.go('show'); },   // Casey's "back" returns to its close-up
+  openCasey() { Show.leave(); this.go('casey', () => CaseyFix.enter()); },
+  backToGallery() { CaseyFix.leave(); this.go('show'); },   // Casey's "back" returns to its close-up
 
   // ---------- frame ----------
   frame(dt) {
     Input.poll();
     if (Input.hit('select')) this.toggleSound();
-    if (this.fadeTo) { this.fade = Math.min(1, this.fade + dt / 0.28); if (this.fade >= 1) { this.scene = this.fadeTo; this.fadeTo = null; if (this.fadeCb) this.fadeCb(); this.fadeCb = null; } }
-    else this.fade = Math.max(0, this.fade - dt / 0.28);
+    if (this.fadeTo) { this.fade = Math.min(1, this.fade + dt / 0.36); if (this.fade >= 1) { this.scene = this.fadeTo; this.fadeTo = null; if (this.fadeCb) this.fadeCb(); this.fadeCb = null; } }
+    else this.fade = Math.max(0, this.fade - dt / 0.4);
     const s = this.scene;
     if (s === 'inspect') Inspect.update(dt);
     else if (s === 'menu') Menu.update(dt);
@@ -89,15 +89,14 @@ const Game = {
   },
   toggleSound() { Save.data.muted = !Save.data.muted; Sfx.setMuted(Save.data.muted); Save.write(); },
   updateCasey(dt) {
-    CaseyScene.update(dt);
+    CaseyFix.update(dt);
     if (Input.hit('b')) this.backToGallery();
-    if (Input.hit('x')) CaseyScene.nextHint();
-    if (Input.hit('a')) CaseyScene.toggleMotor();
-    if (!CaseyScene.motor && Math.abs(Input.move.x) > 0.2) { const d = Input.move.x * dt * 2.2; CaseyScene.turn(d, true); CaseyScene.touch(); }
   },
 
   // ---------- pointer ----------
   pointer(type, x, y, id = 0) {
+    if (type === 'down') this.press = { x, y, at: performance.now() };
+    if (type !== 'up') { this.mx = x; this.my = y; }
     if (this.fadeTo) return;
     if (type === 'down') { const b = this.hudHit(x, y); if (b) { b.fn(); return; } }
     const s = this.scene;
@@ -108,8 +107,8 @@ const Game = {
     else if (s === 'puzzle') Puzzle.pointer(type, x, y);
     else if (s === 'show') { if (type === 'down') Show.pointer(x, y); }
     else {
-      if (type === 'down') CaseyScene.pointerDown(x, y);
-      else if (type === 'move') CaseyScene.pointerMove(x, y); else CaseyScene.pointerUp(x, y);
+      if (type === 'down') CaseyFix.pointerDown(x, y);
+      else if (type === 'move') CaseyFix.pointerMove(x, y); else CaseyFix.pointerUp(x, y);
     }
   },
 
@@ -119,8 +118,12 @@ const Game = {
     this.hud = [];
     const chip = (x, y, w, h, label, fn, icon) => {
       this.hud.push({ x: x - 6, y: y - 6, w: w + 12, h: h + 12, fn });
-      g.fillStyle = 'rgba(28,22,16,.72)'; roundRect(g, x, y, w, h, h / 2); g.fill();
-      g.strokeStyle = 'rgba(255,240,210,.22)'; g.lineWidth = 1.2; roundRect(g, x, y, w, h, h / 2); g.stroke();
+      const P = this.press, pr = P && performance.now() - P.at < 180 && P.x > x - 6 && P.x < x + w + 6 && P.y > y - 6 && P.y < y + h + 6;
+      if (pr) { g.save(); g.translate(x + w / 2, y + h / 2); g.scale(0.94, 0.94); g.translate(-x - w / 2, -y - h / 2); }
+      g.fillStyle = 'rgba(0,0,0,.45)'; roundRect(g, x + 1, y + 3, w, h, h / 2); g.fill();
+      g.fillStyle = goldFill(g, y, y + h); roundRect(g, x, y, w, h, h / 2); g.fill();
+      const lq = g.createLinearGradient(0, y, 0, y + h); lq.addColorStop(0, '#4a1019'); lq.addColorStop(1, '#1c0609'); g.fillStyle = lq; roundRect(g, x + 2.5, y + 2.5, w - 5, h - 5, h / 2); g.fill();
+      if (pr) g.restore();
       if (icon) icon(x + 22, y + h / 2);
       text(g, label, x + (icon ? 40 : w / 2), y + h / 2 + 1, 17, '#f6efe0', icon ? 'left' : 'center', 700);
     };
@@ -150,9 +153,9 @@ const Game = {
     g.translate(this.ox, this.oy); g.scale(this.scale, this.scale);
     g.save(); g.beginPath(); g.rect(0, 0, VW, VH); g.clip();
     const s = this.scene;
-    if (s === 'inspect') Inspect.draw(g); else if (s === 'menu') Menu.draw(g); else if (s === 'story') Story.draw(g); else if (s === 'hub') Hub.draw(g); else if (s === 'puzzle') Puzzle.draw(g); else if (s === 'show') Show.draw(g); else CaseyScene.draw(g);
+    if (s === 'inspect') Inspect.draw(g); else if (s === 'menu') Menu.draw(g); else if (s === 'story') Story.draw(g); else if (s === 'hub') Hub.draw(g); else if (s === 'puzzle') Puzzle.draw(g); else if (s === 'show') Show.draw(g); else CaseyFix.draw(g);
     this.drawHud(g);
-    if (this.fade > 0) { g.fillStyle = `rgba(12,9,6,${this.fade})`; g.fillRect(0, 0, VW, VH); }
+    if (this.fade > 0) Decor.drawCurtains(g, this.fade);
     g.restore();
   },
 };

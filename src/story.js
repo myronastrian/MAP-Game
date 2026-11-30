@@ -23,9 +23,10 @@ const Menu = {
   draw(g) {
     this.ui = []; const t = this.t, n = Collection.count();
     // the real museum, slowly drifting from room to room
-    const per = 8, rk = Math.floor(t / per), u = (t % per) / per;
-    if (!Photo.room(g, rk, t)) g.drawImage(Decor.hall(), 0, 0, VW, VH);
-    if (u > 0.85) { g.globalAlpha = (u - 0.85) / 0.15; Photo.room(g, rk + 1, t); g.globalAlpha = 1; }
+    // first the museum's own entrance, then room after room
+    const per = 8, rk = Math.floor(t / per), u = (t % per) / per, shot = i => i % 9 === 0 ? () => Photo.kb(g, 'entrance', t, per, 1) : () => Photo.room(g, i - 1 - Math.floor(i / 9), t);
+    if (!shot(rk)()) g.drawImage(Decor.hall(), 0, 0, VW, VH);
+    if (u > 0.85) { g.globalAlpha = (u - 0.85) / 0.15; shot(rk + 1)(); g.globalAlpha = 1; }
     const dk = g.createLinearGradient(0, 0, 0, VH); dk.addColorStop(0, 'rgba(10,3,4,.72)'); dk.addColorStop(0.35, 'rgba(10,3,4,.45)'); dk.addColorStop(1, 'rgba(10,3,4,.82)'); g.fillStyle = dk; g.fillRect(0, 0, VW, VH);
     const vg = g.createRadialGradient(480, 260, 160, 480, 270, 600); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = vg; g.fillRect(0, 0, VW, VH);
     g.strokeStyle = goldFill(g, 0, VH); g.lineWidth = 3; g.strokeRect(6, 6, VW - 12, VH - 12);
@@ -43,14 +44,20 @@ const Menu = {
     drawMichael(g, 150, 478, 400, t);
     Decor.dust(g, 480, 0, 330, 360, t);
     // title
-    const tw = 1 + Math.sin(t * 1.2) * 0.01;
-    g.save(); g.translate(480, 92); g.scale(tw, tw); goldText(g, 'Opening Rounds', 0, 0, 58); g.restore();
-    const ban = Assets.img(MUS('banner'));   // the museum's own banner
-    if (ban) { const bw = 330, bh = bw * ban.height / ban.width; g.drawImage(ban, 480 - bw / 2, 140 - bh / 2, bw, bh); }
+    // title: a vintage marquee sign with chasing bulbs, and the museum's own banner across it
+    const drop = 1 - Math.pow(1 - clamp(t / 0.7, 0, 1), 3);
+    g.save(); g.translate(0, (1 - drop) * -160);
+    Decor.marquee(g, 480, 104, 500, 150, t);
+    const tw = 1 + Math.sin(t * 1.2) * 0.008; g.save(); g.translate(480, 88); g.scale(tw, tw); goldText(g, 'Opening Rounds', 0, 0, 52); g.restore();
+    const ban = Assets.img(MUS('banner'));
+    if (ban) { const bw = 300, bh = bw * ban.height / ban.width; g.drawImage(ban, 480 - bw / 2, 136 - bh / 2, bw, bh); }
     else text(g, 'POLLACK ADVERTISING MUSEUM', 480, 136, 15, 'rgba(244,226,186,.85)', 'center', 700);
+    g.save(); g.globalCompositeOperation = 'lighter'; const sw = ((t * 0.35) % 1.6) - 0.3, sx = 255 + sw * 450; const sg = g.createLinearGradient(sx - 40, 0, sx + 40, 0); sg.addColorStop(0, 'rgba(255,240,200,0)'); sg.addColorStop(0.5, 'rgba(255,240,200,.22)'); sg.addColorStop(1, 'rgba(255,240,200,0)'); g.fillStyle = sg; g.fillRect(250, 30, 460, 140); g.restore();
+    g.restore();
     // buttons: one huge Play, two smaller ones
     const k = 0.5 + 0.5 * Math.sin(t * 2.6), sub = Save.data.choosing ? 'Choose your new piece' : n === 0 && !Save.data.storySeen ? 'Start here' : `Level ${Collection.nextLevel() + 1}`;
-    g.save(); g.translate(480, 240); const s = 1 + k * 0.03; g.scale(s, s);
+    const P0 = Game.press, pp = P0 && performance.now() - P0.at < 180 && Math.abs(P0.x - 480) < 160 && Math.abs(P0.y - 262) < 54;
+    g.save(); g.translate(480, 262); const s = (1 + k * 0.03) * (pp ? 0.94 : 1); g.scale(s, s);
     g.font = '700 34px "Atkinson Hyperlegible", system-ui, sans-serif';
     const gg = g.createRadialGradient(0, 0, 20, 0, 0, 220); gg.addColorStop(0, `rgba(255,205,110,${0.25 + k * 0.2})`); gg.addColorStop(1, 'rgba(255,205,110,0)'); g.fillStyle = gg; g.fillRect(-240, -110, 480, 220);
     g.fillStyle = 'rgba(0,0,0,.5)'; roundRect(g, -150 + 3, -44 + 6, 300, 88, 44); g.fill();
@@ -59,9 +66,9 @@ const Menu = {
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,240,200,.6)'; g.fillText('▶  Play', 0, -6); g.fillStyle = '#3a2108'; g.fillText('▶  Play', 0, -8);
     g.font = '700 14px "Atkinson Hyperlegible", system-ui, sans-serif'; g.fillStyle = 'rgba(58,33,8,.8)'; g.fillText(sub, 0, 22);
     g.restore();
-    this.ui.push({ x: 320, y: 186, w: 320, h: 108, fn: () => Game.resume() });
-    grandButton(this.ui, g, 480, 336, `My Collection  ·  ${n} of ${EXHIBITS.length}`, () => Game.toCollection(), false, 0, 300);
-    grandButton(this.ui, g, 480, 404, 'Watch the Story', () => Game.playStory(false), false, 0, 300);
+    this.ui.push({ x: 320, y: 208, w: 320, h: 108, fn: () => Game.resume() });
+    grandButton(this.ui, g, 480, 356, `My Collection  ·  ${n} of ${EXHIBITS.length}`, () => Game.toCollection(), false, 0, 300);
+    grandButton(this.ui, g, 480, 422, 'Watch the Story', () => Game.playStory(false), false, 0, 300);
     text(g, BUILD_ID, 12, VH - 10, 10, 'rgba(240,220,180,.35)', 'left', 600);
   },
 };
@@ -147,10 +154,12 @@ const Story = {
       g.fillStyle = bg; g.fillRect(0, 0, VW, VH);
       if (sc !== 'flea') { const R = rng(5); for (let k = 0; k < 120; k++) { g.fillStyle = `rgba(255,220,170,${0.03 * R()})`; g.fillRect(R() * VW, R() * VH, 2, 2); } }
     } else {
-      const k = sc === 'museum' ? Math.floor(lt / 4.5) : this.i;
-      if (!Photo.room(g, k, t)) g.drawImage(Decor.hall(), 0, 0, VW, VH);
-      if (sc === 'museum' && lt % 4.5 > 3.9) { g.globalAlpha = (lt % 4.5 - 3.9) / 0.6; Photo.room(g, k + 1, t); g.globalAlpha = 1; }
-      const dim = sc === 'museum' ? clamp(0.7 - lt * 0.4, 0.08, 0.7) : sc === 'vault' ? 0.7 + 0.15 * clamp(lt - 1, 0, 1) : 0.6;
+      // the museum scene walks in: the entrance sign, the hallway, then the rooms
+      const seq = sc === 'museum' ? ['entrance', 'hallway', 0, 1, 4] : sc === 'parade' ? ['baranger_room', 'baranger_room2'] : [this.i], per = sc === 'museum' ? 4 : 6;
+      const k = Math.floor(lt / per), shot = j => { const v = seq[j % seq.length]; return typeof v === 'string' ? Photo.kb(g, v, lt, per * 1.2, j % 2 ? -1 : 1) : Photo.room(g, v, t); };
+      if (!shot(k)) g.drawImage(Decor.hall(), 0, 0, VW, VH);
+      if (seq.length > 1 && lt % per > per - 0.6) { g.globalAlpha = (lt % per - (per - 0.6)) / 0.6; shot(k + 1); g.globalAlpha = 1; }
+      const dim = sc === 'museum' ? clamp(0.7 - lt * 0.4, 0.05, 0.7) : sc === 'parade' ? 0.35 : sc === 'vault' ? 0.7 + 0.15 * clamp(lt - 1, 0, 1) : 0.6;
       g.fillStyle = `rgba(8,3,3,${dim})`; g.fillRect(0, 0, VW, VH);
       if (sc !== 'museum') Decor.dust(g, 640, 0, 330, 360, t);
     }
@@ -180,7 +189,7 @@ const Story = {
       g.beginPath(); g.ellipse(0, 0, 16, 4, 0, 0, TAU); g.fill(); g.beginPath(); g.moveTo(-2, 0); g.lineTo(-8, -14); g.lineTo(4, 0); g.lineTo(-8, 14); g.fill(); g.restore();
       Photo.snap(g, im('bosch'), cx - 150, 200, 120, 180, -0.07, 'Germany', clamp(lt / 0.5, 0, 1));
       Photo.snap(g, im('ratcatcher'), cx + 30, 190, 130, 166, 0.06, 'Berlin attic', clamp((lt - 0.6) / 0.5, 0, 1));
-      const mb = im('michael_bosch'); if (mb) { const a = clamp((lt - 1.2) / 0.6, 0, 1), h = 320, w = h * mb.width / mb.height; g.globalAlpha = a; Decor.spot(g, 850, 350, 160, 0.7); g.drawImage(mb, 850 - w / 2, 352 - h, w, h); g.globalAlpha = 1; }
+      { const a = clamp((lt - 1.2) / 0.6, 0, 1); g.globalAlpha = a; Photo.framed(g, im('michael_bosch2'), 838, 168 + (1 - a) * 20, 168, 112, t); text(g, 'Michael and his Bosch man', 838, 252, 13, '#fbefd3', 'center', 700, 'serif'); g.globalAlpha = 1; }
     } else if (sc === 'museum') {   // the real rooms, and a plaque
       const a = clamp((lt - 0.8) / 0.6, 0, 1); g.globalAlpha = a;
       Decor.plaque(g, cx, 70, 420, 64, 'Pollack Advertising Museum', 'Mesa, Arizona  ·  built in 2000', 1.1); g.globalAlpha = 1;
@@ -197,7 +206,7 @@ const Story = {
       g.restore();
       if (k >= 1) { g.save(); g.globalCompositeOperation = 'lighter'; for (let s2 = 0; s2 < 8; s2++) { const a = s2 * TAU / 8 + t; glint(g, mx + Math.cos(a) * 120, my + Math.sin(a) * 120, 4, 0.5 + 0.5 * Math.sin(t * 3 + s2)); } g.restore(); }
     } else if (sc === 'christmas') {   // Michael among his pieces, with gold confetti
-      Photo.framed(g, im('michael_statues'), cx, 186, 300, 225, t);
+      Photo.framed(g, im('michael_captain'), cx, 186, 380, 214, t);
       g.save(); g.globalCompositeOperation = 'lighter'; for (let s2 = 0; s2 < 26; s2++) { const R = rng(s2 * 31), x = 320 + R() * 620, y = ((t * (30 + R() * 30) + R() * 400) % 400) - 20; glint(g, x, y, 2 + R() * 3, 0.4 + 0.4 * Math.sin(t * 3 + s2)); } g.restore();
     } else if (sc === 'parade' || sc === 'vault') {   // Barangers glide by; then they turn to silhouettes and fly into the vault
       const vx = cx, vy = 190, vaultK = sc === 'vault' ? clamp((lt - 0.4) / 1.2, 0, 1) : 0;
