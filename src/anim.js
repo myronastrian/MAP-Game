@@ -57,7 +57,8 @@ const Anim = {
       if (on && p.bob) dy = Math.sin((t * p.freq + (p.ph || 0)) * TAU) * p.bob * h;
       if (p.type === 'spin') {   // a round part turning in place (ry < 1: a wheel seen at an angle, turned in its own plane)
         const ry = p.ry || 1;
-        g.save(); if (p.below != null) { g.beginPath(); g.rect(cx - p.r * w, cy + p.below * p.r * w * ry, 2 * p.r * w, 2 * p.r * w); g.clip(); }   // only the part of a wheel under the frame
+        g.save(); if (p.above != null) { g.beginPath(); g.rect(cx - p.r * w, cy - 2 * p.r * w, 2 * p.r * w, 2 * p.r * w + p.above * p.r * w * ry); g.clip(); }   // only the part above something in front
+        if (p.below != null) { g.beginPath(); g.rect(cx - p.r * w, cy + p.below * p.r * w * ry, 2 * p.r * w, 2 * p.r * w); g.clip(); }   // only the part of a wheel under the frame
         g.beginPath(); g.ellipse(cx, cy, p.r * w, p.r * w * ry, p.tilt || 0, 0, TAU); if (p.inner) { g.moveTo(cx + p.inner * p.r * w, cy); g.ellipse(cx, cy, p.inner * p.r * w, p.inner * p.r * w * ry, p.tilt || 0, 0, TAU, true); } g.clip('evenodd');
         g.translate(cx, cy); if (p.tilt) g.rotate(p.tilt); g.scale(1, ry); g.rotate(a); g.scale(1, 1 / ry); if (p.tilt) g.rotate(-p.tilt); g.translate(-cx, -cy); g.drawImage(im, x, y, w, h); g.restore();
       } else if (p.type === 'sway') {   // a cut region of the photo rocking about a pivot, bobbing or sliding

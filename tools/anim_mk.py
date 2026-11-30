@@ -40,6 +40,7 @@ def parse(line):
         elif o=='ry': p['ry']=v
         elif o=='below': p['below']=v
         elif o=='inner': p['inner']=v
+        elif o=='above': p['above']=v
         j+=2
       parts.append(p)
     elif k=='smoke': parts.append({'type':'smoke','cx':float(tk[1]),'cy':float(tk[2])})
