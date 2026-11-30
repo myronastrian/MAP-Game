@@ -283,3 +283,47 @@ const Photo = {
     g.restore();
   },
 };
+
+// ---------- Michael Pollack, the host ----------
+// His own words, from press articles reprinted on pollackmuseum.com.
+const MICHAEL_QUOTES = [
+  "It's like Christmas every day.",
+  "Work is fun. You've got to love what you're doing. Coming here every day is being able to live my dream.",
+  'A real passion is taking what time forgot and making it new again.',
+  "I think it's history, and I'm fascinated by history.",
+  'I liked them so much that I would try to keep one of each kind for myself.',
+  "There isn't another place that has that many pieces of one type.",
+  'I was fascinated by these moving, mechanical signs that were advertising different products.',
+  'I have so much of the history memorized that it would be a shame not to preserve it.',
+  'My personality is to have fun with what I do, and the building reflects that.',
+  "When you have dreams when you are young, you never know how they're going to turn out.",
+  'This is the ultimate culmination of my dream.',
+  "There's so much history in this room.",
+];
+// what he says when you win a round (game lines, in his spirit)
+const MICHAEL_CHEERS = ['Wonderful shooting!', 'Now that is a keeper!', 'Another one for the collection!', 'Beautiful! Just beautiful!', 'You found a good one!', 'That one belongs in the museum!'];
+const Michael = {
+  // his face in a gilt oval
+  bust(g, cx, cy, rx, ry) {
+    const face = Assets.img('assets/m/face.webp');
+    g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.ellipse(cx + 2, cy + 4, rx + 4, ry + 4, 0, 0, TAU); g.fill();
+    g.save(); g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, TAU); g.clip(); g.fillStyle = '#5a1420'; g.fillRect(cx - rx, cy - ry, rx * 2, ry * 2);
+    if (face) { const fw = rx * 2.86, fh = fw * face.height / face.width; g.drawImage(face, cx - fw / 2, cy - ry * 0.95, fw, fh); }
+    g.restore(); g.strokeStyle = goldFill(g, cy - ry, cy + ry); g.lineWidth = Math.max(2, rx * 0.08); g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, TAU); g.stroke();
+  },
+  // a cream speech card with a little tail toward (tx, ty); returns its height
+  bubble(g, x, y, w, s, tx, ty, size = 17, sign = true, a = 1) {
+    const font = `italic 600 ${size}px "Cormorant Garamond", Georgia, serif`, lines = wrap(g, s, w - 28, font), lh = size * 1.18;
+    const h = 18 + lines.length * lh + (sign ? size * 0.95 : 0);
+    g.save(); g.globalAlpha *= a;
+    g.fillStyle = 'rgba(0,0,0,.35)'; roundRect(g, x + 3, y + 5, w, h, 12); g.fill();
+    g.fillStyle = goldFill(g, y, y + h); roundRect(g, x - 2, y - 2, w + 4, h + 4, 13); g.fill();
+    g.fillStyle = '#fbf3df'; roundRect(g, x, y, w, h, 11); g.fill();
+    if (tx != null) { g.fillStyle = '#fbf3df'; g.beginPath(); const bx = clamp(tx, x + 18, x + w - 18), by = ty < y ? y : y + h; g.moveTo(bx - 9, by); g.lineTo(tx, ty); g.lineTo(bx + 9, by); g.closePath(); g.fill(); }
+    g.font = font; g.fillStyle = '#3a1810'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    lines.forEach((ln, k) => g.fillText(ln, x + w / 2, y + 9 + lh * (k + 0.5)));
+    if (sign) text(g, '— Michael Pollack', x + w - 14, y + h - size * 0.62, Math.round(size * 0.66), '#8a5a2a', 'right', 700);
+    g.restore(); return h;
+  },
+  quote(i) { return MICHAEL_QUOTES[((i % MICHAEL_QUOTES.length) + MICHAEL_QUOTES.length) % MICHAEL_QUOTES.length]; },
+};

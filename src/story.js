@@ -94,15 +94,17 @@ const Menu = {
     // Michael, left
     Decor.spot(g, 150, 470, 200, 0.6);
     drawMichael(g, 150, 478, 400, t);
+    Decor.plaque(g, 150, 500, 214, 40, 'Michael Pollack', 'Founder \u00b7 Pollack Advertising Museum', 0.78);
     Decor.dust(g, 480, 0, 330, 360, t);
     // title
     // title: a vintage marquee sign with chasing bulbs, and the museum's own banner across it
     const drop = 1 - Math.pow(1 - clamp(t / 0.7, 0, 1), 3);
     g.save(); g.translate(0, (1 - drop) * -160);
     Decor.marquee(g, 480, 104, 500, 150, t);
-    const tw = 1 + Math.sin(t * 1.2) * 0.008; g.save(); g.translate(480, 88); g.scale(tw, tw); goldText(g, 'Opening Rounds', 0, 0, 52); g.restore();
+    goldText(g, 'Michael Pollack\u2019s', 480, 57, 21, 'center', 700);
+    const tw = 1 + Math.sin(t * 1.2) * 0.008; g.save(); g.translate(480, 96); g.scale(tw, tw); goldText(g, 'Opening Rounds', 0, 0, 46); g.restore();
     const ban = Assets.img(MUS('banner'));
-    if (ban) { const bw = 300, bh = bw * ban.height / ban.width; g.drawImage(ban, 480 - bw / 2, 136 - bh / 2, bw, bh); }
+    if (ban) { const bw = 300, bh = bw * ban.height / ban.width; g.drawImage(ban, 480 - bw / 2, 140 - bh / 2, bw, bh); }
     else text(g, 'POLLACK ADVERTISING MUSEUM', 480, 136, 15, 'rgba(244,226,186,.85)', 'center', 700);
     g.save(); g.globalCompositeOperation = 'lighter'; const sw = ((t * 0.35) % 1.6) - 0.3, sx = 255 + sw * 450; const sg = g.createLinearGradient(sx - 40, 0, sx + 40, 0); sg.addColorStop(0, 'rgba(255,240,200,0)'); sg.addColorStop(0.5, 'rgba(255,240,200,.22)'); sg.addColorStop(1, 'rgba(255,240,200,0)'); g.fillStyle = sg; g.fillRect(250, 30, 460, 140); g.restore();
     g.restore();
@@ -122,6 +124,11 @@ const Menu = {
     grandButton(this.ui, g, 480, 356, `My Collection  ·  ${n} of ${EXHIBITS.length}`, () => Game.toCollection(), false, 0, 300);
     grandButton(this.ui, g, 370, 422, 'Watch the Story', () => Game.playStory(false), false, 0, 210);
     grandButton(this.ui, g, 590, 422, '\u2699  Settings', () => this.openSettings(), false, 0, 210);
+    // one of Michael's own sayings, changing every few seconds
+    { const qi = Math.floor(t / 7), u = t / 7 - qi, qa = Math.min(1, u * 6, (1 - u) * 6), q = '\u201c' + Michael.quote(qi) + '\u201d';
+      const qf = 'italic 600 19px "Cormorant Garamond", Georgia, serif', ql = wrap(g, q, 420, qf).slice(0, 2);
+      g.globalAlpha = qa; ql.forEach((ln, k) => { g.font = qf; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(0,0,0,.6)'; g.fillText(ln, 481, 474 + k * 21 - (ql.length - 1) * 10); g.fillStyle = '#f6e7c4'; g.fillText(ln, 480, 472 + k * 21 - (ql.length - 1) * 10); });
+      text(g, '\u2014 Michael Pollack', 480, 474 + ql.length * 21 - (ql.length - 1) * 10, 12, 'rgba(240,207,115,.85)', 'center', 700); g.globalAlpha = 1; }
     text(g, BUILD_ID, 12, VH - 10, 10, 'rgba(240,220,180,.35)', 'left', 600);
     if (this.panel === 'settings') this.drawSettings(g);
   },

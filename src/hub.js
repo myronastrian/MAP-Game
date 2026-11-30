@@ -57,7 +57,7 @@ const Hub = {
     this.ui = []; const t = this.t;
     g.drawImage(Photo.backdrop(0, 0.5), 0, 0, VW, VH);
     const n = Collection.count();
-    goldText(g, 'The Pollack Collection', 480, 58, 30);
+    goldText(g, 'Michael Pollack\u2019s Collection', 480, 58, 30);
     text(g, `${n} of ${EXHIBITS.length} Barangers collected`, 480, 84, 13, 'rgba(240,222,186,.8)', 'center', 700);
     const lo = Math.max(0, Math.floor(this.pos) - 3), hi = Math.min(EXHIBITS.length - 1, Math.ceil(this.pos) + 3);
     const order = []; for (let k = lo; k <= hi; k++) order.push(k); order.sort((a, b) => Math.abs(b - this.pos) - Math.abs(a - this.pos));

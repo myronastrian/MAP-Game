@@ -105,12 +105,13 @@ const Show = {
     // ornament
     g.fillStyle = goldFill(g, yy + 16, yy + 26); g.fillRect(cx - 54, yy + 20, 40, 1.5); g.fillRect(cx + 14, yy + 20, 40, 1.5);
     g.beginPath(); g.moveTo(cx, yy + 15); g.lineTo(cx + 6, yy + 21); g.lineTo(cx, yy + 27); g.lineTo(cx - 6, yy + 21); g.closePath(); g.fill();
-    const bl = wrap(g, BLURBS[b.th], w - 46, 'italic 500 17px "Cormorant Garamond", Georgia, serif');
-    bl.forEach((ln, k) => { g.font = 'italic 500 17px "Cormorant Garamond", Georgia, serif'; g.fillStyle = 'rgba(244,234,214,.92)'; g.textAlign = 'center'; g.fillText(ln, cx, yy + 46 + k * 21); });
-    yy += 46 + bl.length * 21;
-    text(g, 'DID YOU KNOW?', cx, yy + 10, 11, 'rgba(240,207,115,.85)', 'center', 700);
-    const fl = wrap(g, factFor(b), w - 44, '600 13px "Atkinson Hyperlegible", system-ui, sans-serif');
-    fl.slice(0, 4).forEach((ln, k) => text(g, ln, cx, yy + 29 + k * 17, 13, 'rgba(236,226,206,.9)', 'center', 600));
+    yy += 34;
+    // the curator's note: Michael's own words, with his face
+    Michael.bust(g, x + 40, yy + 30, 17, 21);
+    text(g, 'CURATOR\u2019S NOTE', x + 66, yy + 18, 11, 'rgba(240,207,115,.85)', 'left', 700);
+    const q = '\u201c' + Michael.quote(b.id) + '\u201d', qf = 'italic 600 15px "Cormorant Garamond", Georgia, serif', fl = wrap(g, q, w - 86, qf);
+    fl.slice(0, 4).forEach((ln, k) => { g.font = qf; g.fillStyle = 'rgba(244,234,214,.95)'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(ln, x + 66, yy + 35 + k * 17); });
+    text(g, '\u2014 Michael Pollack', x + 66, yy + 37 + Math.min(4, fl.length) * 17, 11, 'rgba(240,207,115,.8)', 'left', 700);
     g.fillStyle = goldFill(g, y + h - 96, y + h - 80); star(g, x + 46, y + h - 86, 7);
     text(g, `${Collection.count()} of ${EXHIBITS.length} collected`, x + 60, y + h - 85, 14, 'rgba(244,234,214,.92)', 'left', 700);
     this.button(g, x + 70, y + h - 40, '‹ Back', () => this.go(-1), false, 0, 112);

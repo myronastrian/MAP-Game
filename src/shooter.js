@@ -437,6 +437,10 @@ const Puzzle = {
       const k = B[B.length - 1].s / this.L;
       if (k > 0.66) { const a = clamp((k - 0.66) / 0.3, 0, 1) * (0.55 + 0.45 * Math.sin(t * 6)); const gg = g.createRadialGradient(e[0], e[1], 10, e[0], e[1], 80); gg.addColorStop(0, `rgba(255,70,50,${0.55 * a})`); gg.addColorStop(1, 'rgba(255,70,50,0)'); g.fillStyle = gg; g.fillRect(e[0] - 80, e[1] - 80, 160, 160); }
     }
+    if (this.state === 'won') {   // Michael cheers you on
+      const ma = clamp(this.stateT / 0.4, 0, 1); g.save(); g.globalAlpha = ma; g.translate((1 - ma) * -60, 0);
+      Michael.bust(g, 62, 474, 40, 48); Michael.bubble(g, 118, 452, 250, MICHAEL_CHEERS[this.lvl % MICHAEL_CHEERS.length], 104, 474, 19, false); g.restore();
+    }
     if (this.bonus) {   // the light ribbon after a win
       const s1 = Math.min(this.bonus.s, this.L);
       g.save(); g.globalCompositeOperation = 'lighter';
@@ -624,6 +628,15 @@ const Puzzle = {
       grandButton(this.ui, g, 604, 494, Collection.allDone() ? 'Play a round' : `Play level ${Collection.nextLevel() + 1}`, () => Game.playNext(), true, k, 240);
       grandButton(this.ui, g, 356, 494, 'See my collection', () => Game.toCollection(R.chosen || undefined), false, 0, 240);
       if (R.chosen) text(g, 'Tap it to take a closer look', 480, 446, 14, 'rgba(240,220,180,.75)', 'center', 600);
+    }
+    // Michael, in the corner, helping you choose
+    if (!none) {
+      const ma = clamp(this.stateT / 0.5, 0, 1); g.save(); g.globalAlpha = ma; g.translate((1 - ma) * -60, 0);
+      Michael.bust(g, 62, 474, 40, 48);
+      if (!R.chosen) Michael.bubble(g, 118, 446, 300, "That would be like asking me to pick my favorite child!", 104, 470, 17);
+      else if (!done) Michael.bubble(g, 118, 446, 220, 'Wonderful choice!', 104, 470, 18, false);
+      else Michael.bubble(g, 16, 372, 190, 'Wonderful choice!', 62, 424, 17, false);
+      g.restore();
     }
   },
 };
