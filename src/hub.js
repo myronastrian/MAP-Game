@@ -1,4 +1,4 @@
-// Opening Rounds — the collection browser: flip through every Baranger one at a time.
+// Pollack’s Treasure Hunt — the collection browser: flip through every Baranger one at a time.
 // Collected pieces show their photo and story; the rest wait in silhouette until a level wins them.
 'use strict';
 const Hub = {

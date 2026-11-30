@@ -1,4 +1,4 @@
-// Opening Rounds — "Open the case and fix it": bring Casey Jones back to life, one tactile step at a time.
+// Pollack’s Treasure Hunt — "Open the case and fix it": bring Casey Jones back to life, one tactile step at a time.
 // Uses the real photo of the piece. Every step can be done by dragging OR just tapping, so it can't go wrong:
 // lift the glass, put the two big wheels back, oil the rods, wind the key — and it comes to life.
 'use strict';

@@ -1,4 +1,4 @@
-// Opening Rounds — the close-up: one Baranger on a velvet stage. Switch it on and it lights up, sparkles and plays its own tune.
+// Pollack’s Treasure Hunt — the close-up: one Baranger on a velvet stage. Switch it on and it lights up, sparkles and plays its own tune.
 'use strict';
 const BLURBS = [
   'A little love story in motion, built to bring sweethearts to the jeweler\'s window.',

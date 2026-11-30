@@ -1,4 +1,4 @@
-// Opening Rounds — game loop, scenes, touch/mouse/keyboard, HUD.
+// Pollack’s Treasure Hunt — game loop, scenes, touch/mouse/keyboard, HUD.
 // Scenes: 'hub' (the collection), 'puzzle' (play a level), 'show' (close-up of one piece), 'casey' (fix Casey Jones).
 'use strict';
 const Game = {

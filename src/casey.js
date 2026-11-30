@@ -1,4 +1,4 @@
-// Opening Rounds — Casey Jones close-up repair.
+// Pollack’s Treasure Hunt — Casey Jones close-up repair.
 // Fault (fictional reconstruction for play): drivers out of quarter on their axles + rear rod bushing worn oval.
 // The side rod binds twice a turn; a loose bushing knocks at dead centre; no keeper and the rod walks off.
 'use strict';

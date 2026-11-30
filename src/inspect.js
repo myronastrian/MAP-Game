@@ -1,4 +1,4 @@
-// Opening Rounds — the magnifying glass: one piece fills the screen, pinch / double-tap / scroll to zoom right in, drag to look around.
+// Pollack’s Treasure Hunt — the magnifying glass: one piece fills the screen, pinch / double-tap / scroll to zoom right in, drag to look around.
 'use strict';
 const Inspect = {
   ex: null, t: 0, z: 1, cx: 480, cy: 270, anim: null, ptrs: new Map(), pinch: null, lastTap: null, ui: [], hint: 4, downUi: null,

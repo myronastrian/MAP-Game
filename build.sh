@@ -14,7 +14,7 @@ fs.writeFileSync("dist/index.html", html.replace("<!--PWA-->",pwa).replace("/*GA
 fs.writeFileSync("dist/play.html", html.replace("<!--PWA-->","").replace("/*GAME*/",()=>js));
 // claude.ai artifact page: the publisher wraps it in its own document skeleton
 const style=html.match(/<style>[\s\S]*?<\/style>/)[0];
-fs.writeFileSync("dist/artifact.html", `<title>Opening Rounds</title>\n${style}\n<canvas id="game"></canvas>\n<script>\n${js}\n</script>\n`);
+fs.writeFileSync("dist/artifact.html", `<title>Pollack’s Treasure Hunt</title>\n${style}\n<canvas id="game"></canvas>\n<script>\n${js}\n</script>\n`);
 // every photo is precached so the home-screen app works with no connection
 const assets=["assets/atlas.webp",...fs.readdirSync("assets/fig").map(f=>"assets/fig/"+f),...fs.readdirSync("assets/b").map(f=>"assets/b/"+f),...fs.readdirSync("assets/m").map(f=>"assets/m/"+f),...fs.readdirSync("assets/mus").map(f=>"assets/mus/"+f),...fs.readdirSync("assets/anim").filter(f=>f.endsWith(".webp")&&!f.includes("_lb")).map(f=>"assets/anim/"+f),...[7127,7257,7208,7221,7199,7235].map(i=>`assets/hd/${i}.webp`)];
 // the other sharp close-up photos are cached the first time they are opened

@@ -1,4 +1,4 @@
-// Opening Rounds — core: constants, helpers, input (gamepad + keyboard + touch), save.
+// Pollack’s Treasure Hunt — core: constants, helpers, input (gamepad + keyboard + touch), save.
 'use strict';
 const BUILD_ID = '__BUILD_ID__';
 const VW = 960, VH = 540;            // logical view, 16:9 like a 1080p handheld

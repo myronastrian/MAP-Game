@@ -1,4 +1,4 @@
-// Opening Rounds — the collection: every Baranger, which level wins it, what's been collected, and verified facts.
+// Pollack’s Treasure Hunt — the collection: every Baranger, which level wins it, what's been collected, and verified facts.
 'use strict';
 const EXHIBITS = BARANGERS.map(b => ({ id: 'b' + b.id, b, name: b.t, playable: b.t === 'Casey Jones' }));
 const PER_LEVEL = 4;

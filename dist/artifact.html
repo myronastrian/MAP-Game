@@ -1,4 +1,4 @@
-<title>Opening Rounds</title>
+<title>Pollack’s Treasure Hunt</title>
 <style>
 html,body{margin:0;height:100%;background:#100c09;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 canvas#game{display:block;position:fixed;inset:0;touch-action:none}
@@ -8,9 +8,9 @@ canvas#game{display:block;position:fixed;inset:0;touch-action:none}
 </style>
 <canvas id="game"></canvas>
 <script>
-// Opening Rounds — core: constants, helpers, input (gamepad + keyboard + touch), save.
+// Pollack’s Treasure Hunt — core: constants, helpers, input (gamepad + keyboard + touch), save.
 'use strict';
-const BUILD_ID = 'OR-1130-1200';
+const BUILD_ID = 'OR-1130-1730';
 const VW = 960, VH = 540;            // logical view, 16:9 like a 1080p handheld
 const PX = 48;                       // pixels per metre (horizontal)
 const DEPTH = 0.78;                 // floor foreshortening
@@ -327,7 +327,7 @@ const BARANGERS = [
 {"id": 7208, "t": "Old Saw Mill", "m": "M-185", "y": 1951, "th": 5, "w": 621, "h": 384, "a": 146}
 ];
 
-// Opening Rounds — audio. Everything is synthesized in code (original, no licensing, no downloads).
+// Pollack’s Treasure Hunt — audio. Everything is synthesized in code (original, no licensing, no downloads).
 'use strict';
 const Sfx = {
   ctx: null, master: null, bus: null, noise: null, ambient: null, motor: null, started: false,
@@ -485,7 +485,7 @@ const Sfx = {
   },
 };
 
-// Opening Rounds — the grand hall: marble, gilt, damask and spotlights, shared by the collection screens.
+// Pollack’s Treasure Hunt — the grand hall: marble, gilt, damask and spotlights, shared by the collection screens.
 'use strict';
 const GOLD = ['#fff3c4', '#f0cf73', '#c9952e', '#8a5a14'];
 function goldFill(g, y0, y1) { const gr = g.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, GOLD[0]); gr.addColorStop(0.35, GOLD[1]); gr.addColorStop(0.7, GOLD[2]); gr.addColorStop(1, GOLD[3]); return gr; }
@@ -815,7 +815,7 @@ const Michael = {
   quote(i) { return MICHAEL_QUOTES[((i % MICHAEL_QUOTES.length) + MICHAEL_QUOTES.length) % MICHAEL_QUOTES.length]; },
 };
 
-// Opening Rounds — the collection: every Baranger, which level wins it, what's been collected, and verified facts.
+// Pollack’s Treasure Hunt — the collection: every Baranger, which level wins it, what's been collected, and verified facts.
 'use strict';
 const EXHIBITS = BARANGERS.map(b => ({ id: 'b' + b.id, b, name: b.t, playable: b.t === 'Casey Jones' }));
 const PER_LEVEL = 4;
@@ -908,7 +908,7 @@ function drawPiece(g, ex, cx, base, maxW, maxH, locked, alpha = 1) {
   return { x, y, w, h };
 }
 
-// Opening Rounds — "Open the case and fix it": bring Casey Jones back to life, one tactile step at a time.
+// Pollack’s Treasure Hunt — "Open the case and fix it": bring Casey Jones back to life, one tactile step at a time.
 // Uses the real photo of the piece. Every step can be done by dragging OR just tapping, so it can't go wrong:
 // lift the glass, put the two big wheels back, oil the rods, wind the key — and it comes to life.
 'use strict';
@@ -1153,7 +1153,7 @@ const CaseyFix = {
 };
 const easeOut = t => 1 - (1 - t) ** 3;
 
-// Opening Rounds — the close-up: one Baranger on a velvet stage. Switch it on and it lights up, sparkles and plays its own tune.
+// Pollack’s Treasure Hunt — the close-up: one Baranger on a velvet stage. Switch it on and it lights up, sparkles and plays its own tune.
 'use strict';
 const BLURBS = [
   'A little love story in motion, built to bring sweethearts to the jeweler\'s window.',
@@ -1289,7 +1289,7 @@ function glint(g, x, y, r, a) {
   g.beginPath(); g.moveTo(x - r * 2, y); g.lineTo(x + r * 2, y); g.moveTo(x, y - r * 2); g.lineTo(x, y + r * 2); g.stroke();
 }
 
-// Opening Rounds — the puzzle: a string of jewels rolls along a brass track toward the vault.
+// Pollack’s Treasure Hunt — the puzzle: a string of jewels rolls along a brass track toward the vault.
 // Tap where you want a jewel to go; line up three of a kind and they vanish. Clear the string to win pieces.
 // An original take on the classic marble-shooter idea, tuned to be gentle: it slows near the end and gets easier on every retry.
 'use strict';
@@ -1932,7 +1932,7 @@ const Puzzle = {
   },
 };
 
-// Opening Rounds — the collection browser: flip through every Baranger one at a time.
+// Pollack’s Treasure Hunt — the collection browser: flip through every Baranger one at a time.
 // Collected pieces show their photo and story; the rest wait in silhouette until a level wins them.
 'use strict';
 const Hub = {
@@ -2048,7 +2048,7 @@ const Hub = {
   },
 };
 
-// Opening Rounds — six Barangers that really move, the way they do in the museum.
+// Pollack’s Treasure Hunt — six Barangers that really move, the way they do in the museum.
 // Each is a 2D puppet cut from the museum's own photos (tools/build_anim.py): wheels and discs turn, riders rock and bob.
 // Parts that move away from their spot sit on a cleaned-up base photo; things in front of a moving part (cupid, a flume)
 // are laid back on top. All coordinates are fractions of the photo.
@@ -2303,7 +2303,7 @@ Object.assign(ANIMS, {
   7259: {"name":"Toy soldiers","parts":[{"type":"sway","ell":[0.3,0.5,0.1,0.15],"px":0.3,"py":0.62,"freq":1.0,"bob":0.01},{"type":"sway","ell":[0.55,0.55,0.1,0.15],"px":0.55,"py":0.67,"freq":1.0,"bob":0.01,"ph":0.5},{"type":"sway","ell":[0.78,0.5,0.1,0.15],"px":0.78,"py":0.62,"freq":1.0,"bob":0.01}],"lb":"assets/anim/7259_lb.webp"}
 });
 
-// Opening Rounds — the magnifying glass: one piece fills the screen, pinch / double-tap / scroll to zoom right in, drag to look around.
+// Pollack’s Treasure Hunt — the magnifying glass: one piece fills the screen, pinch / double-tap / scroll to zoom right in, drag to look around.
 'use strict';
 const Inspect = {
   ex: null, t: 0, z: 1, cx: 480, cy: 270, anim: null, ptrs: new Map(), pinch: null, lastTap: null, ui: [], hint: 4, downUi: null,
@@ -2401,7 +2401,7 @@ const Inspect = {
   },
 };
 
-// Opening Rounds — the main menu and the opening story (told visual-novel style, plays once, skippable).
+// Pollack’s Treasure Hunt — the main menu and the opening story (told visual-novel style, plays once, skippable).
 'use strict';
 function drawMichael(g, x, base, h, t, alpha = 1) {
   const im = Assets.img('assets/m/suit.webp'); if (!im) return;
@@ -2505,7 +2505,7 @@ const Menu = {
     g.save(); g.translate(0, (1 - drop) * -160);
     Decor.marquee(g, 480, 104, 500, 150, t);
     goldText(g, 'Michael Pollack\u2019s', 480, 57, 21, 'center', 700);
-    const tw = 1 + Math.sin(t * 1.2) * 0.008; g.save(); g.translate(480, 96); g.scale(tw, tw); goldText(g, 'Opening Rounds', 0, 0, 46); g.restore();
+    const tw = 1 + Math.sin(t * 1.2) * 0.008; g.save(); g.translate(480, 96); g.scale(tw, tw); goldText(g, 'Treasure Hunt', 0, 0, 46); g.restore();
     const ban = Assets.img(MUS('banner'));
     if (ban) { const bw = 300, bh = bw * ban.height / ban.width; g.drawImage(ban, 480 - bw / 2, 140 - bh / 2, bw, bh); }
     else text(g, 'POLLACK ADVERTISING MUSEUM', 480, 136, 15, 'rgba(244,226,186,.85)', 'center', 700);
@@ -2551,7 +2551,7 @@ const STORY = [
   { who: 'Michael', say: 'My favorites are the Barangers: little moving shop windows, made in Pasadena and leased to jewelers to help sell diamonds.', scene: 'parade' },
   { who: null, say: 'In 2017 Guinness World Records counted for nearly ten hours: 8,917 pieces, the largest collection of advertising statues in the world.', scene: 'record' },
   { who: 'Michael', say: 'Boxes still arrive from all over the world. It’s like Christmas every day.', scene: 'christmas' },
-  { who: null, say: 'But in this game, every Baranger has been locked away in the jeweler’s vault…', scene: 'vault' },
+  { who: null, say: 'And so begins Pollack’s Treasure Hunt. Every Baranger has been locked away in the jeweler’s vault…', scene: 'vault' },
   { who: 'Michael', say: 'Every jewel puzzle I win opens the vault a little. Then I pick one to bring home.', scene: 'jewels' },
   { who: 'Michael', say: 'So the teacher was wrong. Let’s fill the hall again!', scene: 'finale' },
 ];
@@ -2731,7 +2731,7 @@ const Story = {
   },
 };
 
-// Opening Rounds — game loop, scenes, touch/mouse/keyboard, HUD.
+// Pollack’s Treasure Hunt — game loop, scenes, touch/mouse/keyboard, HUD.
 // Scenes: 'hub' (the collection), 'puzzle' (play a level), 'show' (close-up of one piece), 'casey' (fix Casey Jones).
 'use strict';
 const Game = {

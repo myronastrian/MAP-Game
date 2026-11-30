@@ -1,4 +1,4 @@
-// Opening Rounds — the puzzle: a string of jewels rolls along a brass track toward the vault.
+// Pollack’s Treasure Hunt — the puzzle: a string of jewels rolls along a brass track toward the vault.
 // Tap where you want a jewel to go; line up three of a kind and they vanish. Clear the string to win pieces.
 // An original take on the classic marble-shooter idea, tuned to be gentle: it slows near the end and gets easier on every retry.
 'use strict';

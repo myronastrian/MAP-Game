@@ -1,4 +1,4 @@
-// Opening Rounds — the grand hall: marble, gilt, damask and spotlights, shared by the collection screens.
+// Pollack’s Treasure Hunt — the grand hall: marble, gilt, damask and spotlights, shared by the collection screens.
 'use strict';
 const GOLD = ['#fff3c4', '#f0cf73', '#c9952e', '#8a5a14'];
 function goldFill(g, y0, y1) { const gr = g.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, GOLD[0]); gr.addColorStop(0.35, GOLD[1]); gr.addColorStop(0.7, GOLD[2]); gr.addColorStop(1, GOLD[3]); return gr; }

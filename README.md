@@ -1,4 +1,4 @@
-# Opening Rounds
+# Pollack’s Treasure Hunt
 
 A small game for Michael Pollack: walk the Pollack Advertising Museum gallery and bring its Baranger displays back to life.
 

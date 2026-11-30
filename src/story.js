@@ -1,4 +1,4 @@
-// Opening Rounds — the main menu and the opening story (told visual-novel style, plays once, skippable).
+// Pollack’s Treasure Hunt — the main menu and the opening story (told visual-novel style, plays once, skippable).
 'use strict';
 function drawMichael(g, x, base, h, t, alpha = 1) {
   const im = Assets.img('assets/m/suit.webp'); if (!im) return;
@@ -102,7 +102,7 @@ const Menu = {
     g.save(); g.translate(0, (1 - drop) * -160);
     Decor.marquee(g, 480, 104, 500, 150, t);
     goldText(g, 'Michael Pollack\u2019s', 480, 57, 21, 'center', 700);
-    const tw = 1 + Math.sin(t * 1.2) * 0.008; g.save(); g.translate(480, 96); g.scale(tw, tw); goldText(g, 'Opening Rounds', 0, 0, 46); g.restore();
+    const tw = 1 + Math.sin(t * 1.2) * 0.008; g.save(); g.translate(480, 96); g.scale(tw, tw); goldText(g, 'Treasure Hunt', 0, 0, 46); g.restore();
     const ban = Assets.img(MUS('banner'));
     if (ban) { const bw = 300, bh = bw * ban.height / ban.width; g.drawImage(ban, 480 - bw / 2, 140 - bh / 2, bw, bh); }
     else text(g, 'POLLACK ADVERTISING MUSEUM', 480, 136, 15, 'rgba(244,226,186,.85)', 'center', 700);
@@ -148,7 +148,7 @@ const STORY = [
   { who: 'Michael', say: 'My favorites are the Barangers: little moving shop windows, made in Pasadena and leased to jewelers to help sell diamonds.', scene: 'parade' },
   { who: null, say: 'In 2017 Guinness World Records counted for nearly ten hours: 8,917 pieces, the largest collection of advertising statues in the world.', scene: 'record' },
   { who: 'Michael', say: 'Boxes still arrive from all over the world. It’s like Christmas every day.', scene: 'christmas' },
-  { who: null, say: 'But in this game, every Baranger has been locked away in the jeweler’s vault…', scene: 'vault' },
+  { who: null, say: 'And so begins Pollack’s Treasure Hunt. Every Baranger has been locked away in the jeweler’s vault…', scene: 'vault' },
   { who: 'Michael', say: 'Every jewel puzzle I win opens the vault a little. Then I pick one to bring home.', scene: 'jewels' },
   { who: 'Michael', say: 'So the teacher was wrong. Let’s fill the hall again!', scene: 'finale' },
 ];

@@ -1,4 +1,4 @@
-// Opening Rounds — six Barangers that really move, the way they do in the museum.
+// Pollack’s Treasure Hunt — six Barangers that really move, the way they do in the museum.
 // Each is a 2D puppet cut from the museum's own photos (tools/build_anim.py): wheels and discs turn, riders rock and bob.
 // Parts that move away from their spot sit on a cleaned-up base photo; things in front of a moving part (cupid, a flume)
 // are laid back on top. All coordinates are fractions of the photo.

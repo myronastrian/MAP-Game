@@ -1,4 +1,4 @@
-// Opening Rounds — audio. Everything is synthesized in code (original, no licensing, no downloads).
+// Pollack’s Treasure Hunt — audio. Everything is synthesized in code (original, no licensing, no downloads).
 'use strict';
 const Sfx = {
   ctx: null, master: null, bus: null, noise: null, ambient: null, motor: null, started: false,
