@@ -5,17 +5,20 @@ Inputs (made in a scratch dir, not committed):
   list.json      image list from the site's Piwigo API (cat 252)
   cut2/<id>.png  background removed with rembg u2net (keeps the white backboards; preferred)
   cut/<id>.png   background removed with rembg isnet-general-use (fallback when u2net drops too much)
+  safe/<id>.png  safer mask from tools/safe_mask.py (both rembg masks + backdrop flood fill); used when present
+  raw/<id>.jpg   the museum's photo the cuts were made from
   figcut/*.png   freestanding figures cut from Nick's two gallery photos
 Outputs (committed): assets/b/<id>.webp, assets/atlas.webp, assets/fig/*.webp, src/data.js
 """
 import sys, json, re, html, os
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 SCR, REPO = sys.argv[1], sys.argv[2]
 os.makedirs(f'{REPO}/assets/b', exist_ok=True); os.makedirs(f'{REPO}/assets/fig', exist_ok=True)
 L = json.load(open(f'{SCR}/list.json'))
-SKIP = {8392}  # second photo of Honeymoon Express
+SKIP = {8392}
+ANIM = {7127, 7257, 7208, 7221, 7199, 7235}  # animated pieces keep their original cut: src/anim.js coordinates depend on it  # second photo of Honeymoon Express
 
 THEMES = [
   ('Weddings & Romance', r'wedding|honeymoon|bride|love|cupid|proposal|elop|romance|serenade|cherub|chapel|ring|cake|bells|dream boat|garden swing|bicycle|sultan|egyptian|anthony'),
@@ -45,6 +48,9 @@ for o in L:
     src = c2
     if cover(c2) < 0.6 * cover(c1): src = c1
     im = Image.open(src).convert('RGBA')
+    if os.path.exists(f'{SCR}/safe/{i}.png') and i not in ANIM:
+        im = Image.open(f'{SCR}/raw/{i}.jpg').convert('RGBA')
+        im.putalpha(Image.open(f'{SCR}/safe/{i}.png').convert('L').filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.8)))   # 1px in from the edge drops the white photo fringe
     bb = im.getchannel('A').point(lambda v: 255 if v > 24 else 0).getbbox()
     im = im.crop(bb)
     im.thumbnail((640, 480), Image.LANCZOS)
