@@ -34,10 +34,11 @@ const ANIMS = {
 const Anim = {
   has(b) { return !!ANIMS[b.id]; },
   // light-weight puppets (spin / sway / twinkle only) need nothing but the piece's own photo
-  light(A) { return !A.base && !A.over && A.parts.every(p => !p.part && !p.img); },
+  light(A) { return !A.base && !A.over && !A.atlas && A.parts.every(p => !p.part && !p.img); },
   assets(b) {
     const A = ANIMS[b.id]; if (!A) return [];
     if (this.light(A)) return ['assets/hd/' + b.id + '.webp'].concat(A.lb ? [A.lb] : []);
+    if (A.atlas) return [A.atlas];   // a rigged piece: one image holds its base and every part
     const out = ['assets/hd/' + b.id + '.webp']; if (A.base) out.push(A.base); if (A.over) out.push(A.over);
     for (const p of A.parts) { if (p.part) out.push(p.part); if (p.img) out.push(p.img); }
     return out;
@@ -57,7 +58,8 @@ const Anim = {
   draw(g, b, x, y, w, h, t, on = true) {
     const A = ANIMS[b.id]; if (!A || !this.ready(b)) return false;
     const im = Assets.img('assets/hd/' + b.id + '.webp') || Assets.img('assets/b/' + b.id + '.webp');   // coordinates are fractions, so the small photo works too (offline)
-    g.drawImage(A.base ? Assets.img(A.base) : (A.lb && Assets.img(A.lb)) || im, x, y, w, h);   // lb: the photo with moving figures painted out (optional, loads after)
+    const AT = A.atlas && Assets.img(A.atlas);
+    if (AT) g.drawImage(AT, A.bsrc[0], A.bsrc[1], A.bsrc[2], A.bsrc[3], x, y, w, h); else g.drawImage(A.base ? Assets.img(A.base) : (A.lb && Assets.img(A.lb)) || im, x, y, w, h);   // lb: the photo with moving figures painted out (optional, loads after)
     for (const p of A.parts) {
       const cx = x + p.cx * w, cy = y + p.cy * h;
       let a = 0, dy = 0;
@@ -83,14 +85,14 @@ const Anim = {
           const gr = g.createRadialGradient(x + q[0] * w, y + q[1] * h, 0, x + q[0] * w, y + q[1] * h, r); gr.addColorStop(0, `rgba(255,${p.col === 'red' ? 120 : 236},${p.col === 'red' ? 90 : 180},${0.55 * v})`); gr.addColorStop(1, 'rgba(255,220,160,0)'); g.fillStyle = gr; g.fillRect(x + q[0] * w - r, y + q[1] * h - r, 2 * r, 2 * r); });
         g.restore();
       } else if (p.type === 'scroll') {   // a painted band that rolls past behind the figures (the machine's endless backdrop)
-        const im2 = Assets.img(p.img); if (!im2) continue; const B = p.box, bx = x + B[0] * w, by = y + B[1] * h, bw = B[2] * w, bh = B[3] * h, tw = p.tw * w;
+        const S = p.src, B = p.box, bx = x + B[0] * w, by = y + B[1] * h, bw = B[2] * w, bh = B[3] * h, tw = p.tw * w;
         g.save(); roundRect(g, bx, by, bw, bh, (p.r || 0) * w); g.clip();
         const off = on ? ((t * p.v * w) % tw + tw) % tw : 0;
-        for (let sx = bx - tw + off; sx < bx + bw; sx += tw) g.drawImage(im2, sx, by, tw + 0.5, bh);
+        for (let sx = bx - tw + off; sx < bx + bw; sx += tw) g.drawImage(AT, S[0], S[1], S[2], S[3], sx, by, tw + 0.5, bh);
         g.restore();
       } else if (p.type === 'limb') {   // a real cut-out part (an arm, a head, a whole figure) moving on its joint, carried by its parent
-        const im2 = Assets.img(p.img); if (!im2) continue; const B = p.box;
-        g.save(); this.joint(g, A, A.parts.indexOf(p), x, y, w, h, t, on); g.drawImage(im2, x + B[0] * w, y + B[1] * h, B[2] * w, B[3] * h); g.restore();
+        const S = p.src, B = p.box;
+        g.save(); this.joint(g, A, A.parts.indexOf(p), x, y, w, h, t, on); g.drawImage(AT, S[0], S[1], S[2], S[3], x + B[0] * w, y + B[1] * h, B[2] * w, B[3] * h); g.restore();
       } else if (p.type === 'part') {   // a cut-out part turning, rocking or bobbing on the base
         g.save(); g.translate(cx, cy + dy); g.rotate(a); g.translate(-cx, -cy); g.drawImage(Assets.img(p.part), x, y, w, h); g.restore();
       } else if (p.type === 'smoke' && on) {   // puffs from a smokestack

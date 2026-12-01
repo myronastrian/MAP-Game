@@ -15,6 +15,7 @@ import onnxruntime as ort
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCR = os.environ.get('RIG_SCRATCH', '/tmp/rig'); os.makedirs(SCR, exist_ok=True)
 MD = os.path.expanduser('~/.rembg/models/sam')
+PD = f'{R}/tools/.rigcache'; os.makedirs(PD, exist_ok=True)   # per-part images before they are packed into one atlas per piece
 IN_H, IN_W = 684, 1024
 
 class Sam:
@@ -125,7 +126,7 @@ def build():
     cfg = load_cfgs(); sam = Sam(); out = {}
     for i, P in cfg.items():
         key = hashlib.md5(json.dumps(P, sort_keys=True).encode()).hexdigest()[:10]
-        stamp = f'{R}/assets/anim/{i}_rig.key'
+        stamp = f'{PD}/{i}_rig.key'
         im = photo(i); h, w = im.shape[:2]
         parts = []
         fresh = os.path.exists(stamp) and open(stamp).read() == key
@@ -133,7 +134,7 @@ def build():
         ms_all = ms if ms is not None else (masks_for(sam, i, P)[1] if any(sp.get('holes_of') for sp in P.get('scroll', [])) else {})
         union = np.zeros((h, w), np.uint8); wheel_u = np.zeros((h, w), np.uint8)
         for k, p in enumerate(P['parts']):
-            n = p.get('n', str(k)); f = f'{R}/assets/anim/{i}_r{k}.webp'
+            n = p.get('n', str(k)); f = f'{PD}/{i}_r{k}.webp'
             if not fresh:
                 m = ms[n]; union |= m
                 if 'wc' in p: wheel_u |= cv2.dilate(m, np.ones((7, 7), np.uint8))   # open wheels: clean a little wider, and no shadow
@@ -157,7 +158,7 @@ def build():
                 if m_ in p: q[m_] = p[m_]
             if 'parent' in p: q['parent'] = [pp.get('n', str(kk)) for kk, pp in enumerate(P['parts'])].index(p['parent'])
             parts.append(q)
-        bf = f'{R}/assets/anim/{i}_rb.webp'
+        bf = f'{PD}/{i}_rb.webp'
         if not fresh or not os.path.exists(bf):   # the base: the photo with every moving part painted out
             hole = cv2.dilate(union & ~wheel_u, np.ones((9, 9), np.uint8)) & (im[:, :, 3] > 8).astype(np.uint8) * 255
             s = 0.5; small = cv2.resize(im[:, :, :3], None, fx=s, fy=s, interpolation=cv2.INTER_AREA); hs = cv2.resize(hole, (small.shape[1], small.shape[0]))
@@ -182,12 +183,26 @@ def build():
             tw = tex.shape[1]; fw = int(tw * sp.get('fade', 0.18))
             a = np.linspace(0, 1, fw)[None, :, None]; loop = tex[:, :tw - fw].copy().astype(np.float32)
             loop[:, :fw] = tex[:, :fw] * a + tex[:, tw - fw:] * (1 - a)
-            f = f'{R}/assets/anim/{i}_s{k}.webp'; cv2.imwrite(f, loop.clip(0, 255).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 84])
+            f = f'{PD}/{i}_s{k}.webp'; cv2.imwrite(f, loop.clip(0, 255).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 84])
             q = {'type': 'scroll', 'img': f'assets/anim/{i}_s{k}.webp', 'box': [x0 / w, y0 / h, (x1 - x0) / w, (y1 - y0) / h], 'tw': (tw - fw) / w, 'v': sp.get('v', 0.03)}
             if 'r' in sp: q['r'] = sp['r']
             scrolls.append(q)
         parts = scrolls + [dict(q_, parent=q_['parent'] + len(scrolls)) if 'parent' in q_ else q_ for q_ in parts]
         e = {'name': P['name'], 'rig': 1, 'base': f'assets/anim/{i}_rb.webp', 'parts': parts}
+        # pack the base, every part and every scrolling band into one image, so each piece is a single file
+        tiles = [('base', cv2.imread(bf, cv2.IMREAD_UNCHANGED))] + [(k, cv2.imread(f'{PD}/' + os.path.basename(q['img']), cv2.IMREAD_UNCHANGED)) for k, q in enumerate(parts)]
+        colh = max(h, 600); x, y, cw, pos = w + 2, 0, 0, {'base': (0, 0)}
+        for k, t_ in tiles[1:]:
+            th_, tw_ = t_.shape[:2]
+            if y + th_ > colh: x += cw + 2; y = 0; cw = 0
+            pos[k] = (x, y); y += th_ + 2; cw = max(cw, tw_)
+        AW, AH = x + cw + 2, max(colh, h); atlas = np.zeros((AH, AW, 4), np.uint8)
+        for k, t_ in tiles:
+            if t_.shape[2] == 3: t_ = np.dstack([t_, np.full(t_.shape[:2], 255, np.uint8)])
+            px_, py_ = pos[k]; atlas[py_:py_ + t_.shape[0], px_:px_ + t_.shape[1]] = t_
+            if k != 'base': parts[k]['src'] = [px_, py_, t_.shape[1], t_.shape[0]]; del parts[k]['img']
+        cv2.imwrite(f'{R}/assets/anim/{i}_rig.webp', atlas, [cv2.IMWRITE_WEBP_QUALITY, 84])
+        e = {'name': P['name'], 'rig': 1, 'atlas': f'assets/anim/{i}_rig.webp', 'bsrc': [0, 0, w, h], 'parts': parts}
         for k_ in ('tick', 'sound'):
             if k_ in P: e[k_] = P[k_]
         extra = P.get('extra')   # spins / twinkles kept from the light puppet, drawn on top

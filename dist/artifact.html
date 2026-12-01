@@ -10,7 +10,7 @@ canvas#game{display:block;position:fixed;inset:0;touch-action:none}
 <script>
 // Pollack’s Treasure Hunt — core: constants, helpers, input (gamepad + keyboard + touch), save.
 'use strict';
-const BUILD_ID = 'OR-1201-0945';
+const BUILD_ID = 'OR-1201-1000';
 const VW = 960, VH = 540;            // logical view, 16:9 like a 1080p handheld
 const PX = 48;                       // pixels per metre (horizontal)
 const DEPTH = 0.78;                 // floor foreshortening
@@ -2304,10 +2304,11 @@ const ANIMS = {
 const Anim = {
   has(b) { return !!ANIMS[b.id]; },
   // light-weight puppets (spin / sway / twinkle only) need nothing but the piece's own photo
-  light(A) { return !A.base && !A.over && A.parts.every(p => !p.part && !p.img); },
+  light(A) { return !A.base && !A.over && !A.atlas && A.parts.every(p => !p.part && !p.img); },
   assets(b) {
     const A = ANIMS[b.id]; if (!A) return [];
     if (this.light(A)) return ['assets/hd/' + b.id + '.webp'].concat(A.lb ? [A.lb] : []);
+    if (A.atlas) return [A.atlas];   // a rigged piece: one image holds its base and every part
     const out = ['assets/hd/' + b.id + '.webp']; if (A.base) out.push(A.base); if (A.over) out.push(A.over);
     for (const p of A.parts) { if (p.part) out.push(p.part); if (p.img) out.push(p.img); }
     return out;
@@ -2327,7 +2328,8 @@ const Anim = {
   draw(g, b, x, y, w, h, t, on = true) {
     const A = ANIMS[b.id]; if (!A || !this.ready(b)) return false;
     const im = Assets.img('assets/hd/' + b.id + '.webp') || Assets.img('assets/b/' + b.id + '.webp');   // coordinates are fractions, so the small photo works too (offline)
-    g.drawImage(A.base ? Assets.img(A.base) : (A.lb && Assets.img(A.lb)) || im, x, y, w, h);   // lb: the photo with moving figures painted out (optional, loads after)
+    const AT = A.atlas && Assets.img(A.atlas);
+    if (AT) g.drawImage(AT, A.bsrc[0], A.bsrc[1], A.bsrc[2], A.bsrc[3], x, y, w, h); else g.drawImage(A.base ? Assets.img(A.base) : (A.lb && Assets.img(A.lb)) || im, x, y, w, h);   // lb: the photo with moving figures painted out (optional, loads after)
     for (const p of A.parts) {
       const cx = x + p.cx * w, cy = y + p.cy * h;
       let a = 0, dy = 0;
@@ -2353,14 +2355,14 @@ const Anim = {
           const gr = g.createRadialGradient(x + q[0] * w, y + q[1] * h, 0, x + q[0] * w, y + q[1] * h, r); gr.addColorStop(0, `rgba(255,${p.col === 'red' ? 120 : 236},${p.col === 'red' ? 90 : 180},${0.55 * v})`); gr.addColorStop(1, 'rgba(255,220,160,0)'); g.fillStyle = gr; g.fillRect(x + q[0] * w - r, y + q[1] * h - r, 2 * r, 2 * r); });
         g.restore();
       } else if (p.type === 'scroll') {   // a painted band that rolls past behind the figures (the machine's endless backdrop)
-        const im2 = Assets.img(p.img); if (!im2) continue; const B = p.box, bx = x + B[0] * w, by = y + B[1] * h, bw = B[2] * w, bh = B[3] * h, tw = p.tw * w;
+        const S = p.src, B = p.box, bx = x + B[0] * w, by = y + B[1] * h, bw = B[2] * w, bh = B[3] * h, tw = p.tw * w;
         g.save(); roundRect(g, bx, by, bw, bh, (p.r || 0) * w); g.clip();
         const off = on ? ((t * p.v * w) % tw + tw) % tw : 0;
-        for (let sx = bx - tw + off; sx < bx + bw; sx += tw) g.drawImage(im2, sx, by, tw + 0.5, bh);
+        for (let sx = bx - tw + off; sx < bx + bw; sx += tw) g.drawImage(AT, S[0], S[1], S[2], S[3], sx, by, tw + 0.5, bh);
         g.restore();
       } else if (p.type === 'limb') {   // a real cut-out part (an arm, a head, a whole figure) moving on its joint, carried by its parent
-        const im2 = Assets.img(p.img); if (!im2) continue; const B = p.box;
-        g.save(); this.joint(g, A, A.parts.indexOf(p), x, y, w, h, t, on); g.drawImage(im2, x + B[0] * w, y + B[1] * h, B[2] * w, B[3] * h); g.restore();
+        const S = p.src, B = p.box;
+        g.save(); this.joint(g, A, A.parts.indexOf(p), x, y, w, h, t, on); g.drawImage(AT, S[0], S[1], S[2], S[3], x + B[0] * w, y + B[1] * h, B[2] * w, B[3] * h); g.restore();
       } else if (p.type === 'part') {   // a cut-out part turning, rocking or bobbing on the base
         g.save(); g.translate(cx, cy + dy); g.rotate(a); g.translate(-cx, -cy); g.drawImage(Assets.img(p.part), x, y, w, h); g.restore();
       } else if (p.type === 'smoke' && on) {   // puffs from a smokestack
@@ -2545,10 +2547,10 @@ Object.assign(ANIMS, {
 // Each overrides the light puppet of the same piece in anim2.js.
 'use strict';
 Object.assign(ANIMS, {
-  7220: {"name":"Scooter Honeymoon","rig":1,"base":"assets/anim/7220_rb.webp","parts":[{"type":"limb","img":"assets/anim/7220_r0.webp","box":[0.19883,0.24466,0.57797,0.42705],"px":0.45,"py":0.66,"amp":0.012,"freq":1.6,"bob":0.006,"bph":0.25},{"type":"limb","img":"assets/anim/7220_r1.webp","box":[0.49123,0.20907,0.31189,0.24644],"px":0.5,"py":0.25,"amp":0.07,"freq":0.9,"parent":0},{"type":"limb","img":"assets/anim/7220_r2.webp","box":[0.20175,0.53826,0.12378,0.12722],"speed":-5,"parent":0},{"type":"limb","img":"assets/anim/7220_r3.webp","box":[0.55263,0.60231,0.12865,0.07028],"speed":-5,"parent":0}]},
-  7146: {"name":"Dream Boat","rig":1,"base":"assets/anim/7146_rb.webp","parts":[{"type":"limb","img":"assets/anim/7146_r0.webp","box":[0.27146,0.28333,0.45012,0.41667],"px":0.5,"py":0.69,"amp":0.035,"freq":0.45,"bob":0.006,"bph":0.25},{"type":"limb","img":"assets/anim/7146_r1.webp","box":[0.40139,0.48333,0.17865,0.09048],"px":0.49,"py":0.58,"amp":0.03,"freq":0.9,"parent":0},{"type":"limb","img":"assets/anim/7146_r2.webp","box":[0.22506,0.67619,0.56381,0.07857],"freq":0.45,"ph":0.25,"slide":0.008}]},
-  7174: {"name":"High Bicycle Rider","rig":1,"base":"assets/anim/7174_rb.webp","parts":[{"type":"scroll","img":"assets/anim/7174_s0.webp","box":[0.25569620253164554,0.12959558823529413,0.490295358649789,0.49816176470588236],"tw":0.40253164556962023,"v":0.03},{"type":"limb","img":"assets/anim/7174_r0.webp","box":[0.38059,0.51379,0.27004,0.29412],"speed":-3.2},{"type":"limb","img":"assets/anim/7174_r1.webp","box":[0.64557,0.73162,0.08945,0.09835],"speed":-9},{"type":"limb","img":"assets/anim/7174_r2.webp","box":[0.50464,0.28033,0.14008,0.29688],"px":0.55,"py":0.57,"amp":0.015,"freq":0.51,"bob":0.004},{"type":"limb","img":"assets/anim/7174_r3.webp","box":[0.4557,0.5193,0.13924,0.18199],"px":0.505,"py":0.56,"amp":0.22,"freq":0.51,"ph":0.25,"parent":3}]},
-  7122: {"name":"Bicycle Built For Two","rig":1,"base":"assets/anim/7122_rb.webp","parts":[{"type":"scroll","img":"assets/anim/7122_s0.webp","box":[0.2883031301482702,0.1245136186770428,0.4341021416803954,0.35019455252918286],"tw":0.35667215815486,"v":0.035,"r":0.02},{"type":"limb","img":"assets/anim/7122_r0.webp","box":[0.23394,0.5749,0.15733,0.1858],"speed":-3.4},{"type":"limb","img":"assets/anim/7122_r1.webp","box":[0.60132,0.57198,0.15815,0.18774],"speed":-3.4},{"type":"limb","img":"assets/anim/7122_r2.webp","box":[0.39868,0.35798,0.13756,0.25681],"px":0.46,"py":0.55,"amp":0.018,"freq":0.54,"bob":0.004},{"type":"limb","img":"assets/anim/7122_r3.webp","box":[0.40527,0.53891,0.10791,0.13327],"px":0.445,"py":0.555,"amp":0.28,"freq":0.54,"parent":3},{"type":"limb","img":"assets/anim/7122_r4.webp","box":[0.54283,0.36089,0.13921,0.23735],"px":0.6,"py":0.55,"amp":0.018,"freq":0.54,"ph":0.5,"bob":0.004},{"type":"limb","img":"assets/anim/7122_r5.webp","box":[0.54119,0.54086,0.10956,0.12743],"px":0.59,"py":0.555,"amp":0.28,"freq":0.54,"ph":0.5,"parent":5}]},
+  7220: {"name":"Scooter Honeymoon","rig":1,"atlas":"assets/anim/7220_rig.webp","bsrc":[0,0,1026,1124],"parts":[{"type":"limb","box":[0.19883,0.24466,0.57797,0.42705],"px":0.45,"py":0.66,"amp":0.012,"freq":1.6,"bob":0.006,"bph":0.25,"src":[1028,0,593,480]},{"type":"limb","box":[0.49123,0.20907,0.31189,0.24644],"px":0.5,"py":0.25,"amp":0.07,"freq":0.9,"parent":0,"src":[1028,482,320,277]},{"type":"limb","box":[0.20175,0.53826,0.12378,0.12722],"speed":-5,"parent":0,"src":[1028,761,127,143]},{"type":"limb","box":[0.55263,0.60231,0.12865,0.07028],"speed":-5,"parent":0,"src":[1028,906,132,79]}]},
+  7146: {"name":"Dream Boat","rig":1,"atlas":"assets/anim/7146_rig.webp","bsrc":[0,0,431,420],"parts":[{"type":"limb","box":[0.27146,0.28333,0.45012,0.41667],"px":0.5,"py":0.69,"amp":0.035,"freq":0.45,"bob":0.006,"bph":0.25,"src":[433,0,194,175]},{"type":"limb","box":[0.40139,0.48333,0.17865,0.09048],"px":0.49,"py":0.58,"amp":0.03,"freq":0.9,"parent":0,"src":[433,177,77,38]},{"type":"limb","box":[0.22506,0.67619,0.56381,0.07857],"freq":0.45,"ph":0.25,"slide":0.008,"src":[433,217,243,33]}]},
+  7174: {"name":"High Bicycle Rider","rig":1,"atlas":"assets/anim/7174_rig.webp","bsrc":[0,0,1185,1088],"parts":[{"type":"scroll","box":[0.25569620253164554,0.12959558823529413,0.490295358649789,0.49816176470588236],"tw":0.40253164556962023,"v":0.03,"src":[1187,0,477,542]},{"type":"limb","box":[0.38059,0.51379,0.27004,0.29412],"speed":-3.2,"src":[1187,544,320,320]},{"type":"limb","box":[0.64557,0.73162,0.08945,0.09835],"speed":-9,"src":[1187,866,106,107]},{"type":"limb","box":[0.50464,0.28033,0.14008,0.29688],"px":0.55,"py":0.57,"amp":0.015,"freq":0.51,"bob":0.004,"src":[1666,0,166,323]},{"type":"limb","box":[0.4557,0.5193,0.13924,0.18199],"px":0.505,"py":0.56,"amp":0.22,"freq":0.51,"ph":0.25,"parent":3,"src":[1666,325,165,198]}]},
+  7122: {"name":"Bicycle Built For Two","rig":1,"atlas":"assets/anim/7122_rig.webp","bsrc":[0,0,1214,1028],"parts":[{"type":"scroll","box":[0.2883031301482702,0.1245136186770428,0.4341021416803954,0.35019455252918286],"tw":0.35667215815486,"v":0.035,"r":0.02,"src":[1216,0,433,360]},{"type":"limb","box":[0.23394,0.5749,0.15733,0.1858],"speed":-3.4,"src":[1216,362,191,191]},{"type":"limb","box":[0.60132,0.57198,0.15815,0.18774],"speed":-3.4,"src":[1216,555,192,193]},{"type":"limb","box":[0.39868,0.35798,0.13756,0.25681],"px":0.46,"py":0.55,"amp":0.018,"freq":0.54,"bob":0.004,"src":[1216,750,167,264]},{"type":"limb","box":[0.40527,0.53891,0.10791,0.13327],"px":0.445,"py":0.555,"amp":0.28,"freq":0.54,"parent":3,"src":[1651,0,131,137]},{"type":"limb","box":[0.54283,0.36089,0.13921,0.23735],"px":0.6,"py":0.55,"amp":0.018,"freq":0.54,"ph":0.5,"bob":0.004,"src":[1651,139,169,244]},{"type":"limb","box":[0.54119,0.54086,0.10956,0.12743],"px":0.59,"py":0.555,"amp":0.28,"freq":0.54,"ph":0.5,"parent":5,"src":[1651,385,133,131]}]},
 });
 
 // Pollack’s Treasure Hunt — the magnifying glass: one piece fills the screen, pinch / double-tap / scroll to zoom right in, drag to look around.
