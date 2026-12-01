@@ -52,6 +52,20 @@ input#q::placeholder { color: var(--muted) }
 .parts b { color: var(--cream); font-weight: 700 }
 .done { font-size: 11.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--ink); background: var(--champ); padding: 2px 7px; justify-self: start }
 .empty { color: var(--muted); padding: 30px 0 }
+.note { border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 8px }
+.note .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center }
+.vote { font: 700 13.5px var(--body); color: var(--muted); background: var(--navy); border: 1px solid var(--line); padding: 7px 12px; cursor: pointer }
+.vote[aria-pressed="true"][data-v="ok"] { background: #2f7d4f; border-color: #2f7d4f; color: var(--cream) }
+.vote[aria-pressed="true"][data-v="fix"] { background: var(--ruby); border-color: var(--ruby); color: var(--cream) }
+.note textarea { width: 100%; min-height: 64px; resize: vertical; font: 15px/1.4 var(--body); color: var(--cream); background: var(--navy); border: 1px solid var(--line); padding: 9px 10px }
+.note textarea::placeholder { color: var(--muted) }
+.save { font: 800 13.5px var(--body); color: var(--ink); background: var(--champ); border: 0; padding: 8px 14px; cursor: pointer }
+.save:disabled { opacity: .5; cursor: default }
+.st { font-size: 13px; color: var(--muted) }
+.reply { font-size: 14px; color: var(--cream); background: #1b2750; border-left: 3px solid var(--champ); padding: 8px 10px }
+.reply b { color: var(--champ) }
+.vote:focus-visible, .save:focus-visible, textarea:focus-visible { outline: 2px solid var(--champ); outline-offset: 2px }
+.banner { background: var(--navy); border: 1px solid var(--champ); padding: 12px 14px; color: var(--cream); font-size: 15px }
 footer { color: var(--muted); font-size: 14px; padding-top: 26px; max-width: 70ch }
 </style>
 <div class="wrap">
@@ -74,6 +88,7 @@ footer { color: var(--muted); font-size: 14px; padding-top: 26px; max-width: 70c
   <div class="key"><span><i></i>Moves (numbered, with an arrow)</span><span><i class="dim"></i>Stays still</span><span><b class="done">Animated now</b> already moving in the game</span></div>
 </section>
 
+<p class="banner"><b>Leave notes right on each piece.</b> Under every photo, tap “Looks right” or “Needs changes” and type what I'm missing, then tap Save. I read every note and reply under it.</p>
 <div class="tools">
   <input id="q" type="search" placeholder="Find a Baranger by name or M-number" aria-label="Find a Baranger">
   <div class="chips" id="chips" role="group" aria-label="Filter by theme"></div>
@@ -81,7 +96,7 @@ footer { color: var(--muted); font-size: 14px; padding-top: 26px; max-width: 70c
 </div>
 <div class="grid" id="grid"></div>
 <p class="empty" id="empty" hidden>No Barangers match that search.</p>
-<footer>To approve, just say “looks good”. To change one, give its name and what the real piece does, for example “Serenade: the moon disc doesn't turn, the singer's arm strums.” I won't animate any more pieces until you've signed off.</footer>
+<footer>Notes save to this page and I read them all. You can also just tell me in chat. I won't animate any more pieces until you've signed off.</footer>
 </div>
 <script>
 const DATA = __DATA__, COLS = __COLS__, THEMES = __THEMES__;
@@ -95,17 +110,80 @@ grid.innerHTML = DATA.map(d => `<article class="card" data-id="${d.id}" data-th=
     ${d.done ? '<span class="done">Animated now</span>' : ''}
     <p class="mech">${esc(d.mech)}</p>
     <ul class="parts">${d.p.map((p, k) => `<li><span class="dot" style="background:${COLS[k % COLS.length]}">${k + 1}</span><span><b>${esc(p[0])}</b> ${esc(p[1])}</span></li>`).join('')}</ul>
+    <div class="note" data-id="${d.id}">
+      <div class="row"><button class="vote" type="button" data-v="ok" aria-pressed="false">Looks right</button><button class="vote" type="button" data-v="fix" aria-pressed="false">Needs changes</button></div>
+      <textarea id="n${d.id}" placeholder="What does the real one do? What am I missing?" aria-label="Your note on ${esc(d.t)}"></textarea>
+      <div class="row"><button class="save" type="button" disabled>Save note</button><span class="st" aria-live="polite"></span></div>
+      <div class="reply" hidden></div>
+    </div>
   </div></article>`).join('');
-const opts = [['All', -1], ...THEMES.map((t, i) => [t, i])];
+const opts = [['All', -1], ['With notes', -2], ...THEMES.map((t, i) => [t, i])];
 chips.innerHTML = opts.map(([t, i]) => `<button class="chip" type="button" data-th="${i}" aria-pressed="${i === -1}">${esc(t)}</button>`).join('');
 chips.addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; theme = +b.dataset.th;
   chips.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === b)); apply(); });
 q.addEventListener('input', apply);
 function apply() {
   const s = q.value.trim().toLowerCase(); let n = 0;
-  grid.querySelectorAll('.card').forEach(c => { const ok = (theme < 0 || +c.dataset.th === theme) && (!s || c.dataset.s.includes(s)); c.hidden = !ok; if (ok) n++; });
+  grid.querySelectorAll('.card').forEach(c => { const ok = (theme === -1 || (theme === -2 ? c.dataset.noted === '1' : +c.dataset.th === theme)) && (!s || c.dataset.s.includes(s)); c.hidden = !ok; if (ok) n++; });
   document.getElementById('count').textContent = `Showing ${n} of ${DATA.length}`;
   document.getElementById('empty').hidden = n > 0;
 }
 apply();
+// Notes: one shared doc per piece in the "notes" collection.
+const NOTES = {}; let db = null;
+function paint(id) {
+  const box = grid.querySelector(`.note[data-id="${id}"]`), n = NOTES[id] || {};
+  if (!box) return;
+  box.querySelectorAll('.vote').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === n.status));
+  const ta = box.querySelector('textarea');
+  if (document.activeElement !== ta && !box.dataset.dirty) ta.value = n.text || '';
+  const r = box.querySelector('.reply');
+  r.hidden = !n.reply; r.textContent = ''; if (n.reply) { const b = document.createElement('b'); b.textContent = 'Claude: '; r.append(b, document.createTextNode(n.reply)); }
+  box.closest('.card').dataset.noted = (n.status || n.text) ? '1' : '';
+  if (n.at && !box.dataset.dirty) box.querySelector('.st').textContent = 'Saved';
+}
+function setDirty(box, on) { box.dataset.dirty = on ? '1' : ''; box.querySelector('.save').disabled = !db || !on; if (on) box.querySelector('.st').textContent = 'Not saved yet'; }
+grid.addEventListener('click', e => {
+  const v = e.target.closest('.vote');
+  if (v) { const box = v.closest('.note'); const on = v.getAttribute('aria-pressed') !== 'true';
+    box.querySelectorAll('.vote').forEach(b => b.setAttribute('aria-pressed', on && b === v)); setDirty(box, true); return; }
+  const sv = e.target.closest('.save');
+  if (sv) save(sv.closest('.note'));
+});
+grid.addEventListener('input', e => { if (e.target.matches('.note textarea')) setDirty(e.target.closest('.note'), true); });
+let CM = null; claude.use('comments').then(c => { CM = c; }, () => {});
+async function sendNote(box, id, body) {   // hands the note straight to Claude so the change starts right away
+  try {
+    if (!CM || (await CM.canSendToClaude()) !== 'available') return false;
+    const d = DATA.find(x => String(x.id) === String(id));
+    const label = body.status === 'ok' ? 'Looks right' : body.status === 'fix' ? 'Needs changes' : 'Note';
+    const anchor = await CM.anchorFor(box.closest('.card'));
+    await CM.sendToClaude({ anchor, text: `[${id} ${d ? d.t : ''}] ${label}${body.text ? ': ' + body.text : ''}` });
+    return true;
+  } catch (e) { return false; }
+}
+async function save(box) {
+  if (!db) return;
+  const id = box.dataset.id, st = box.querySelector('.st'), btn = box.querySelector('.save');
+  const pressed = box.querySelector('.vote[aria-pressed="true"]');
+  const body = { status: pressed ? pressed.dataset.v : '', text: box.querySelector('textarea').value.trim(), at: new Date().toISOString() };
+  if (NOTES[id] && NOTES[id].reply) { body.reply = NOTES[id].reply; body.replyAt = NOTES[id].replyAt || ''; }
+  btn.disabled = true; st.textContent = 'Saving…';
+  const sent = sendNote(box, id, body);
+  try { await db.collection('notes').doc(String(id)).set(body); box.dataset.dirty = ''; st.textContent = (await sent) ? 'Saved and sent to Claude' : 'Saved'; }
+  catch (err) { btn.disabled = false; st.textContent = err && err.code === 'permission_denied' ? 'You can view but not save notes on this page.' : 'Could not save. Check your connection and tap Save again.'; return; }
+}
+(async () => {
+  try { db = await claude.use('db'); } catch (e) { db = null; }
+  const off = msg => grid.querySelectorAll('.note').forEach(b => { b.querySelector('textarea').disabled = !db; b.querySelectorAll('.vote').forEach(x => x.disabled = !db); if (msg) b.querySelector('.st').textContent = msg; });
+  if (!db) { off('Sign in to claude.ai to leave notes.'); return; }
+  off('');
+  const t = setTimeout(() => document.getElementById('count').textContent += ' · notes not reachable yet', 10000);
+  db.collection('notes').onSnapshot(snap => {
+    if (!snap.metadata.fromCache) clearTimeout(t);
+    snap.docs.forEach(d => { NOTES[d.id] = d.data() || {}; paint(d.id); });
+    snap.docChanges().forEach(c => { if (c.type === 'removed') { delete NOTES[c.doc.id]; paint(c.doc.id); } });
+    apply();
+  }, () => { clearTimeout(t); off('Notes are unavailable right now.'); });
+})();
 </script>
