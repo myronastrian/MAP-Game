@@ -118,7 +118,7 @@ function steelGrad(g, x0, y0, x1, y1) {
   return gr;
 }
 function text(g, s, x, y, size, color, align = 'left', weight = 600, font = 'ui') {
-  const fam = font === 'serif' ? '"Cormorant Garamond", Georgia, serif' : '"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif';
+  const fam = font === 'serif' ? FONT.book : font === 'display' ? FONT.serif : font === 'deco' ? FONT.deco : font === 'script' ? FONT.script : FONT.ui;
   g.font = `${weight} ${size}px ${fam}`; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(s, x, y);
 }
 // Draw a controller button glyph: A (green-ish), B etc.
@@ -136,7 +136,7 @@ function keyHintLabel(label) {
 // Prompt like "(A) Inspect"
 function prompt(g, label, words, x, y, align = 'left') {
   const k = keyHintLabel(label);
-  g.font = '700 20px "Atkinson Hyperlegible", system-ui, sans-serif';
+  g.font = '700 20px "Nunito", system-ui, sans-serif';
   const tw = g.measureText(words).width;
   const kw = k ? (g.font = '700 14px system-ui', g.measureText(k).width + 14) : 26;
   const w = kw + 10 + tw + 24, h = 40;

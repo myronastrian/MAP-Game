@@ -120,12 +120,13 @@ const Game = {
       this.hud.push({ x: x - 6, y: y - 6, w: w + 12, h: h + 12, fn });
       const P = this.press, pr = P && performance.now() - P.at < 180 && P.x > x - 6 && P.x < x + w + 6 && P.y > y - 6 && P.y < y + h + 6;
       if (pr) { g.save(); g.translate(x + w / 2, y + h / 2); g.scale(0.94, 0.94); g.translate(-x - w / 2, -y - h / 2); }
-      g.fillStyle = 'rgba(0,0,0,.45)'; roundRect(g, x + 1, y + 3, w, h, h / 2); g.fill();
-      g.fillStyle = goldFill(g, y, y + h); roundRect(g, x, y, w, h, h / 2); g.fill();
-      const lq = g.createLinearGradient(0, y, 0, y + h); lq.addColorStop(0, '#4a1019'); lq.addColorStop(1, '#1c0609'); g.fillStyle = lq; roundRect(g, x + 2.5, y + 2.5, w - 5, h - 5, h / 2); g.fill();
+      g.fillStyle = 'rgba(0,0,0,.45)'; Theme.deco(g, x + 1, y + 4, w, h, 10); g.fill();
+      g.fillStyle = goldFill(g, y, y + h); Theme.deco(g, x, y, w, h, 10); g.fill();
+      const lq = g.createLinearGradient(0, y, 0, y + h); lq.addColorStop(0, '#1f2d5a'); lq.addColorStop(1, '#0b1128'); g.fillStyle = lq; Theme.deco(g, x + 2.5, y + 2.5, w - 5, h - 5, 9); g.fill();
+      g.strokeStyle = 'rgba(233,207,142,.35)'; g.lineWidth = 1; Theme.deco(g, x + 6, y + 6, w - 12, h - 12, 7); g.stroke();
       if (pr) g.restore();
       if (icon) icon(x + 22, y + h / 2);
-      text(g, label, x + (icon ? 40 : w / 2), y + h / 2 + 1, 17, '#f6efe0', icon ? 'left' : 'center', 700);
+      text(g, label, x + (icon ? 40 : w / 2), y + h / 2 + 1, 17, CREAM, icon ? 'left' : 'center', 800);
     };
     const muted = Save.data.muted;
     const speaker = (cx, cy) => {
@@ -147,7 +148,7 @@ const Game = {
   // ---------- render ----------
   render() {
     const g = this.g, c = this.canvas;
-    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#100c09'; g.fillRect(0, 0, c.width, c.height);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = INK; g.fillRect(0, 0, c.width, c.height);
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     if (this.rot) { g.translate(0, this.vh); g.rotate(-Math.PI / 2); }
     g.translate(this.ox, this.oy); g.scale(this.scale, this.scale);
@@ -155,7 +156,7 @@ const Game = {
     const s = this.scene;
     if (s === 'inspect') Inspect.draw(g); else if (s === 'menu') Menu.draw(g); else if (s === 'story') Story.draw(g); else if (s === 'hub') Hub.draw(g); else if (s === 'puzzle') Puzzle.draw(g); else if (s === 'show') Show.draw(g); else CaseyFix.draw(g);
     this.drawHud(g);
-    if (this.fade > 0) Decor.drawCurtains(g, this.fade);
+    if (this.fade > 0) Theme.wipe(g, this.fade);
     g.restore();
   },
 };

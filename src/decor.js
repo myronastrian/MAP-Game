@@ -4,7 +4,7 @@ const GOLD = ['#fff3c4', '#f0cf73', '#c9952e', '#8a5a14'];
 function goldFill(g, y0, y1) { const gr = g.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, GOLD[0]); gr.addColorStop(0.35, GOLD[1]); gr.addColorStop(0.7, GOLD[2]); gr.addColorStop(1, GOLD[3]); return gr; }
 // engraved gold lettering with a soft drop shadow
 function goldText(g, s, x, y, size, align = 'center', weight = 700, font = 'serif') {
-  const fam = font === 'serif' ? '"Cormorant Garamond", "Playfair Display", Georgia, serif' : '"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif';
+  const fam = font === 'serif' ? FONT.serif : font === 'deco' ? FONT.deco : FONT.ui;
   g.font = `${weight} ${size}px ${fam}`; g.textAlign = align; g.textBaseline = 'middle';
   g.fillStyle = 'rgba(0,0,0,.55)'; g.fillText(s, x + 1, y + 2);
   g.fillStyle = goldFill(g, y - size * 0.5, y + size * 0.5); g.fillText(s, x, y);
@@ -36,8 +36,8 @@ const Decor = {
     const S = 2, c = document.createElement('canvas'); c.width = VW * S; c.height = VH * S; const g = c.getContext('2d'); g.scale(S, S);
     const FLOOR = 352, RAIL = 318;
     // damask wall
-    const wall = g.createLinearGradient(0, 0, 0, RAIL); wall.addColorStop(0, '#4c0d15'); wall.addColorStop(0.55, '#3a0910'); wall.addColorStop(1, '#25050a'); g.fillStyle = wall; g.fillRect(0, 0, VW, RAIL);
-    for (let row = 0, y = 44; y < RAIL; y += 52, row++) for (let x = (row % 2) * 26 - 26; x < VW + 30; x += 52) this.damask(g, x, y);
+    const wall = g.createLinearGradient(0, 0, 0, RAIL); wall.addColorStop(0, '#1c2a55'); wall.addColorStop(0.55, '#121b38'); wall.addColorStop(1, '#0a0f22'); g.fillStyle = wall; g.fillRect(0, 0, VW, RAIL);
+    g.save(); g.globalAlpha = 1.6; g.fillStyle = g.createPattern(Theme.fans(), 'repeat'); g.scale(0.5, 0.5); g.fillRect(0, 0, VW * 2, RAIL * 2); g.restore();
     // the gilded arch niche behind the centre plinth
     const ax0 = 300, ax1 = 660, ay = 48, ar = (ax1 - ax0) / 2;
     const arch = (inset) => { g.beginPath(); g.moveTo(ax0 + inset, RAIL); g.lineTo(ax0 + inset, ay + ar); g.arc(480, ay + ar, ar - inset, Math.PI, 0); g.lineTo(ax1 - inset, RAIL); g.closePath(); };
@@ -57,7 +57,7 @@ const Decor = {
     g.fillStyle = 'rgba(255,245,210,.6)'; g.fillRect(0, 2, VW, 1);
     const cs = g.createLinearGradient(0, 24, 0, 46); cs.addColorStop(0, 'rgba(0,0,0,.55)'); cs.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = cs; g.fillRect(0, 24, VW, 22);
     // wainscot: mahogany with gilt rails
-    const wd = g.createLinearGradient(0, RAIL, 0, FLOOR); wd.addColorStop(0, '#3b1a0e'); wd.addColorStop(1, '#1d0b05'); g.fillStyle = wd; g.fillRect(0, RAIL, VW, FLOOR - RAIL);
+    const wd = g.createLinearGradient(0, RAIL, 0, FLOOR); wd.addColorStop(0, '#0e1530'); wd.addColorStop(1, '#060a18'); g.fillStyle = wd; g.fillRect(0, RAIL, VW, FLOOR - RAIL);
     g.fillStyle = goldFill(g, RAIL - 3, RAIL + 4); g.fillRect(0, RAIL - 3, VW, 7);
     g.strokeStyle = 'rgba(217,170,80,.35)'; g.lineWidth = 1; for (let x = 20; x < VW; x += 120) g.strokeRect(x, RAIL + 10, 100, FLOOR - RAIL - 18);
     g.fillStyle = goldFill(g, FLOOR - 3, FLOOR + 1); g.fillRect(0, FLOOR - 3, VW, 4);
@@ -74,7 +74,7 @@ const Decor = {
     }
     this.pats.clear();
     // reflections: the red wall and the arch glow mirrored in the polish
-    const rf = g.createLinearGradient(0, FLOOR, 0, VH); rf.addColorStop(0, 'rgba(60,8,14,.72)'); rf.addColorStop(0.5, 'rgba(40,6,10,.45)'); rf.addColorStop(1, 'rgba(10,2,3,.55)'); g.fillStyle = rf; g.fillRect(0, FLOOR, VW, VH - FLOOR);
+    const rf = g.createLinearGradient(0, FLOOR, 0, VH); rf.addColorStop(0, 'rgba(10,16,40,.72)'); rf.addColorStop(0.5, 'rgba(8,12,30,.45)'); rf.addColorStop(1, 'rgba(3,4,10,.55)'); g.fillStyle = rf; g.fillRect(0, FLOOR, VW, VH - FLOOR);
     const ag = g.createRadialGradient(480, FLOOR + 10, 10, 480, FLOOR + 40, 260); ag.addColorStop(0, 'rgba(255,190,120,.16)'); ag.addColorStop(1, 'rgba(255,190,120,0)'); g.fillStyle = ag; g.fillRect(0, FLOOR, VW, VH - FLOOR);
     // marble columns framing the hall
     for (const x0 of [0, VW - 66]) this.column(g, x0, 24, 66, FLOOR);
@@ -100,41 +100,37 @@ const Decor = {
   },
 
   // ---------- per-frame pieces ----------
-  plinth(g, cx, top, w, h, alpha = 1) {
-    g.save(); g.globalAlpha = alpha;
-    const bw = w * 0.8, bx = cx - bw / 2, bodyTop = top + 18, bodyBot = top + h - 20;
-    g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.ellipse(cx, top + h + 2, w * 0.62, 10, 0, 0, TAU); g.fill();
-    // body
-    g.fillStyle = this.pat(g, 'white'); g.fillRect(bx, bodyTop, bw, bodyBot - bodyTop);
-    const sh = g.createLinearGradient(bx, 0, bx + bw, 0); sh.addColorStop(0, 'rgba(30,15,8,.6)'); sh.addColorStop(0.3, 'rgba(255,248,235,.10)'); sh.addColorStop(0.55, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(30,15,8,.65)'); g.fillStyle = sh; g.fillRect(bx, bodyTop, bw, bodyBot - bodyTop);
-    // top slab + gilt band
-    g.fillStyle = this.pat(g, 'white'); g.fillRect(cx - w / 2, top, w, 12);
-    const ts = g.createLinearGradient(0, top, 0, top + 12); ts.addColorStop(0, 'rgba(255,255,255,.35)'); ts.addColorStop(1, 'rgba(60,40,20,.35)'); g.fillStyle = ts; g.fillRect(cx - w / 2, top, w, 12);
-    g.fillStyle = goldFill(g, top + 12, top + 18); g.fillRect(cx - w / 2 + 5, top + 12, w - 10, 6);
-    // base
-    g.fillStyle = goldFill(g, bodyBot, bodyBot + 6); g.fillRect(cx - w * 0.44, bodyBot, w * 0.88, 6);
-    g.fillStyle = this.pat(g, 'white'); g.fillRect(cx - w * 0.48, bodyBot + 6, w * 0.96, 14);
-    const bs = g.createLinearGradient(0, bodyBot + 6, 0, bodyBot + 20); bs.addColorStop(0, 'rgba(255,255,255,.2)'); bs.addColorStop(1, 'rgba(40,20,10,.5)'); g.fillStyle = bs; g.fillRect(cx - w * 0.48, bodyBot + 6, w * 0.96, 14);
+  plinth(g, cx, top, w, h, alpha = 1) {   // a midnight-lacquer plinth with gold bands and deco fluting
+    g.save(); g.globalAlpha *= alpha;
+    g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.ellipse(cx, top + h + 2, w * 0.62, 10, 0, 0, TAU); g.fill();
+    const body = (x, y, ww, hh) => { const f = g.createLinearGradient(x, 0, x + ww, 0); f.addColorStop(0, '#060a18'); f.addColorStop(0.3, '#22336a'); f.addColorStop(0.55, '#121c3c'); f.addColorStop(1, '#04070f'); g.fillStyle = f; g.fillRect(x, y, ww, hh); };
+    const band = (x, y, ww, hh) => { g.fillStyle = goldFill(g, y, y + hh); g.fillRect(x, y, ww, hh); g.fillStyle = 'rgba(255,250,220,.5)'; g.fillRect(x, y, ww, 1); };
+    const bw = w * 0.8, bodyTop = top + 18, bodyBot = top + h - 20;
+    band(cx - w / 2, top, w, 7); body(cx - w / 2 + 3, top + 7, w - 6, 8); band(cx - w / 2 + 6, top + 15, w - 12, 3);
+    body(cx - bw / 2, bodyTop, bw, bodyBot - bodyTop);
+    g.strokeStyle = 'rgba(233,207,142,.2)'; g.lineWidth = 1; for (let k = -3; k <= 3; k++) { const x = cx + k * bw * 0.12; g.beginPath(); g.moveTo(x, bodyTop + 6); g.lineTo(x, bodyBot - 4); g.stroke(); }
+    band(cx - w * 0.44, bodyBot, w * 0.88, 5); body(cx - w * 0.48, bodyBot + 5, w * 0.96, 8); band(cx - w * 0.5, bodyBot + 13, w, 7);
     g.restore();
   },
+
   // a gilt-framed black plaque with engraved gold lettering
   plaque(g, cx, cy, w, h, l1, l2, k = 1) {
     // the title always fits: shrink it a little, else break it over two lines and make the plaque taller
     const T = this.fitTitle(g, l1, w - 20 * k, Math.round(19 * k)), extra = T.lines.length > 1 ? T.size * 0.98 : 0;
     h += extra; cy += extra * 0.2;
     g.fillStyle = 'rgba(0,0,0,.4)'; roundRect(g, cx - w / 2 + 2, cy - h / 2 + 3, w, h, 4 * k); g.fill();
-    g.fillStyle = goldFill(g, cy - h / 2, cy + h / 2); roundRect(g, cx - w / 2, cy - h / 2, w, h, 4 * k); g.fill();
-    g.fillStyle = this.pat(g, 'black'); roundRect(g, cx - w / 2 + 3 * k, cy - h / 2 + 3 * k, w - 6 * k, h - 6 * k, 3 * k); g.fill();
-    g.strokeStyle = 'rgba(240,200,110,.45)'; g.lineWidth = 0.8; roundRect(g, cx - w / 2 + 6 * k, cy - h / 2 + 6 * k, w - 12 * k, h - 12 * k, 2 * k); g.stroke();
+    g.fillStyle = goldFill(g, cy - h / 2, cy + h / 2); Theme.deco(g, cx - w / 2, cy - h / 2, w, h, 8 * k); g.fill();
+    { const f = g.createLinearGradient(0, cy - h / 2, 0, cy + h / 2); f.addColorStop(0, '#1d2b58'); f.addColorStop(1, '#090e22'); g.fillStyle = f; Theme.deco(g, cx - w / 2 + 2.5 * k, cy - h / 2 + 2.5 * k, w - 5 * k, h - 5 * k, 7 * k); g.fill(); }
+    g.strokeStyle = 'rgba(233,207,142,.45)'; g.lineWidth = 0.8; Theme.deco(g, cx - w / 2 + 6 * k, cy - h / 2 + 6 * k, w - 12 * k, h - 12 * k, 5 * k); g.stroke();
     const n = T.lines.length, lh = T.size * 0.98;
-    let sub = Math.round(11 * k); if (l2) { g.font = `600 ${sub}px "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif`; const sw = g.measureText(l2).width; if (sw > w - 16 * k) sub = Math.max(7, Math.floor(sub * (w - 16 * k) / sw)); }
+    let sub = Math.round(11 * k); if (l2) { g.font = `600 ${sub}px "Nunito", "Segoe UI", system-ui, sans-serif`; const sw = g.measureText(l2).width; if (sw > w - 16 * k) sub = Math.max(7, Math.floor(sub * (w - 16 * k) / sw)); }
     const top = l2 ? cy - (h - extra) * 0.15 - (n - 1) * lh * 0.5 - extra * 0.25 : cy + 1 - (n - 1) * lh * 0.5;
     T.lines.forEach((ln, i) => goldText(g, ln, cx, top + i * lh, T.size, 'center'));
     if (l2) text(g, l2, cx, cy + h / 2 - (h - extra) * 0.26, sub, 'rgba(240,226,196,.85)', 'center', 600);
   },
   // size (and, if needed, a two-line split) that fits a gold title into width avail
   fitTitle(g, s, avail, base) {
-    const fam = '"Cormorant Garamond", "Playfair Display", Georgia, serif', meas = (t, z) => { g.font = `700 ${z}px ${fam}`; return g.measureText(t).width; };
+    const fam = FONT.serif, meas = (t, z) => { g.font = `700 ${z}px ${fam}`; return g.measureText(t).width; };
     const w1 = meas(s, base); if (w1 <= avail) return { lines: [s], size: base };
     const z1 = Math.floor(base * avail / w1), words = s.split(' ');
     if (z1 >= base * 0.8 || words.length < 2) return { lines: [s], size: Math.max(8, z1) };
@@ -166,23 +162,8 @@ const Decor = {
 // the one button style used everywhere: a gilt frame around red lacquer (or solid gold for the main action).
 // It sinks a little when pressed and glows when the mouse is over it.
 function grandButton(ui, g, x, y, label, fn, main, k = 0, w0) {
-  g.font = '700 20px "Atkinson Hyperlegible", system-ui, sans-serif'; const w = w0 || g.measureText(label).width + 64, h = 52;
-  const P = Game.press, pressed = P && performance.now() - P.at < 180 && Math.abs(P.x - x) < w / 2 + 6 && Math.abs(P.y - y) < h / 2 + 6;
-  const hover = Input.lastDevice === 'mouse' && Math.abs(Game.mx - x) < w / 2 && Math.abs(Game.my - y) < h / 2;
-  g.save(); g.translate(x, y); const sc = pressed ? 0.94 : hover ? 1.03 : 1; g.scale(sc, sc);
-  if (main || hover) { const gg = g.createRadialGradient(0, 0, 10, 0, 0, w * 0.75); gg.addColorStop(0, `rgba(255,205,110,${(main ? 0.22 + k * 0.18 : 0) + (hover ? 0.18 : 0)})`); gg.addColorStop(1, 'rgba(255,205,110,0)'); g.fillStyle = gg; g.fillRect(-w, -w * 0.5, w * 2, w); }
-  g.fillStyle = 'rgba(0,0,0,.5)'; roundRect(g, -w / 2 + 2, -h / 2 + (pressed ? 2 : 5), w, h, h / 2); g.fill();
-  g.fillStyle = goldFill(g, -h / 2, h / 2); roundRect(g, -w / 2, -h / 2, w, h, h / 2); g.fill();
-  g.strokeStyle = 'rgba(90,55,10,.7)'; g.lineWidth = 1; roundRect(g, -w / 2 + 0.5, -h / 2 + 0.5, w - 1, h - 1, h / 2); g.stroke();
-  if (!main) {
-    const d = g.createLinearGradient(0, -h / 2, 0, h / 2); d.addColorStop(0, '#6a1a28'); d.addColorStop(0.5, '#43101a'); d.addColorStop(1, '#22070c'); g.fillStyle = d; roundRect(g, -w / 2 + 3.5, -h / 2 + 3.5, w - 7, h - 7, h / 2); g.fill();
-    g.strokeStyle = 'rgba(240,200,110,.35)'; g.lineWidth = 1; roundRect(g, -w / 2 + 6.5, -h / 2 + 6.5, w - 13, h - 13, h / 2); g.stroke();
-  }
-  const sh = g.createLinearGradient(0, -h / 2, 0, 0); sh.addColorStop(0, `rgba(255,255,255,${main ? 0.5 : 0.16})`); sh.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = sh; roundRect(g, -w / 2 + 6, -h / 2 + 4, w - 12, h / 2 - 3, h / 2); g.fill();
-  if (main) { g.font = '700 20px "Atkinson Hyperlegible", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,245,210,.7)'; g.fillText(label, 0, 2.5); g.fillStyle = '#3a2108'; g.fillText(label, 0, 1); }
-  else goldText(g, label, 0, 1, 20, 'center', 700, 'ui');
-  g.restore();
-  ui.push({ x: x - w / 2 - 6, y: y - h / 2 - 6, w: w + 12, h: h + 12, fn });
+  g.font = `800 20px ${FONT.ui}`; const w = w0 || g.measureText(label).width + 64;
+  Theme.button(ui, g, x, y, w, 52, label, fn, { main, t: performance.now() / 1000, size: 19 });
 }
 // a vintage advertising marquee: gilt frame, red lacquer, and a ring of chasing light bulbs
 Decor.marquee = function (g, cx, cy, w, h, t, chase = true) {
@@ -253,12 +234,16 @@ const Photo = {
     const im = Assets.img(MUS('room' + k + '_soft')); if (!im) return Decor.hall();
     const c = document.createElement('canvas'); c.width = VW; c.height = VH; const g = c.getContext('2d');
     this.cover(g, im, 0, 0, VW, VH, 1.04);
-    const v = g.createLinearGradient(0, 0, 0, VH); v.addColorStop(0, `rgba(12,4,5,${dim + 0.15})`); v.addColorStop(0.45, `rgba(20,8,6,${dim - 0.05})`); v.addColorStop(1, `rgba(8,3,3,${Math.min(0.95, dim + 0.3)})`);
+    // midnight duotone: the room keeps its shapes and light, recoloured in the game's blue and gold
+    g.globalCompositeOperation = 'color'; g.fillStyle = '#22325f'; g.fillRect(0, 0, VW, VH);
+    g.globalCompositeOperation = 'source-over';
+    const v = g.createLinearGradient(0, 0, 0, VH); v.addColorStop(0, `rgba(6,9,22,${dim + 0.18})`); v.addColorStop(0.45, `rgba(10,15,34,${dim})`); v.addColorStop(1, `rgba(4,6,14,${Math.min(0.95, dim + 0.3)})`);
     g.fillStyle = v; g.fillRect(0, 0, VW, VH);
-    const r = g.createRadialGradient(VW / 2, VH * 0.55, 120, VW / 2, VH * 0.55, 620); r.addColorStop(0, 'rgba(0,0,0,0)'); r.addColorStop(1, 'rgba(0,0,0,.55)'); g.fillStyle = r; g.fillRect(0, 0, VW, VH);
-    // a warm gilt edge, like a picture frame around the whole screen
-    g.strokeStyle = goldFill(g, 0, VH); g.lineWidth = 3; g.strokeRect(6, 6, VW - 12, VH - 12);
-    g.strokeStyle = 'rgba(240,200,110,.3)'; g.lineWidth = 1; g.strokeRect(12, 12, VW - 24, VH - 24);
+    g.globalAlpha = 0.6; g.fillStyle = g.createPattern(Theme.fans(), 'repeat'); g.save(); g.scale(0.5, 0.5); g.fillRect(0, 0, VW * 2, VH * 2); g.restore(); g.globalAlpha = 1;
+    const r = g.createRadialGradient(VW / 2, VH * 0.55, 120, VW / 2, VH * 0.55, 620); r.addColorStop(0, 'rgba(0,0,0,0)'); r.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = r; g.fillRect(0, 0, VW, VH);
+    // a deco gold frame around the whole screen
+    g.strokeStyle = goldFill(g, 0, VH); g.lineWidth = 2.5; Theme.deco(g, 6, 6, VW - 12, VH - 12, 22); g.stroke();
+    g.strokeStyle = 'rgba(233,207,142,.3)'; g.lineWidth = 1; Theme.deco(g, 12, 12, VW - 24, VH - 24, 18); g.stroke();
     return (this._bd[key] = c);
   },
   // a photograph in a carved gilt frame

@@ -92,14 +92,10 @@ const Show = {
   // the museum label: black marble in a gilt frame
   drawCard(g, ex) {
     const b = ex.b, x = 662, y = 62, w = 280, h = 412, cx = x + w / 2;
-    g.fillStyle = 'rgba(0,0,0,.5)'; roundRect(g, x + 4, y + 8, w, h, 8); g.fill();
-    g.fillStyle = goldFill(g, y, y + h); roundRect(g, x, y, w, h, 8); g.fill();
-    g.fillStyle = Decor.pat(g, 'black'); roundRect(g, x + 5, y + 5, w - 10, h - 10, 5); g.fill();
-    const sh = g.createLinearGradient(0, y, 0, y + h); sh.addColorStop(0, 'rgba(255,240,210,.07)'); sh.addColorStop(1, 'rgba(0,0,0,.25)'); g.fillStyle = sh; roundRect(g, x + 5, y + 5, w - 10, h - 10, 5); g.fill();
-    g.strokeStyle = 'rgba(240,200,110,.5)'; g.lineWidth = 1; roundRect(g, x + 11, y + 11, w - 22, h - 22, 3); g.stroke();
+    Theme.panel(g, x, y, w, h, { c: 16 });
     text(g, THEMES[b.th].toUpperCase(), cx, y + 32, 11, 'rgba(240,207,115,.85)', 'center', 700);
-    const lines = wrap(g, b.t, w - 44, '700 28px "Cormorant Garamond", Georgia, serif');
-    lines.forEach((ln, k) => goldText(g, ln, cx, y + 66 + k * 31, 28));
+    const lines = wrap(g, b.t, w - 44, `700 26px ${FONT.serif}`);
+    lines.forEach((ln, k) => goldText(g, ln, cx, y + 66 + k * 31, 26));
     let yy = y + 66 + lines.length * 31;
     text(g, `${b.m}  ·  ${b.y}`, cx, yy + 2, 14, 'rgba(240,226,196,.9)', 'center', 600);
     // ornament

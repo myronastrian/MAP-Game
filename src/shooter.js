@@ -135,12 +135,13 @@ const Puzzle = {
     const room = Assets.img(MUS('room' + (this.lvl % ROOMS) + '_soft')); this.boardPhoto = !!room;
     if (room) {
       Photo.cover(g, room, 0, 0, VW, VH, 1.04);
-      g.fillStyle = 'rgba(16,6,5,.5)'; g.fillRect(0, 0, VW, VH);
+      g.globalCompositeOperation = 'color'; g.fillStyle = '#22325f'; g.fillRect(0, 0, VW, VH); g.globalCompositeOperation = 'source-over'; g.fillStyle = 'rgba(6,9,22,.5)'; g.fillRect(0, 0, VW, VH);
     } else {   // until the photo has loaded: polished walnut
-      const bg = g.createLinearGradient(0, 0, VW, VH); bg.addColorStop(0, '#4f2c17'); bg.addColorStop(0.5, '#3c2011'); bg.addColorStop(1, '#2a160a'); g.fillStyle = bg; g.fillRect(0, 0, VW, VH);
+      const bg = g.createLinearGradient(0, 0, VW, VH); bg.addColorStop(0, '#1c2a55'); bg.addColorStop(0.5, '#121b38'); bg.addColorStop(1, '#080c18'); g.fillStyle = bg; g.fillRect(0, 0, VW, VH);
     }
-    g.strokeStyle = goldFill(g, 0, VH); g.lineWidth = 3; g.strokeRect(8, 8, VW - 16, VH - 16);
-    g.strokeStyle = 'rgba(240,200,110,.35)'; g.lineWidth = 1; g.strokeRect(15, 15, VW - 30, VH - 30);
+    g.globalAlpha = 0.5; g.fillStyle = g.createPattern(Theme.fans(), 'repeat'); g.save(); g.scale(0.5, 0.5); g.fillRect(0, 0, VW * 2, VH * 2); g.restore(); g.globalAlpha = 1;
+    g.strokeStyle = goldFill(g, 0, VH); g.lineWidth = 2.5; Theme.deco(g, 6, 6, VW - 12, VH - 12, 22); g.stroke();
+    g.strokeStyle = 'rgba(233,207,142,.3)'; g.lineWidth = 1; Theme.deco(g, 12, 12, VW - 24, VH - 24, 18); g.stroke();
     for (const [x, y] of [[8, 8], [VW - 8, 8], [8, VH - 8], [VW - 8, VH - 8]]) { g.fillStyle = goldFill(g, y - 8, y + 8); g.beginPath(); g.moveTo(x, y - 8); g.lineTo(x + 8, y); g.lineTo(x, y + 8); g.lineTo(x - 8, y); g.closePath(); g.fill(); }
     const lamp = g.createRadialGradient(this.center.x, this.center.y - 80, 40, this.center.x, this.center.y, 640); lamp.addColorStop(0, 'rgba(255,210,150,.12)'); lamp.addColorStop(0.5, 'rgba(0,0,0,0)'); lamp.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = lamp; g.fillRect(0, 0, VW, VH);
     // the groove: brass rails with a velvet channel
@@ -153,7 +154,7 @@ const Puzzle = {
       g.save(); g.globalCompositeOperation = 'source-over'; line(37, '#140a17'); g.restore();
       g.save(); g.globalCompositeOperation = 'lighter'; line(2, `rgba(${hue},.25)`); g.restore();
     } else {
-      line(45, '#6e4a17'); line(42, '#e2bf68'); line(38, '#93682a'); line(35, '#2a0d12'); line(27, '#46131d');
+      line(45, '#6e4a17'); line(42, '#e2bf68'); line(38, '#93682a'); line(35, '#070b1c'); line(27, '#16224a');
       g.save(); g.translate(-0.8, -1.2); line(1.4, 'rgba(255,240,190,.4)'); g.restore();
     }
     for (let s = 20; s < this.L; s += 46) { const p = this.at(s), t = this.tangent(s); for (const side of [-1, 1]) { const x = p[0] - t[1] * 20.5 * side, y = p[1] + t[0] * 20.5 * side; g.fillStyle = 'rgba(255,240,190,.65)'; g.beginPath(); g.arc(x, y, 1.1, 0, TAU); g.fill(); } }
@@ -165,7 +166,7 @@ const Puzzle = {
     g.fillStyle = '#070404'; g.beginPath(); g.arc(e[0], e[1], 18, 0, TAU); g.fill();
     for (let k = 0; k < 10; k++) { const a = k * TAU / 10; g.fillStyle = '#e6e9ec'; g.beginPath(); g.arc(e[0] + Math.cos(a) * 26, e[1] + Math.sin(a) * 26, 1.5, 0, TAU); g.fill(); }
     // launcher's velvet pad
-    const cn = this.center, pad = g.createRadialGradient(cn.x, cn.y - 10, 4, cn.x, cn.y, 58); pad.addColorStop(0, '#8a2232'); pad.addColorStop(1, '#2c0810');
+    const cn = this.center, pad = g.createRadialGradient(cn.x, cn.y - 10, 4, cn.x, cn.y, 58); pad.addColorStop(0, '#2a3d7a'); pad.addColorStop(1, '#0a1024');
     g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(cn.x, cn.y + 4, 58, 0, TAU); g.fill();
     g.fillStyle = pad; g.beginPath(); g.arc(cn.x, cn.y, 56, 0, TAU); g.fill();
     g.strokeStyle = goldFill(g, cn.y - 56, cn.y + 56); g.lineWidth = 4; g.beginPath(); g.arc(cn.x, cn.y, 56, 0, TAU); g.stroke();
@@ -472,7 +473,7 @@ const Puzzle = {
     const s0 = this.at(0), t0 = this.tangent(4), a0 = Math.atan2(t0[1], t0[0]);
     g.save(); g.translate(s0[0], s0[1]); g.rotate(a0);
     g.fillStyle = 'rgba(0,0,0,.45)'; roundRect(g, -44, -27, 50, 60, 7); g.fill();
-    g.fillStyle = '#5a1420'; roundRect(g, -46, -30, 50, 60, 7); g.fill(); g.strokeStyle = goldFill(g, -30, 30); g.lineWidth = 3.5; roundRect(g, -46, -30, 50, 60, 7); g.stroke();
+    g.fillStyle = '#16224a'; roundRect(g, -46, -30, 50, 60, 7); g.fill(); g.strokeStyle = goldFill(g, -30, 30); g.lineWidth = 3.5; roundRect(g, -46, -30, 50, 60, 7); g.stroke();
     g.fillStyle = goldFill(g, -6, 6); g.fillRect(-26, -5, 10, 10); g.restore();
     // shots, with a sparkling trail
     for (const s of this.shots) {
@@ -486,11 +487,11 @@ const Puzzle = {
     g.fillStyle = goldFill(g, -17, 17); roundRect(g, -8, -17, 56, 34, 11); g.fill();
     g.fillStyle = 'rgba(255,255,255,.35)'; roundRect(g, -2, -14, 46, 8, 4); g.fill();
     g.strokeStyle = 'rgba(70,40,10,.6)'; g.lineWidth = 1.5; roundRect(g, -8, -17, 56, 34, 11); g.stroke();
-    g.fillStyle = '#2a0d12'; g.beginPath(); g.arc(44, 0, 12, 0, TAU); g.fill();
+    g.fillStyle = '#0a1024'; g.beginPath(); g.arc(44, 0, 12, 0, TAU); g.fill();
     g.restore();
     if (this.muzzleFx > 0) { g.save(); g.globalCompositeOperation = 'lighter'; const mf = g.createRadialGradient(m.x, m.y, 2, m.x, m.y, 40); mf.addColorStop(0, `rgba(255,240,200,${0.8 * this.muzzleFx})`); mf.addColorStop(1, 'rgba(255,200,120,0)'); g.fillStyle = mf; g.fillRect(m.x - 40, m.y - 40, 80, 80); g.restore(); }
     g.fillStyle = goldFill(g, c.y - 30, c.y + 30); g.beginPath(); g.arc(c.x, c.y, 30, 0, TAU); g.fill();
-    g.fillStyle = '#2a0d12'; g.beginPath(); g.arc(c.x, c.y, 22, 0, TAU); g.fill();
+    g.fillStyle = '#0a1024'; g.beginPath(); g.arc(c.x, c.y, 22, 0, TAU); g.fill();
     if (this.state === 'play' || this.state === 'roll') {
       this.jewel(g, this.next, c.x, c.y, 11);
       this.jewel(g, this.cur, m.x, m.y + Math.sin(t * 5) * 0.8, BR);
@@ -517,7 +518,7 @@ const Puzzle = {
       const a = w.t < 0.15 ? w.t / 0.15 : clamp((1.5 - w.t) / 0.5, 0, 1), sz = w.big ? 60 : w.big2 ? 34 : w.small ? 18 : 28;
       const pop = w.t < 0.15 ? 0.6 + 0.4 * (w.t / 0.15) + Math.sin(w.t / 0.15 * Math.PI) * 0.15 : 1;
       g.save(); g.globalAlpha = a; g.translate(w.x, w.y - w.t * (w.small ? 40 : 26)); g.scale(pop, pop);
-      g.lineWidth = w.big ? 7 : 4; g.strokeStyle = 'rgba(40,16,4,.9)'; g.font = `700 ${sz}px ${w.small ? '"Atkinson Hyperlegible", system-ui' : '"Cormorant Garamond", Georgia, serif'}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineWidth = w.big ? 7 : 4; g.strokeStyle = 'rgba(40,16,4,.9)'; g.font = `700 ${sz}px ${w.small ? '"Nunito", system-ui' : '"Cormorant Garamond", Georgia, serif'}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.strokeText(w.s, 0, 0); g.fillStyle = w.small ? '#fff7dc' : goldFill(g, -sz / 2, sz / 2); g.fillText(w.s, 0, 0); g.restore();
     }
     g.restore();
@@ -525,12 +526,12 @@ const Puzzle = {
     this.drawHeader(g);
     if (this.intro > 0 && this.state !== 'lost') {   // the room this level is played in
       const a = Math.min(1, this.intro / 0.4, (2.6 - this.intro) / 0.3), y = 270 - (1 - a) * 20;
-      g.save(); g.globalAlpha = a; Decor.marquee(g, 480, y, 470, 108, this.t);
-      goldText(g, `Level ${this.lvl + 1}`, 480, y - 18, 38); text(g, ROOM_NAMES[this.lvl % ROOMS] || '', 480, y + 22, 18, '#fbefd3', 'center', 700, 'serif'); g.restore();
+      g.save(); g.globalAlpha = a; Theme.panel(g, 480 - 235, y - 54, 470, 108, { c: 18 });
+      Theme.foil(g, `Level ${this.lvl + 1}`, 480, y - 18, 38, FONT.serif, 900, 'italic'); text(g, ROOM_NAMES[this.lvl % ROOMS] || '', 480, y + 22, 18, '#fbefd3', 'center', 700, 'serif'); g.restore();
     }
     if (this.slowT > 0 || this.backT > 0) {
       const lbl = this.backT > 0 ? 'Reversing' : 'Slowed down', frac = this.backT > 0 ? this.backT / 2.6 : this.slowT / 7;
-      g.fillStyle = 'rgba(20,10,4,.8)'; roundRect(g, 400, 72, 160, 24, 12); g.fill(); g.fillStyle = POWERS[this.backT > 0 ? 'back' : 'slow'].col; roundRect(g, 406, 89, 148 * frac, 3, 1.5); g.fill();
+      g.fillStyle = 'rgba(8,12,28,.85)'; roundRect(g, 400, 72, 160, 24, 12); g.fill(); g.fillStyle = POWERS[this.backT > 0 ? 'back' : 'slow'].col; roundRect(g, 406, 89, 148 * frac, 3, 1.5); g.fill();
       text(g, lbl, 480, 82, 13, '#fbefd3', 'center', 700);
     }
     if (this.firstShot && this.lvl === 0 && this.state !== 'lost') this.banner(g, IS_TOUCH || Input.lastDevice === 'touch' ? 'Tap where you want the jewel to go.  Match 3 of a kind!' : 'Click where you want the jewel to go.  Match 3 of a kind!', 500);
@@ -539,13 +540,13 @@ const Puzzle = {
     if (this.state === 'lost' && !this.balls.length) { this.state = 'retry'; this.stateT = 0; }
     if (this.state === 'retry') this.drawRetry(g);
   },
-  banner(g, msg, w) { const y = this.center.y > 400 ? 106 : 514; g.fillStyle = 'rgba(20,10,4,.88)'; roundRect(g, 480 - w / 2, y - 17, w, 34, 17); g.fill(); g.strokeStyle = 'rgba(240,200,110,.45)'; g.lineWidth = 1; roundRect(g, 480 - w / 2, y - 17, w, 34, 17); g.stroke(); text(g, msg, 480, y, 15, '#fbefd3', 'center', 700); },
+  banner(g, msg, w) { const y = this.center.y > 400 ? 106 : 514; g.fillStyle = 'rgba(8,12,28,.9)'; roundRect(g, 480 - w / 2, y - 17, w, 34, 17); g.fill(); g.strokeStyle = 'rgba(240,200,110,.45)'; g.lineWidth = 1; roundRect(g, 480 - w / 2, y - 17, w, 34, 17); g.stroke(); text(g, msg, 480, y, 15, '#fbefd3', 'center', 700); },
   drawHeader(g) {
     // a gilt cartouche at the top centre: level, score and the pieces this level wins
     const w = 300, x0 = 480 - w / 2, y0 = 6, h = 56;
     g.fillStyle = 'rgba(0,0,0,.45)'; roundRect(g, x0 + 2, y0 + 4, w, h, 12); g.fill();
     g.fillStyle = goldFill(g, y0, y0 + h); roundRect(g, x0, y0, w, h, 12); g.fill();
-    g.fillStyle = '#1a0d08'; roundRect(g, x0 + 3, y0 + 3, w - 6, h - 6, 10); g.fill();
+    g.fillStyle = '#0d1430'; roundRect(g, x0 + 3, y0 + 3, w - 6, h - 6, 10); g.fill();
     goldText(g, `Level ${this.lvl + 1}`, x0 + 58, y0 + 20, 20);
     text(g, Math.round(this.shownScore).toLocaleString(), x0 + 58, y0 + 41, 14, 'rgba(244,234,214,.9)', 'center', 700);
     g.fillStyle = 'rgba(240,200,110,.35)'; g.fillRect(x0 + 112, y0 + 10, 1, h - 20);
@@ -556,11 +557,9 @@ const Puzzle = {
     });
   },
   drawRetry(g) {
-    g.fillStyle = 'rgba(10,5,2,.6)'; g.fillRect(0, 0, VW, VH);
-    g.fillStyle = 'rgba(0,0,0,.5)'; roundRect(g, 304, 176, 360, 196, 14); g.fill();
-    g.fillStyle = goldFill(g, 170, 366); roundRect(g, 300, 170, 360, 196, 14); g.fill();
-    g.fillStyle = Decor.pat(g, 'black'); roundRect(g, 305, 175, 350, 186, 11); g.fill();
-    goldText(g, 'So close!', 480, 214, 36);
+    g.fillStyle = 'rgba(4,6,14,.65)'; g.fillRect(0, 0, VW, VH);
+    Theme.panel(g, 300, 170, 360, 196, { c: 18 });
+    Theme.foil(g, 'So close!', 480, 214, 36, FONT.serif, 900, 'italic');
     text(g, 'Let’s try again. It’ll go a little slower.', 480, 254, 16, 'rgba(244,234,214,.9)', 'center', 600);
     grandButton(this.ui, g, 480, 312, 'Try again', () => { Sfx.select(); this.start(this.lvl); }, true, 0.5 + 0.5 * Math.sin(this.t * 3));
   },
