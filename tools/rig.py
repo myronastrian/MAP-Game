@@ -132,16 +132,22 @@ def build():
         fresh = os.path.exists(stamp) and open(stamp).read() == key
         ms = None if fresh else masks_for(sam, i, P)[1]
         ms_all = ms if ms is not None else (masks_for(sam, i, P)[1] if any(sp.get('holes_of') for sp in P.get('scroll', [])) else {})
-        union = np.zeros((h, w), np.uint8); wheel_u = np.zeros((h, w), np.uint8)
+        union = np.zeros((h, w), np.uint8); wheel_u = np.zeros((h, w), np.uint8); clear_u = np.zeros((h, w), np.uint8)
         for k, p in enumerate(P['parts']):
             n = p.get('n', str(k)); f = f'{PD}/{i}_r{k}.webp'
             if not fresh:
                 m = ms[n]; union |= m
                 if 'wc' in p: wheel_u |= cv2.dilate(m, np.ones((7, 7), np.uint8))   # open wheels: clean a little wider, and no shadow
+                if 'wc' in p and p.get('clear'):   # clear the lower half of the wheel's disc in the base, so no old spokes show through
+                    cx_, cy_, r_ = p['wc'][0] * w, p['wc'][1] * h, p['wc'][2] * w; dk = np.zeros((h, w), np.uint8)
+                    cv2.circle(dk, (int(cx_), int(cy_)), int(r_ * p['clear']), 255, -1); dk[:int(cy_ + r_ * 0.12)] = 0
+                    for c_ in p.get('sub', []): dk[ms[c_] > 0] = 0
+                    clear_u |= dk
                 ys, xs = np.nonzero(m)
                 x0, y0, x1, y1 = max(0, xs.min() - 2), max(0, ys.min() - 2), min(w, xs.max() + 3), min(h, ys.max() + 3)
                 a = cv2.GaussianBlur(m, (3, 3), 0).astype(np.float32) / 255 * (im[:, :, 3].astype(np.float32) / 255)
                 rgba = im.copy(); rgba[:, :, 3] = (a * 255).astype(np.uint8)
+                if p.get('light'): rgba[cv2.cvtColor(im[:, :, :3], cv2.COLOR_BGR2GRAY) < p['light'], 3] = 0   # bright metal only: drop dark bits of legs or scenery caught in the mask
                 if 'wc' in p and 'arange' in p:   # an open wheel: keep the clean top half, and make the bottom half by turning it round
                     cx_, cy_ = p['wc'][0] * w, p['wc'][1] * h; rgba[int(cy_) + 1:, :, 3] = 0
                     rot = cv2.warpAffine(rgba, cv2.getRotationMatrix2D((cx_, cy_), 180, 1), (w, h))
@@ -160,14 +166,14 @@ def build():
             parts.append(q)
         bf = f'{PD}/{i}_rb.webp'
         if not fresh or not os.path.exists(bf):   # the base: the photo with every moving part painted out
-            hole = cv2.dilate(union & ~wheel_u, np.ones((9, 9), np.uint8)) & (im[:, :, 3] > 8).astype(np.uint8) * 255
+            hole = (cv2.dilate(union & ~wheel_u, np.ones((9, 9), np.uint8)) | clear_u) & (im[:, :, 3] > 8).astype(np.uint8) * 255
             s = 0.5; small = cv2.resize(im[:, :, :3], None, fx=s, fy=s, interpolation=cv2.INTER_AREA); hs = cv2.resize(hole, (small.shape[1], small.shape[0]))
             fill = cv2.resize(cv2.inpaint(small, (hs > 0).astype(np.uint8) * 255, 9, cv2.INPAINT_TELEA), (w, h), interpolation=cv2.INTER_CUBIC)
-            hole |= wheel_u & (im[:, :, 3] > 8).astype(np.uint8) * 255
+            hole |= wheel_u & ~clear_u & (im[:, :, 3] > 8).astype(np.uint8) * 255
             fill2 = cv2.inpaint(im[:, :, :3], wheel_u, 3, cv2.INPAINT_TELEA) if wheel_u.any() else None
             base = im.copy(); sel = hole > 0; base[sel, :3] = fill[sel]
-            if fill2 is not None: ws = wheel_u > 0; base[ws, :3] = fill2[ws]   # thin spokes: fill at full size, sharp
-            shade_m = sel & ~(wheel_u > 0); hard = P.get('shade', 0.82); base[shade_m, :3] = (base[shade_m, :3].astype(np.float32) * hard).astype(np.uint8)   # a little shadow behind moving parts
+            if fill2 is not None: ws = (wheel_u > 0) & (clear_u == 0); base[ws, :3] = fill2[ws]   # thin spokes: fill at full size, sharp
+            shade_m = sel & ~(wheel_u > 0) & ~(clear_u > 0); hard = P.get('shade', 0.82); base[shade_m, :3] = (base[shade_m, :3].astype(np.float32) * hard).astype(np.uint8)   # a little shadow behind moving parts
             cv2.imwrite(bf, base, [cv2.IMWRITE_WEBP_QUALITY, 82]); open(stamp, 'w').write(key)
         base = cv2.imread(bf, cv2.IMREAD_UNCHANGED)
         scrolls = []
