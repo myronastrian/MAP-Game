@@ -21,7 +21,7 @@ items = []
 for b in L:
     mech, parts = D[b['id']]
     items.append(dict(id=b['id'], t=b['t'], m=b['m'], y=b['y'], th=b['th'], mech=mech, done=b['id'] in DONE,
-                      p=[[lab, VERB.get(mot, mot)] for lab, *_, mot in parts]))
+                      p=[[q[0], VERB.get(q[5], q[5])] for q in parts]))
 data = json.dumps(items, ensure_ascii=False)
 page = open(f'{G}/tpl.html').read().replace('__DATA__', data).replace('__COLS__', json.dumps(COL)).replace('__THEMES__', json.dumps(THEMES)).replace('__N__', str(len(items)))
 open(f'{G}/site/index.html', 'w').write(page); print(len(page))

@@ -50,6 +50,12 @@ input#q::placeholder { color: var(--muted) }
 .parts li { display: flex; gap: 8px; align-items: center }
 .dot { flex: none; width: 20px; height: 20px; border-radius: 50%; color: #000; font: 800 11.5px/20px var(--body); text-align: center }
 .parts b { color: var(--cream); font-weight: 700 }
+.badge { font-size: 11.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; padding: 3px 8px; justify-self: start; border: 1px solid var(--line); color: var(--muted); background: var(--navy) }
+.badge[data-s="fix"] { color: var(--cream); background: var(--ruby); border-color: var(--ruby) }
+.badge[data-s="plan"] { color: var(--ink); background: #8fc3ff; border-color: #8fc3ff }
+.badge[data-s="ok"] { color: var(--cream); background: #2f7d4f; border-color: #2f7d4f }
+.badge[data-s="anim"] { color: var(--ink); background: var(--champ); border-color: var(--champ) }
+.badge[data-s="early"] { color: var(--champ); border-color: var(--champ) }
 .done { font-size: 11.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--ink); background: var(--champ); padding: 2px 7px; justify-self: start }
 .empty { color: var(--muted); padding: 30px 0 }
 .note { border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 8px }
@@ -85,7 +91,7 @@ footer { color: var(--muted); font-size: 14px; padding-top: 26px; max-width: 70c
     <li><b>Never split what moves as one</b><span>A horse and its rider that rock together stay one piece. A couple on one swing seat stays one piece. Hats, veils and feathers stay with their owner.</span></li>
     <li><b>Slow, steady loops</b><span>Gentle motor speed, small angles and seamless loops. Scrolling scenery is built from the real painted backdrop with the figures removed.</span></li>
   </ul>
-  <div class="key"><span><i></i>Moves (numbered, with an arrow)</span><span><i class="dim"></i>Stays still</span><span><b class="done">Animated now</b> already moving in the game</span></div>
+  <div class="key"><span><i></i>Moves (numbered, with an arrow)</span><span><i class="dim"></i>Stays still</span><span>Each piece shows where it stands: waiting for your review, changes requested, plan updated, approved, or animated in a build.</span></div>
 </section>
 
 <p class="banner"><b>Leave notes right on each piece.</b> Under every photo, tap “Looks right” or “Needs changes” and type what I'm missing, then tap Save. I read every note and reply under it.</p>
@@ -107,7 +113,7 @@ grid.innerHTML = DATA.map(d => `<article class="card" data-id="${d.id}" data-th=
   <img src="img/${d.id}.webp" alt="${esc(d.t)} with its moving parts outlined" loading="lazy" width="820" height="820">
   <div class="body">
     <div class="top"><h3>${esc(d.t)}</h3><span class="meta">${esc(d.m)} · ${d.y}</span></div>
-    ${d.done ? '<span class="done">Animated now</span>' : ''}
+    <span class="badge" data-s="new">Waiting for your review</span>
     <p class="mech">${esc(d.mech)}</p>
     <ul class="parts">${d.p.map((p, k) => `<li><span class="dot" style="background:${COLS[k % COLS.length]}">${k + 1}</span><span><b>${esc(p[0])}</b> ${esc(p[1])}</span></li>`).join('')}</ul>
     <div class="note" data-id="${d.id}">
@@ -117,20 +123,35 @@ grid.innerHTML = DATA.map(d => `<article class="card" data-id="${d.id}" data-th=
       <div class="reply" hidden></div>
     </div>
   </div></article>`).join('');
-const opts = [['All', -1], ['With notes', -2], ...THEMES.map((t, i) => [t, i])];
+const opts = [['All', -1], ['Needs my review', -3], ['Changes requested', -4], ['Animated', -5], ['With notes', -2], ...THEMES.map((t, i) => [t, i])];
 chips.innerHTML = opts.map(([t, i]) => `<button class="chip" type="button" data-th="${i}" aria-pressed="${i === -1}">${esc(t)}</button>`).join('');
 chips.addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; theme = +b.dataset.th;
   chips.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === b)); apply(); });
 q.addEventListener('input', apply);
 function apply() {
   const s = q.value.trim().toLowerCase(); let n = 0;
-  grid.querySelectorAll('.card').forEach(c => { const ok = (theme === -1 || (theme === -2 ? c.dataset.noted === '1' : +c.dataset.th === theme)) && (!s || c.dataset.s.includes(s)); c.hidden = !ok; if (ok) n++; });
+  grid.querySelectorAll('.card').forEach(c => { const ok = (theme === -1 || (theme === -2 ? c.dataset.noted === '1' : theme === -3 ? ['new', 'plan', 'early'].includes(c.dataset.st) : theme === -4 ? c.dataset.st === 'fix' : theme === -5 ? ['anim', 'early'].includes(c.dataset.st) : +c.dataset.th === theme)) && (!s || c.dataset.s.includes(s)); c.hidden = !ok; if (ok) n++; });
   document.getElementById('count').textContent = `Showing ${n} of ${DATA.length}`;
   document.getElementById('empty').hidden = n > 0;
 }
 apply();
 // Notes: one shared doc per piece in the "notes" collection.
-const NOTES = {}; let db = null;
+const NOTES = {}, STATUS = {}; let db = null;
+// Where each piece stands. STATUS rows are written by Claude: {state: 'plan'|'anim'|'early', build, at}.
+function standing(id) {
+  const n = NOTES[id] || {}, s = STATUS[id] || {}, newer = s.at && (!n.at || s.at > n.at);
+  if (s.state === 'anim' && (newer || n.status === 'ok')) return ['anim', 'Animated in build ' + (s.build || '')];
+  if (n.status === 'fix' && !newer) return ['fix', 'Changes requested'];
+  if (s.state === 'plan' && newer) return ['plan', 'Plan updated, please re-check'];
+  if (n.status === 'ok') return ['ok', 'Approved, animating next'];
+  if (s.state === 'early') return ['early', 'Animated before your review' + (s.build ? ' (build ' + s.build + ')' : '')];
+  return ['new', 'Waiting for your review'];
+}
+function badge(id) {
+  const card = grid.querySelector(`.card[data-id="${id}"]`); if (!card) return;
+  const [k, label] = standing(id), b = card.querySelector('.badge'); b.dataset.s = k; b.textContent = label; card.dataset.st = k;
+}
+DATA.forEach(d => badge(d.id));
 function paint(id) {
   const box = grid.querySelector(`.note[data-id="${id}"]`), n = NOTES[id] || {};
   if (!box) return;
@@ -139,7 +160,7 @@ function paint(id) {
   if (document.activeElement !== ta && !box.dataset.dirty) ta.value = n.text || '';
   const r = box.querySelector('.reply');
   r.hidden = !n.reply; r.textContent = ''; if (n.reply) { const b = document.createElement('b'); b.textContent = 'Claude: '; r.append(b, document.createTextNode(n.reply)); }
-  box.closest('.card').dataset.noted = (n.status || n.text) ? '1' : '';
+  box.closest('.card').dataset.noted = (n.status || n.text) ? '1' : ''; badge(id);
   if (n.at && !box.dataset.dirty) box.querySelector('.st').textContent = 'Saved';
 }
 function setDirty(box, on) { box.dataset.dirty = on ? '1' : ''; box.querySelector('.save').disabled = !db || !on; if (on) box.querySelector('.st').textContent = 'Not saved yet'; }
@@ -185,5 +206,10 @@ async function save(box) {
     snap.docChanges().forEach(c => { if (c.type === 'removed') { delete NOTES[c.doc.id]; paint(c.doc.id); } });
     apply();
   }, () => { clearTimeout(t); off('Notes are unavailable right now.'); });
+  db.collection('status').onSnapshot(snap => {
+    snap.docs.forEach(d => { STATUS[d.id] = d.data() || {}; badge(d.id); });
+    snap.docChanges().forEach(c => { if (c.type === 'removed') { delete STATUS[c.doc.id]; badge(c.doc.id); } });
+    apply();
+  }, () => {});
 })();
 </script>

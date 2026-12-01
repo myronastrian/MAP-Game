@@ -16,7 +16,7 @@ for i in ids:
     o = f'{OUT}/{i}.webp'
     if os.path.exists(o) and not sys.argv[1:]: continue
     im = rig.photo(i); h, w = im.shape[:2]
-    need_sam = any(m not in AREA | ROUND and (x1 - x0) * (y1 - y0) < 0.4 for _, x0, y0, x1, y1, m in parts)
+    need_sam = any(m not in AREA | ROUND and (x1 - x0) * (y1 - y0) < 0.4 for _, x0, y0, x1, y1, m, *_x in parts)
     if need_sam:
         if sam is None: sam = rig.Sam()
         sam.embed(cv2.cvtColor(im[:, :, :3], cv2.COLOR_BGR2RGB), f'{i}_{w}x{h}')
@@ -27,7 +27,7 @@ for i in ids:
     base = cv2.resize(rgb, (W, H), interpolation=cv2.INTER_AREA)
     dim = (base * 0.42).astype(np.uint8)
     out = dim.copy(); edges = []
-    for k, (lab, x0, y0, x1, y1, mot) in enumerate(parts):
+    for k, (lab, x0, y0, x1, y1, mot, *xtra) in enumerate(parts):
         m = np.zeros((H, W), np.uint8)
         bx = (int(x0 * W), int(y0 * H), int(x1 * W), int(y1 * H))
         if mot in ROUND:
@@ -35,9 +35,9 @@ for i in ids:
         elif mot in AREA or (x1 - x0) * (y1 - y0) >= 0.4:
             m[bx[1]:bx[3], bx[0]:bx[2]] = 255
         else:
-            mm = sam.mask([], [], (x0, y0, x1, y1))
+            mm = sam.mask(xtra[0] if xtra else [], [], (x0, y0, x1, y1))
             grp = lab.endswith('s') or ' and ' in lab or lab in ('couple', 'band', 'quartet', 'wedding party', 'tea party', 'crew', 'sword fight', 'back row', 'front row', 'bride and groom')
-            if grp:
+            if grp and not xtra:
                 n = int(min(5, max(2, round((x1 - x0) * w / ((y1 - y0) * h) * 2))))
                 for q in range(n): mm |= sam.mask([], [], (x0 + (x1 - x0) * q / n, y0, x0 + (x1 - x0) * (q + 1) / n, y1))
             mm = cv2.resize(mm, (W, H), interpolation=cv2.INTER_NEAREST)
