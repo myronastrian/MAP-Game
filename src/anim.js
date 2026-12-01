@@ -34,16 +34,25 @@ const ANIMS = {
 const Anim = {
   has(b) { return !!ANIMS[b.id]; },
   // light-weight puppets (spin / sway / twinkle only) need nothing but the piece's own photo
-  light(A) { return !A.base && !A.over && A.parts.every(p => !p.part); },
+  light(A) { return !A.base && !A.over && A.parts.every(p => !p.part && !p.img); },
   assets(b) {
     const A = ANIMS[b.id]; if (!A) return [];
     if (this.light(A)) return ['assets/hd/' + b.id + '.webp'].concat(A.lb ? [A.lb] : []);
     const out = ['assets/hd/' + b.id + '.webp']; if (A.base) out.push(A.base); if (A.over) out.push(A.over);
-    for (const p of A.parts) if (p.part) out.push(p.part);
+    for (const p of A.parts) { if (p.part) out.push(p.part); if (p.img) out.push(p.img); }
     return out;
   },
   preload(b) { Assets.preload(this.assets(b)); },
   ready(b) { const A = ANIMS[b.id]; if (A && this.light(A)) return !!(Assets.img('assets/hd/' + b.id + '.webp') || Assets.img('assets/b/' + b.id + '.webp')); return this.assets(b).every(a => Assets.img(a)); },
+  // the transform of a rigged part: its parent's motion first, then its own swing / bob / slide / turn about its pivot
+  joint(g, A, k, x, y, w, h, t, on) {
+    const p = A.parts[k]; if (p.parent != null) this.joint(g, A, p.parent, x, y, w, h, t, on);
+    if (!on) return;
+    const B = p.box, px = x + (p.px != null ? p.px : B[0] + B[2] / 2) * w, py = y + (p.py != null ? p.py : B[1] + B[3] / 2) * h, u = (t * (p.freq || 0.5) + (p.ph || 0)) * TAU;
+    const ang = (p.amp ? (p.off || 0) + Math.sin(u) * p.amp : 0) + (p.speed ? t * p.speed : 0);
+    const ddx = (p.slide || p.dx || 0) * w * Math.sin(u), ddy = (p.bob ? Math.sin(u + (p.bph || 0) * TAU) * p.bob : 0) * h + (p.dy || 0) * h * Math.sin(u);
+    g.translate(px + ddx, py + ddy); g.rotate(ang); g.translate(-px, -py);
+  },
   // draw the moving piece into the box (x, y, w, h); returns false if its photos aren't loaded yet
   draw(g, b, x, y, w, h, t, on = true) {
     const A = ANIMS[b.id]; if (!A || !this.ready(b)) return false;
@@ -73,6 +82,9 @@ const Anim = {
         p.pts.forEach((q, k) => { const v = 0.5 + 0.5 * Math.sin(t * (p.freq || 2) * TAU / 2 + k * 2.1), r = (p.r || 0.02) * w * (0.7 + 0.5 * v);
           const gr = g.createRadialGradient(x + q[0] * w, y + q[1] * h, 0, x + q[0] * w, y + q[1] * h, r); gr.addColorStop(0, `rgba(255,${p.col === 'red' ? 120 : 236},${p.col === 'red' ? 90 : 180},${0.55 * v})`); gr.addColorStop(1, 'rgba(255,220,160,0)'); g.fillStyle = gr; g.fillRect(x + q[0] * w - r, y + q[1] * h - r, 2 * r, 2 * r); });
         g.restore();
+      } else if (p.type === 'limb') {   // a real cut-out part (an arm, a head, a whole figure) moving on its joint, carried by its parent
+        const im2 = Assets.img(p.img); if (!im2) continue; const B = p.box;
+        g.save(); this.joint(g, A, A.parts.indexOf(p), x, y, w, h, t, on); g.drawImage(im2, x + B[0] * w, y + B[1] * h, B[2] * w, B[3] * h); g.restore();
       } else if (p.type === 'part') {   // a cut-out part turning, rocking or bobbing on the base
         g.save(); g.translate(cx, cy + dy); g.rotate(a); g.translate(-cx, -cy); g.drawImage(Assets.img(p.part), x, y, w, h); g.restore();
       } else if (p.type === 'smoke' && on) {   // puffs from a smokestack

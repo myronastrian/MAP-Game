@@ -1,10 +1,12 @@
 // Pollack’s Treasure Hunt — the main menu and the opening story (told visual-novel style, plays once, skippable).
 'use strict';
 function drawMichael(g, x, base, h, t, alpha = 1) {
-  const im = Assets.img('assets/m/suit.webp'); if (!im) return;
+  const im = Assets.img('assets/m/suit_hd.webp') || Assets.img('assets/m/suit.webp'); if (!im) return;
   const w = h * im.width / im.height, br = 1 + Math.sin(t * 1.4) * 0.004;
   g.save(); g.globalAlpha = alpha;
-  g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.ellipse(x, base, w * 0.55, 9, 0, 0, TAU); g.fill();
+  // a soft contact shadow, and a long one falling away from the spotlight
+  const sh = g.createRadialGradient(x, base, 2, x, base, w * 0.75); sh.addColorStop(0, 'rgba(0,0,0,.55)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = sh; g.save(); g.translate(x, base); g.scale(1, 0.16); g.translate(-x, -base); g.fillRect(x - w, base - w, w * 2, w * 2); g.restore();
   g.drawImage(im, x - w / 2, base - h * br, w, h * br);
   g.restore();
 }
@@ -74,7 +76,10 @@ const Menu = {
   pointer(type, x, y) { if (type !== 'down') return; if (this.panel) { for (let k = this.ui.length - 1; k >= 0; k--) { const u = this.ui[k]; if (x > u.x && x < u.x + u.w && y > u.y && y < u.y + u.h) { u.fn(); return; } } return; } for (let k = this.ui.length - 1; k >= 0; k--) { const u = this.ui[k]; if (x > u.x && x < u.x + u.w && y > u.y && y < u.y + u.h) { u.fn(); return; } } },
   draw(g) {
     this.ui = []; const t = this.t, n = Collection.count(), E = Theme.ease;
-    Theme.bg(g, t, 480, 96, { rayA: 0.55 });
+    const art = Assets.img('assets/art/menu.webp');
+    if (art) { const z = 1.02 + Math.sin(t * 0.08) * 0.01; Photo.cover(g, art, 0, 0, VW, VH, z, 0.5, 0.55); Theme.rays(g, 480, 96, t, 0.3); Theme.motes(g, t, 30);
+      const dk = g.createLinearGradient(0, 0, 0, VH); dk.addColorStop(0, 'rgba(5,8,18,.35)'); dk.addColorStop(0.5, 'rgba(5,8,18,.05)'); dk.addColorStop(1, 'rgba(5,8,18,.45)'); g.fillStyle = dk; g.fillRect(0, 0, VW, VH); Theme.vignette(g, 0.55); }
+    else Theme.bg(g, t, 480, 96, { rayA: 0.55 });
     // Michael, left, in his own spotlight
     const mIn = E.out((t - 0.2) / 0.9), mx = 158 - (1 - mIn) * 60;
     Theme.spot(g, 158, 500, 230, 0.75 * mIn);
@@ -85,12 +90,12 @@ const Menu = {
     g.globalAlpha = fIn;
     Theme.spot(g, fx, ft + 4, 220, 0.9);
     Theme.pedestal(g, fx, ft, 170, 196);
-    const r = drawPiece(g, this.feat, fx, ft + 2, 176, 134, !have, fIn);
-    if (!have) { g.globalAlpha = fIn; Theme.foil(g, '?', fx, ft - 60, 56, FONT.serif, 900); }
+    const r = drawPiece(g, this.feat, fx, ft + 2, 176, 134, false, fIn * (have ? 1 : 0.92));
+    if (!have) { g.fillStyle = `rgba(6,9,22,${0.28 * fIn})`; g.fillRect(fx - 98, ft - 150, 196, 150); }
     else { const im = Assets.img('assets/b/' + this.feat.b.id + '.webp'); if (im) { const pts = Show.glintPoints(im); g.save(); g.globalCompositeOperation = 'lighter'; for (let s = 0; s < 3; s++) { const ph = (t * 0.6 + s / 3) % 1, p = pts[Math.floor(rng(Math.floor(t * 0.6 + s / 3) * 13 + s)() * pts.length)]; if (p) glint(g, r.x + p[0] * r.w, r.y + p[1] * r.h, 5, Math.sin(ph * Math.PI)); } g.restore(); } }
     Theme.glass(g, fx, ft, 196, 150, t);
     g.globalAlpha = fIn;
-    Theme.label(g, fx, ft + 40, have ? this.feat.b.t : 'Still in the vault', have ? 'ON DISPLAY' : 'WIN A LEVEL TO OPEN IT');
+    Theme.label(g, fx, ft + 40, this.feat.b.t, have ? 'ON DISPLAY' : 'WAITING IN THE VAULT');
     g.globalAlpha = 1;
     // the title
     Theme.logo(g, 480, 100, t, 1, t);
@@ -139,7 +144,7 @@ const Story = {
     this.thenPlay = thenPlay; this.i = 0; this.t = 0; this.lt = 0; this.chars = 0; this.prev = -1; this.xf = 1; this.mPos = -260; this.out = 0;
     const pool = EXHIBITS.slice().sort(() => Math.random() - 0.5).slice(0, 8);
     this.parade = pool; pool.forEach(e => Assets.img('assets/b/' + e.b.id + '.webp'));
-    Assets.preload(['assets/m/suit.webp', 'assets/m/face.webp']); Photo.preload();
+    Assets.preload(['assets/art/classroom.webp', 'assets/m/suit_hd.webp', 'assets/m/face.webp']); Photo.preload();
     this.nextNote = Sfx.now() + 0.6; this.step = 0; this.whoosh();
   },
   line() { return STORY[this.i]; },
@@ -213,6 +218,17 @@ const Story = {
     // a pencil
     g.save(); g.translate(250, 420); g.rotate(-0.3); g.fillStyle = '#f2c230'; g.fillRect(-90, -6, 160, 12); g.fillStyle = '#e8b98a'; g.beginPath(); g.moveTo(70, -6); g.lineTo(92, 0); g.lineTo(70, 6); g.fill(); g.fillStyle = '#e88'; g.fillRect(-104, -6, 14, 12); g.restore();
     for (let s = 0; s < 18; s++) { const R = rng(s * 7 + 1), x = 200 + R() * 600, y = ((R() * 300 + t * (6 + R() * 6)) % 320); g.fillStyle = `rgba(255,230,180,${0.15 + 0.15 * Math.sin(t + s)})`; g.beginPath(); g.arc(x, y, 1 + R(), 0, TAU); g.fill(); }
+  },
+  // the report, handwritten onto the painted sheet of paper (mapped onto its corners)
+  paper(g, lt, teacher) {
+    const TL = [450, 325], TR = [796, 321], BL = [296, 537], W = 440, H = 280;
+    g.save(); g.transform((TR[0] - TL[0]) / W, (TR[1] - TL[1]) / W, (BL[0] - TL[0]) / H, (BL[1] - TL[1]) / H, TL[0], TL[1]);
+    const hand = (s, x, y, size, col, k) => { g.font = `italic 600 ${size}px ${FONT.book}`; g.fillStyle = col; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillText(s.slice(0, Math.floor(s.length * clamp(k, 0, 1))), x, y); };
+    const st = lt - (teacher ? 0 : CARD - 0.6);
+    hand('My Future', 60, 34, 32, '#1f2a5c', teacher ? 1 : st / 0.8);
+    ['1. Run my own company', '2. Collect lots of things', '3. A limousine', '4. A really big TV'].forEach((s, k) => hand(s, 60, 72 + k * 33, 26, '#26306a', teacher ? 1 : (st - 0.8 - k * 0.9) / 0.8));
+    if (teacher) { const k = clamp((lt - 0.5) / 1.6, 0, 1); hand('Dreams don’t always come true!', 66, 226, 27, '#c0262a', k); if (k >= 1) { g.strokeStyle = '#c0262a'; g.lineWidth = 2.5; g.beginPath(); g.ellipse(150, 98, 104, 18, 0, 0, TAU); g.stroke(); } }
+    g.restore();
   },
   notebook(g, lt, teacher) {
     const cx = 560, cy = 250, w = 440, h = 280, rot = -0.035;
@@ -372,7 +388,7 @@ const Story = {
     // the camera: a slow push in on every shot
     const z = 1 + Math.min(lt, 14) * 0.004, px = sc === 'world' || sc === 'keep' ? 600 : 480;
     g.save(); g.translate(px, 270); g.scale(z, z); g.translate(-px, -270);
-    if (sc === 'dream' || sc === 'teacher') { this.classroom(g, lt, t); this.notebook(g, lt, sc === 'teacher'); }
+    if (sc === 'dream' || sc === 'teacher') { const art = Assets.img('assets/art/classroom.webp'); if (art) { Photo.cover(g, art, 0, 0, VW, VH); this.paper(g, lt, sc === 'teacher'); } else { this.classroom(g, lt, t); this.notebook(g, lt, sc === 'teacher'); } }
     else if (sc === 'flea') this.flea(g, lt, t);
     else if (sc === 'keep') this.keep(g, lt, t);
     else if (sc === 'world') this.world(g, lt, t);
