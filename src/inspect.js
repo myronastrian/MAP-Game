@@ -66,15 +66,15 @@ const Inspect = {
   draw(g) {
     this.ui = []; const b = this.ex.b, F = this.fit(), w = F.w * this.z, h = F.h * this.z, x0 = this.cx - w / 2, y0 = this.cy - h / 2;
     // deep velvet behind, a soft pool of light
-    g.fillStyle = '#120507'; g.fillRect(-400, -400, VW + 800, VH + 800);
-    const bg = g.createRadialGradient(480, 290, 40, 480, 290, 620); bg.addColorStop(0, '#3a1016'); bg.addColorStop(0.6, '#1d070b'); bg.addColorStop(1, '#0b0304'); g.fillStyle = bg; g.fillRect(0, 0, VW, VH);
+    g.fillStyle = '#060914'; g.fillRect(-400, -400, VW + 800, VH + 800);
+    const bg = g.createRadialGradient(480, 290, 40, 480, 290, 620); bg.addColorStop(0, '#1c2a55'); bg.addColorStop(0.6, '#0e1530'); bg.addColorStop(1, '#05070f'); g.fillStyle = bg; g.fillRect(0, 0, VW, VH);
     if (!(Anim.has(b) && Anim.draw(g, b, x0, y0, w, h, this.t))) {
       const im = this.img();
       if (im) g.drawImage(im, x0, y0, w, h);
       else { const atlas = Assets.img('assets/atlas.webp'); if (atlas) { const r = atlasRect(b); g.drawImage(atlas, r[0], r[1], r[2], r[3], x0, y0, w, h); } }
     }
     // top bar: name and Close
-    const top = g.createLinearGradient(0, 0, 0, 70); top.addColorStop(0, 'rgba(8,2,3,.78)'); top.addColorStop(1, 'rgba(8,2,3,0)'); g.fillStyle = top; g.fillRect(0, 0, VW, 70);
+    const top = g.createLinearGradient(0, 0, 0, 70); top.addColorStop(0, 'rgba(4,6,14,.78)'); top.addColorStop(1, 'rgba(4,6,14,0)'); g.fillStyle = top; g.fillRect(0, 0, VW, 70);
     goldText(g, b.t, 480, 34, 22);
     grandButton(this.ui, g, VW - 86, 36, 'Close ✕', () => Game.closeInspect(), false, 0, 140);
     // zoom buttons
@@ -82,7 +82,7 @@ const Inspect = {
       g.globalAlpha = ok ? 1 : 0.35;
       g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(x + 1, 499, 27, 0, TAU); g.fill();
       g.fillStyle = goldFill(g, 470, 524); g.beginPath(); g.arc(x, 496, 26, 0, TAU); g.fill();
-      g.fillStyle = '#1a0d06'; g.beginPath(); g.arc(x, 496, 22.5, 0, TAU); g.fill();
+      g.fillStyle = '#0d1430'; g.beginPath(); g.arc(x, 496, 22.5, 0, TAU); g.fill();
       text(g, label, x, 498, 30, '#f3d888', 'center', 700); g.globalAlpha = 1;
       this.ui.push({ x: x - 34, y: 462, w: 68, h: 68, fn });
     };

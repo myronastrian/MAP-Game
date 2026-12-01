@@ -63,11 +63,32 @@ def masks_for(sam, i, P):
         if g > 0: m = cv2.dilate(m, np.ones((2 * g + 1, 2 * g + 1), np.uint8))
         elif g < 0: m = cv2.erode(m, np.ones((-2 * g + 1, -2 * g + 1), np.uint8))
         if 'clip' in p: c = np.zeros((h, w), np.uint8); x0, y0, x1, y1 = p['clip']; c[int(y0 * h):int(y1 * h), int(x0 * w):int(x1 * w)] = 255; m &= c
+        if p.get('spokes'):   # an open wheel: its rim, its hub, and the spokes found along every ray from the hub
+            ys, xs = np.nonzero(m); cx, cy = (xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2; r = (xs.max() - xs.min() + ys.max() - ys.min()) / 4
+            if 'wc' in p: cx, cy, r = p['wc'][0] * w, p['wc'][1] * h, p['wc'][2] * w
+            gray = cv2.cvtColor(im[:, :, :3], cv2.COLOR_BGR2GRAY).astype(np.float32); d = np.abs(gray - cv2.medianBlur(gray.astype(np.uint8), 21).astype(np.float32))
+            angs = np.arange(0, 360, 0.5); prof = []
+            for a in np.radians(angs):
+                rr = np.linspace(0.2 * r, 0.88 * r, 60); px = (cx + np.cos(a) * rr).astype(int).clip(0, w - 1); py = (cy + np.sin(a) * rr).astype(int).clip(0, h - 1); prof.append(np.median(d[py, px]))
+            prof = np.array(prof); sel_ = [k_ for k_ in range(len(angs)) if p.get('arange', (0, 360))[0] <= angs[k_] < p.get('arange', (0, 360))[1]]; thr = np.percentile(prof[sel_], p.get('pct', 70)); out_ = np.zeros((h, w), np.uint8)
+            for k_ in range(len(angs)):
+                win = prof[[(k_ + j) % len(angs) for j in range(-10, 11)]]
+                lo_, hi_ = p.get('arange', (0, 360))
+                if prof[k_] >= thr and prof[k_] == win.max() and lo_ <= angs[k_] < hi_:
+                    for a in ([np.radians(angs[k_])] + ([np.radians(angs[k_] + 180)] if 'arange' in p else [])):
+                        cv2.line(out_, (int(cx), int(cy)), (int(cx + np.cos(a) * r), int(cy + np.sin(a) * r)), 255, p.get('sw', 4))
+            cv2.circle(out_, (int(cx), int(cy)), int(r * p.get('rim', 0.05)) + 3, 255, -1); cv2.circle(out_, (int(cx), int(cy)), int(r - 2), 255, p.get('rw', 7))
+            m = out_
+        if p.get('thin'):   # open spokes / wire: only the pixels that stand out from the smooth background behind them
+            bgm = cv2.medianBlur(im[:, :, :3], 31); d = cv2.absdiff(im[:, :, :3], bgm).astype(np.int32).sum(2)
+            m &= ((d > p['thin']) * 255).astype(np.uint8); m = cv2.dilate(m, np.ones((3, 3), np.uint8))
+            n_, lab_, st_, _ = cv2.connectedComponentsWithStats(m)
+            if n_ > 1: big = st_[1:, cv2.CC_STAT_AREA].max(); m = np.isin(lab_, [k_ for k_ in range(1, n_) if st_[k_, cv2.CC_STAT_AREA] > big * 0.2]).astype(np.uint8) * 255
         m[~alpha] = 0
         # keep the blob(s) touching the prompt points only
         n, lab = cv2.connectedComponents(m)
         keep = {lab[min(h - 1, int(y * h)), min(w - 1, int(x * w))] for x, y in p.get('pts', [])} - {0}
-        if keep and not p.get('allblobs'): m = np.isin(lab, list(keep)).astype(np.uint8) * 255
+        if keep and not p.get('allblobs') and not p.get('thin'): m = np.isin(lab, list(keep)).astype(np.uint8) * 255
         ms[p.get('n', str(k))] = m
     for k, p in enumerate(P['parts']):   # a child's pixels belong to the child, not its parent
         for c in p.get('sub', []): ms[p.get('n', str(k))][ms[c] > 0] = 0
@@ -109,15 +130,24 @@ def build():
         parts = []
         fresh = os.path.exists(stamp) and open(stamp).read() == key
         ms = None if fresh else masks_for(sam, i, P)[1]
-        union = np.zeros((h, w), np.uint8)
+        ms_all = ms if ms is not None else (masks_for(sam, i, P)[1] if any(sp.get('holes_of') for sp in P.get('scroll', [])) else {})
+        union = np.zeros((h, w), np.uint8); wheel_u = np.zeros((h, w), np.uint8)
         for k, p in enumerate(P['parts']):
             n = p.get('n', str(k)); f = f'{R}/assets/anim/{i}_r{k}.webp'
             if not fresh:
                 m = ms[n]; union |= m
+                if 'wc' in p: wheel_u |= cv2.dilate(m, np.ones((7, 7), np.uint8))   # open wheels: clean a little wider, and no shadow
                 ys, xs = np.nonzero(m)
                 x0, y0, x1, y1 = max(0, xs.min() - 2), max(0, ys.min() - 2), min(w, xs.max() + 3), min(h, ys.max() + 3)
                 a = cv2.GaussianBlur(m, (3, 3), 0).astype(np.float32) / 255 * (im[:, :, 3].astype(np.float32) / 255)
                 rgba = im.copy(); rgba[:, :, 3] = (a * 255).astype(np.uint8)
+                if 'wc' in p and 'arange' in p:   # an open wheel: keep the clean top half, and make the bottom half by turning it round
+                    cx_, cy_ = p['wc'][0] * w, p['wc'][1] * h; rgba[int(cy_) + 1:, :, 3] = 0
+                    rot = cv2.warpAffine(rgba, cv2.getRotationMatrix2D((cx_, cy_), 180, 1), (w, h))
+                    al = rgba[:, :, 3:4].astype(np.float32) / 255; ar = rot[:, :, 3:4].astype(np.float32) / 255
+                    rgb_ = rgba[:, :, :3] * al + rot[:, :, :3] * ar * (1 - al); a2 = al + ar * (1 - al)
+                    rgba = np.dstack([(rgb_ / np.maximum(a2, 1e-3)).clip(0, 255), a2 * 255]).astype(np.uint8)
+                    ys, xs = np.nonzero(rgba[:, :, 3] > 4); x0, y0, x1, y1 = max(0, xs.min() - 2), max(0, ys.min() - 2), min(w, xs.max() + 3), min(h, ys.max() + 3)
                 cv2.imwrite(f, rgba[y0:y1, x0:x1], [cv2.IMWRITE_WEBP_QUALITY, 85])
                 json.dump([x0 / w, y0 / h, (x1 - x0) / w, (y1 - y0) / h], open(f + '.box', 'w'))
             box = json.load(open(f + '.box'))
@@ -128,13 +158,35 @@ def build():
             if 'parent' in p: q['parent'] = [pp.get('n', str(kk)) for kk, pp in enumerate(P['parts'])].index(p['parent'])
             parts.append(q)
         bf = f'{R}/assets/anim/{i}_rb.webp'
-        if not fresh:   # the base: the photo with every moving part painted out
-            hole = cv2.dilate(union, np.ones((9, 9), np.uint8)) & (im[:, :, 3] > 8).astype(np.uint8) * 255
+        if not fresh or not os.path.exists(bf):   # the base: the photo with every moving part painted out
+            hole = cv2.dilate(union & ~wheel_u, np.ones((9, 9), np.uint8)) & (im[:, :, 3] > 8).astype(np.uint8) * 255
             s = 0.5; small = cv2.resize(im[:, :, :3], None, fx=s, fy=s, interpolation=cv2.INTER_AREA); hs = cv2.resize(hole, (small.shape[1], small.shape[0]))
             fill = cv2.resize(cv2.inpaint(small, (hs > 0).astype(np.uint8) * 255, 9, cv2.INPAINT_TELEA), (w, h), interpolation=cv2.INTER_CUBIC)
+            hole |= wheel_u & (im[:, :, 3] > 8).astype(np.uint8) * 255
+            fill2 = cv2.inpaint(im[:, :, :3], wheel_u, 3, cv2.INPAINT_TELEA) if wheel_u.any() else None
             base = im.copy(); sel = hole > 0; base[sel, :3] = fill[sel]
-            hard = P.get('shade', 0.82); base[sel, :3] = (base[sel, :3].astype(np.float32) * hard).astype(np.uint8)   # a little shadow behind moving parts
+            if fill2 is not None: ws = wheel_u > 0; base[ws, :3] = fill2[ws]   # thin spokes: fill at full size, sharp
+            shade_m = sel & ~(wheel_u > 0); hard = P.get('shade', 0.82); base[shade_m, :3] = (base[shade_m, :3].astype(np.float32) * hard).astype(np.uint8)   # a little shadow behind moving parts
             cv2.imwrite(bf, base, [cv2.IMWRITE_WEBP_QUALITY, 82]); open(stamp, 'w').write(key)
+        base = cv2.imread(bf, cv2.IMREAD_UNCHANGED)
+        scrolls = []
+        for k, sp in enumerate(P.get('scroll', [])):   # a scrolling backdrop: the region, made into a seamless loop
+            x0, y0, x1, y1 = [int(round(v * d)) for v, d in zip(sp['rect'], (w, h, w, h))]
+            tex = base[y0:y1, x0:x1].copy()
+            if sp.get('holes'):   # things in front of the backdrop that must not scroll along with it
+                hm = np.zeros(tex.shape[:2], np.uint8)
+                for cx_, cy_, r_ in sp['holes']: cv2.circle(hm, (int(cx_ * w) - x0, int(cy_ * h) - y0), int(r_ * w), 255, -1)
+                for pp in P['parts']:
+                    if pp.get('n') in sp.get('holes_of', []): hm |= cv2.dilate(ms_all[pp['n']], np.ones((15, 15), np.uint8))[y0:y1, x0:x1]
+                tex[:, :, :3] = cv2.inpaint(tex[:, :, :3], hm, 7, cv2.INPAINT_TELEA)
+            tw = tex.shape[1]; fw = int(tw * sp.get('fade', 0.18))
+            a = np.linspace(0, 1, fw)[None, :, None]; loop = tex[:, :tw - fw].copy().astype(np.float32)
+            loop[:, :fw] = tex[:, :fw] * a + tex[:, tw - fw:] * (1 - a)
+            f = f'{R}/assets/anim/{i}_s{k}.webp'; cv2.imwrite(f, loop.clip(0, 255).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 84])
+            q = {'type': 'scroll', 'img': f'assets/anim/{i}_s{k}.webp', 'box': [x0 / w, y0 / h, (x1 - x0) / w, (y1 - y0) / h], 'tw': (tw - fw) / w, 'v': sp.get('v', 0.03)}
+            if 'r' in sp: q['r'] = sp['r']
+            scrolls.append(q)
+        parts = scrolls + [dict(q_, parent=q_['parent'] + len(scrolls)) if 'parent' in q_ else q_ for q_ in parts]
         e = {'name': P['name'], 'rig': 1, 'base': f'assets/anim/{i}_rb.webp', 'parts': parts}
         for k_ in ('tick', 'sound'):
             if k_ in P: e[k_] = P[k_]

@@ -82,6 +82,12 @@ const Anim = {
         p.pts.forEach((q, k) => { const v = 0.5 + 0.5 * Math.sin(t * (p.freq || 2) * TAU / 2 + k * 2.1), r = (p.r || 0.02) * w * (0.7 + 0.5 * v);
           const gr = g.createRadialGradient(x + q[0] * w, y + q[1] * h, 0, x + q[0] * w, y + q[1] * h, r); gr.addColorStop(0, `rgba(255,${p.col === 'red' ? 120 : 236},${p.col === 'red' ? 90 : 180},${0.55 * v})`); gr.addColorStop(1, 'rgba(255,220,160,0)'); g.fillStyle = gr; g.fillRect(x + q[0] * w - r, y + q[1] * h - r, 2 * r, 2 * r); });
         g.restore();
+      } else if (p.type === 'scroll') {   // a painted band that rolls past behind the figures (the machine's endless backdrop)
+        const im2 = Assets.img(p.img); if (!im2) continue; const B = p.box, bx = x + B[0] * w, by = y + B[1] * h, bw = B[2] * w, bh = B[3] * h, tw = p.tw * w;
+        g.save(); roundRect(g, bx, by, bw, bh, (p.r || 0) * w); g.clip();
+        const off = on ? ((t * p.v * w) % tw + tw) % tw : 0;
+        for (let sx = bx - tw + off; sx < bx + bw; sx += tw) g.drawImage(im2, sx, by, tw + 0.5, bh);
+        g.restore();
       } else if (p.type === 'limb') {   // a real cut-out part (an arm, a head, a whole figure) moving on its joint, carried by its parent
         const im2 = Assets.img(p.img); if (!im2) continue; const B = p.box;
         g.save(); this.joint(g, A, A.parts.indexOf(p), x, y, w, h, t, on); g.drawImage(im2, x + B[0] * w, y + B[1] * h, B[2] * w, B[3] * h); g.restore();
