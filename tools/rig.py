@@ -173,16 +173,17 @@ def build():
         scrolls = []
         for k, sp in enumerate(P.get('scroll', [])):   # a scrolling backdrop: the region, made into a seamless loop
             x0, y0, x1, y1 = [int(round(v * d)) for v, d in zip(sp['rect'], (w, h, w, h))]
-            tex = base[y0:y1, x0:x1].copy()
+            sx0, sx1 = [int(round(v * w)) for v in sp['src']] if sp.get('src') else (x0, x1)   # src: a clean strip of whole panels to tile
+            tex = base[y0:y1, sx0:sx1].copy()
             if sp.get('holes'):   # things in front of the backdrop that must not scroll along with it
                 hm = np.zeros(tex.shape[:2], np.uint8)
-                for cx_, cy_, r_ in sp['holes']: cv2.circle(hm, (int(cx_ * w) - x0, int(cy_ * h) - y0), int(r_ * w), 255, -1)
+                for cx_, cy_, r_ in sp['holes']: cv2.circle(hm, (int(cx_ * w) - sx0, int(cy_ * h) - y0), int(r_ * w), 255, -1)
                 for pp in P['parts']:
-                    if pp.get('n') in sp.get('holes_of', []): hm |= cv2.dilate(ms_all[pp['n']], np.ones((15, 15), np.uint8))[y0:y1, x0:x1]
+                    if pp.get('n') in sp.get('holes_of', []): hm |= cv2.dilate(ms_all[pp['n']], np.ones((15, 15), np.uint8))[y0:y1, sx0:sx1]
                 tex[:, :, :3] = cv2.inpaint(tex[:, :, :3], hm, 7, cv2.INPAINT_TELEA)
             tw = tex.shape[1]; fw = int(tw * sp.get('fade', 0.18))
-            a = np.linspace(0, 1, fw)[None, :, None]; loop = tex[:, :tw - fw].copy().astype(np.float32)
-            loop[:, :fw] = tex[:, :fw] * a + tex[:, tw - fw:] * (1 - a)
+            loop = tex[:, :tw - fw].copy().astype(np.float32)
+            if fw: a = np.linspace(0, 1, fw)[None, :, None]; loop[:, :fw] = tex[:, :fw] * a + tex[:, tw - fw:] * (1 - a)
             f = f'{PD}/{i}_s{k}.webp'; cv2.imwrite(f, loop.clip(0, 255).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 84])
             q = {'type': 'scroll', 'img': f'assets/anim/{i}_s{k}.webp', 'box': [x0 / w, y0 / h, (x1 - x0) / w, (y1 - y0) / h], 'tw': (tw - fw) / w, 'v': sp.get('v', 0.03)}
             if 'r' in sp: q['r'] = sp['r']
