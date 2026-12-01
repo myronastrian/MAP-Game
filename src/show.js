@@ -12,11 +12,11 @@ const Show = {
   i: 0, on: false, lit: 0.15, t: 0, sparks: [], pts: {}, nextNote: 0, step: 0, ui: [], burst: 0,
   enter(i) { this.i = i; this.reset(); },
   reset() { this.on = true; this.lit = 0.2; this.t = 0; this.sparks = []; this.step = 0; this.burst = 0.6; Sfx.motorOff(); this.nextNote = Sfx.now() + 0.7; this.preload(); },
-  ex() { return EXHIBITS[this.i]; },
-  preload() { for (const d of [0, 1, -1, 2]) { const e = EXHIBITS[(this.i + d + EXHIBITS.length) % EXHIBITS.length]; Assets.img('assets/b/' + e.b.id + '.webp'); } const b = this.ex().b; if (Anim.has(b)) Anim.preload(b); },
+  ex() { return Hub.list[this.i]; },
+  preload() { for (const d of [0, 1, -1, 2]) { const e = Hub.list[(this.i + d + Hub.list.length) % Hub.list.length]; Assets.img('assets/b/' + e.b.id + '.webp'); } const b = this.ex().b; if (Anim.has(b)) Anim.preload(b); },
   leave() { Sfx.motorOff(); },
   go(d) {   // step to the next piece you've collected
-    for (let k = 1; k <= EXHIBITS.length; k++) { const j = (this.i + d * k + EXHIBITS.length * k) % EXHIBITS.length; if (Collection.has(EXHIBITS[j])) { if (j !== this.i) { this.i = j; Sfx.page(); this.reset(); } return; } }
+    for (let k = 1; k <= Hub.list.length; k++) { const j = (this.i + d * k + Hub.list.length * k) % Hub.list.length; if (Collection.has(Hub.list[j])) { if (j !== this.i) { this.i = j; Sfx.page(); this.reset(); } return; } }
   },
   switchOn() { this.burst = 1; Sfx.bell(0, 0.6); },
   // bright, opaque points on the piece where glints can appear
@@ -109,7 +109,7 @@ const Show = {
     fl.slice(0, 4).forEach((ln, k) => { g.font = qf; g.fillStyle = 'rgba(244,234,214,.95)'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(ln, x + 66, yy + 35 + k * 17); });
     text(g, '\u2014 Michael Pollack', x + 66, yy + 37 + Math.min(4, fl.length) * 17, 11, 'rgba(240,207,115,.8)', 'left', 700);
     g.fillStyle = goldFill(g, y + h - 96, y + h - 80); star(g, x + 46, y + h - 86, 7);
-    text(g, `${Collection.count()} of ${EXHIBITS.length} collected`, x + 60, y + h - 85, 14, 'rgba(244,234,214,.92)', 'left', 700);
+    text(g, `${Collection.count()} of ${Hub.list.length} collected`, x + 60, y + h - 85, 14, 'rgba(244,234,214,.92)', 'left', 700);
     this.button(g, x + 70, y + h - 40, '‹ Back', () => this.go(-1), false, 0, 112);
     this.button(g, x + w - 70, y + h - 40, 'Next ›', () => this.go(1), false, 0, 112);
     if (ex.playable) { this.button(g, 200, 506, 'Look closer', () => Game.openInspect(ex), false, 0, 200); this.button(g, 452, 506, 'Open the case and fix it', () => Game.openCasey(), false, 0, 268); }

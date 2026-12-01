@@ -9,7 +9,7 @@ const Game = {
     Save.load(); Collection.init(); Sfx.muted = !!Save.data.muted; Input.init();
     this.canvas = document.getElementById('game'); this.g = this.canvas.getContext('2d');
     Assets.preload(['assets/atlas.webp']);
-    Hub.sel = clamp(Save.data.hubSel || 0, 0, EXHIBITS.length - 1); Hub.enter();
+    Hub.list = []; Hub.enter(EXHIBITS.find(e => e.b.id === Save.data.hubId));
     // first time: straight into the first puzzle. After that: open on the collection.
     Assets.preload(['assets/m/suit.webp', 'assets/m/face.webp']); Photo.preload();
     this.scene = 'menu'; Menu.enter();   // always opens on the main menu
@@ -62,7 +62,7 @@ const Game = {
   closeInspect() { this.go('show'); },
   toMenu() { Show.leave(); this.go('menu', () => Menu.enter()); },
   toCollection(ex) { Show.leave(); this.go('hub', () => Hub.enter(ex)); },
-  openShow(ex, from) { this.showFrom = from; Sfx.select(); this.go('show', () => Show.enter(EXHIBITS.indexOf(ex))); },
+  openShow(ex, from) { this.showFrom = from; Sfx.select(); this.go('show', () => Show.enter(Hub.list.indexOf(ex))); },
   backFromShow() {
     Show.leave(); const ex = Show.ex();
     if (this.showFrom === 'reveal') this.go('puzzle'); else this.go('hub', () => Hub.enter(ex));

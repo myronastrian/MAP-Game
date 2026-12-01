@@ -10,7 +10,7 @@ canvas#game{display:block;position:fixed;inset:0;touch-action:none}
 <script>
 // Pollack’s Treasure Hunt — core: constants, helpers, input (gamepad + keyboard + touch), save.
 'use strict';
-const BUILD_ID = 'OR-1201-1040';
+const BUILD_ID = 'OR-1201-0848';
 const VW = 960, VH = 540;            // logical view, 16:9 like a 1080p handheld
 const PX = 48;                       // pixels per metre (horizontal)
 const DEPTH = 0.78;                 // floor foreshortening
@@ -1067,6 +1067,20 @@ const Collection = {
   has(ex) { return !!Save.data.got[ex.b.id]; },
   count() { return Object.keys(Save.data.got).length; },
   nextLevel() { return Save.data.level; },
+  // the ways Michael can line up his collection; the choice is remembered
+  SORTS: [['m', 'M number'], ['y', 'Year'], ['az', 'A to Z'], ['za', 'Z to A'], ['got', 'Order unlocked']],
+  sortKey() { return this.SORTS.some(s => s[0] === Save.data.sort) ? Save.data.sort : 'm'; },
+  sorted(key = this.sortKey()) {
+    const mn = e => parseInt(String(e.b.m).replace(/\D+/g, ''), 10) || 9999, base = (a, b) => mn(a) - mn(b) || a.b.y - b.b.y;
+    const name = e => e.b.t.replace(/^(the|a|an)\s+/i, '').toLowerCase();
+    const L = EXHIBITS.slice();
+    if (key === 'y') L.sort((a, b) => a.b.y - b.b.y || base(a, b));
+    else if (key === 'az') L.sort((a, b) => name(a).localeCompare(name(b)));
+    else if (key === 'za') L.sort((a, b) => name(b).localeCompare(name(a)));
+    else if (key === 'got') { const g = e => Save.data.got[e.b.id] || 0; L.sort((a, b) => (!g(a) - !g(b)) || g(a) - g(b) || base(a, b)); }
+    else L.sort(base);
+    return L;
+  },
   allDone() { return this.count() >= EXHIBITS.length; },
   // the four choices for the current level (kept in the save, so closing the app doesn't reshuffle them)
   offer() {
@@ -1085,7 +1099,7 @@ const Collection = {
     return ids.map(id => EXHIBITS.find(e => e.b.id === id));
   },
   win(n) { if (n >= Save.data.level) Save.data.level = n + 1; delete Save.data.tries[n]; Save.data.choosing = 1; Save.write(); },
-  pick(ex) { Save.data.got[ex.b.id] = 1; delete Save.data.offer; delete Save.data.choosing; Save.write(); },
+  pick(ex) { Save.data.gotN = (Save.data.gotN || 1) + 1; Save.data.got[ex.b.id] = Save.data.gotN; delete Save.data.offer; delete Save.data.choosing; Save.write(); },
 };
 
 // ---------- drawing helpers shared by the collection screens ----------
@@ -1392,11 +1406,11 @@ const Show = {
   i: 0, on: false, lit: 0.15, t: 0, sparks: [], pts: {}, nextNote: 0, step: 0, ui: [], burst: 0,
   enter(i) { this.i = i; this.reset(); },
   reset() { this.on = true; this.lit = 0.2; this.t = 0; this.sparks = []; this.step = 0; this.burst = 0.6; Sfx.motorOff(); this.nextNote = Sfx.now() + 0.7; this.preload(); },
-  ex() { return EXHIBITS[this.i]; },
-  preload() { for (const d of [0, 1, -1, 2]) { const e = EXHIBITS[(this.i + d + EXHIBITS.length) % EXHIBITS.length]; Assets.img('assets/b/' + e.b.id + '.webp'); } const b = this.ex().b; if (Anim.has(b)) Anim.preload(b); },
+  ex() { return Hub.list[this.i]; },
+  preload() { for (const d of [0, 1, -1, 2]) { const e = Hub.list[(this.i + d + Hub.list.length) % Hub.list.length]; Assets.img('assets/b/' + e.b.id + '.webp'); } const b = this.ex().b; if (Anim.has(b)) Anim.preload(b); },
   leave() { Sfx.motorOff(); },
   go(d) {   // step to the next piece you've collected
-    for (let k = 1; k <= EXHIBITS.length; k++) { const j = (this.i + d * k + EXHIBITS.length * k) % EXHIBITS.length; if (Collection.has(EXHIBITS[j])) { if (j !== this.i) { this.i = j; Sfx.page(); this.reset(); } return; } }
+    for (let k = 1; k <= Hub.list.length; k++) { const j = (this.i + d * k + Hub.list.length * k) % Hub.list.length; if (Collection.has(Hub.list[j])) { if (j !== this.i) { this.i = j; Sfx.page(); this.reset(); } return; } }
   },
   switchOn() { this.burst = 1; Sfx.bell(0, 0.6); },
   // bright, opaque points on the piece where glints can appear
@@ -1489,7 +1503,7 @@ const Show = {
     fl.slice(0, 4).forEach((ln, k) => { g.font = qf; g.fillStyle = 'rgba(244,234,214,.95)'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(ln, x + 66, yy + 35 + k * 17); });
     text(g, '\u2014 Michael Pollack', x + 66, yy + 37 + Math.min(4, fl.length) * 17, 11, 'rgba(240,207,115,.8)', 'left', 700);
     g.fillStyle = goldFill(g, y + h - 96, y + h - 80); star(g, x + 46, y + h - 86, 7);
-    text(g, `${Collection.count()} of ${EXHIBITS.length} collected`, x + 60, y + h - 85, 14, 'rgba(244,234,214,.92)', 'left', 700);
+    text(g, `${Collection.count()} of ${Hub.list.length} collected`, x + 60, y + h - 85, 14, 'rgba(244,234,214,.92)', 'left', 700);
     this.button(g, x + 70, y + h - 40, '‹ Back', () => this.go(-1), false, 0, 112);
     this.button(g, x + w - 70, y + h - 40, 'Next ›', () => this.go(1), false, 0, 112);
     if (ex.playable) { this.button(g, 200, 506, 'Look closer', () => Game.openInspect(ex), false, 0, 200); this.button(g, 452, 506, 'Open the case and fix it', () => Game.openCasey(), false, 0, 268); }
@@ -2156,16 +2170,27 @@ const Puzzle = {
 // Collected pieces show their photo and story; the rest wait in silhouette until a level wins them.
 'use strict';
 const Hub = {
-  sel: 0, pos: 0, t: 0, ui: [], drag: null, nudge: 0, shake: 0, msg: null, msgT: 0,
+  list: EXHIBITS, sel: 0, pos: 0, t: 0, ui: [], drag: null, nudge: 0, shake: 0, msg: null, msgT: 0,
+  // line the shelf up in the chosen order, keeping the same piece in the spotlight
+  resort(keep) {
+    keep = keep || this.list[this.sel] || EXHIBITS.find(e => e.b.id === Save.data.hubId) || EXHIBITS[0];
+    this.list = Collection.sorted(); this.sel = Math.max(0, this.list.indexOf(keep));
+  },
+  cycleSort() {
+    const S = Collection.SORTS, k = S.findIndex(s => s[0] === Collection.sortKey());
+    Save.data.sort = S[(k + 1) % S.length][0]; Save.write();
+    const keep = this.list[this.sel]; this.resort(keep); this.pos = this.sel; Sfx.page(); this.preload();
+    this.msg = 'Sorted by ' + S[(k + 1) % S.length][1]; this.msgT = 1.6;
+  },
   enter(ex) {
-    if (ex) this.sel = EXHIBITS.indexOf(ex);
+    this.resort(ex);
     this.pos = this.sel; this.preload();
   },
-  ex() { return EXHIBITS[this.sel]; },
-  preload() { for (let d = -4; d <= 4; d++) { const e = EXHIBITS[this.sel + d]; if (e) Assets.img('assets/b/' + e.b.id + '.webp'); } },
+  ex() { return this.list[this.sel]; },
+  preload() { for (let d = -4; d <= 4; d++) { const e = this.list[this.sel + d]; if (e) Assets.img('assets/b/' + e.b.id + '.webp'); } },
   go(d) {
-    const n = clamp(this.sel + d, 0, EXHIBITS.length - 1); if (n === this.sel) { this.nudge = d * 0.25; return; }
-    this.sel = n; Sfx.page(); this.preload(); Save.data.hubSel = n;
+    const n = clamp(this.sel + d, 0, this.list.length - 1); if (n === this.sel) { this.nudge = d * 0.25; return; }
+    this.sel = n; Sfx.page(); this.preload(); Save.data.hubId = this.ex().b.id;
   },
   update(dt) {
     this.t += dt; this.shake = Math.max(0, this.shake - dt * 3); this.msgT -= dt;
@@ -2194,17 +2219,17 @@ const Hub = {
       if (y > 60 && y < 400) this.drag = { x0: x, p0: this.pos, moved: 0 };
     } else if (type === 'move' && this.drag) {
       const dx = x - this.drag.x0; this.drag.moved = Math.max(this.drag.moved, Math.abs(dx));
-      this.pos = clamp(this.drag.p0 - dx / 260, -0.4, EXHIBITS.length - 0.6);
+      this.pos = clamp(this.drag.p0 - dx / 260, -0.4, this.list.length - 0.6);
     } else if (type === 'up' && this.drag) {
       const D = this.drag; this.drag = null;
       if (D.moved < 10) {   // a tap: on the centre card opens it, on a side card brings it to the middle
         for (let k = Math.round(this.pos) - 3; k <= Math.round(this.pos) + 3; k++) {
-          if (!EXHIBITS[k]) continue; const c = this.card(k);
+          if (!this.list[k]) continue; const c = this.card(k);
           if (Math.abs(x - c.x) < c.w / 2 && Math.abs(y - c.y) < c.h / 2) { if (k === this.sel) this.activate(); else { this.sel = k; Sfx.page(); this.preload(); } return; }
         }
         return;
       }
-      const n = clamp(Math.round(this.pos), 0, EXHIBITS.length - 1); if (n !== this.sel) { this.sel = n; Sfx.page(); this.preload(); Save.data.hubSel = n; }
+      const n = clamp(Math.round(this.pos), 0, this.list.length - 1); if (n !== this.sel) { this.sel = n; Sfx.page(); this.preload(); Save.data.hubId = this.ex().b.id; }
     }
   },
   draw(g) {
@@ -2212,8 +2237,8 @@ const Hub = {
     g.drawImage(Photo.backdrop(0, 0.5), 0, 0, VW, VH);
     const n = Collection.count();
     Theme.foil(g, 'Michael Pollack\u2019s Collection', 480, 54, 30, FONT.serif, 900, 'italic', t); Theme.ornament(g, 480, 78, 240);
-    text(g, `${n} of ${EXHIBITS.length} Barangers collected`, 480, 96, 13, 'rgba(240,222,186,.8)', 'center', 700);
-    const lo = Math.max(0, Math.floor(this.pos) - 3), hi = Math.min(EXHIBITS.length - 1, Math.ceil(this.pos) + 3);
+    text(g, `${n} of ${this.list.length} Barangers collected`, 480, 96, 13, 'rgba(240,222,186,.8)', 'center', 700);
+    const lo = Math.max(0, Math.floor(this.pos) - 3), hi = Math.min(this.list.length - 1, Math.ceil(this.pos) + 3);
     const order = []; for (let k = lo; k <= hi; k++) order.push(k); order.sort((a, b) => Math.abs(b - this.pos) - Math.abs(a - this.pos));
     const settle = clamp(1 - Math.abs(this.pos - this.sel) * 2, 0, 1);
     Decor.spot(g, 480, 312, 330, 0.5 + 0.5 * settle);
@@ -2221,7 +2246,7 @@ const Hub = {
     Decor.dust(g, 480, 0, 312, 330, t);
     // arrows
     const arrow = (x, d) => {
-      const ok = d < 0 ? this.sel > 0 : this.sel < EXHIBITS.length - 1;
+      const ok = d < 0 ? this.sel > 0 : this.sel < this.list.length - 1;
       g.globalAlpha = ok ? 1 : 0.3;
       g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(x + 1, 214, 27, 0, TAU); g.fill();
       g.fillStyle = goldFill(g, 186, 240); g.beginPath(); g.arc(x, 211, 26, 0, TAU); g.fill();
@@ -2231,6 +2256,9 @@ const Hub = {
       this.ui.push({ x: x - 36, y: 175, w: 72, h: 72, fn: () => this.go(d) });
     };
     arrow(34, -1); arrow(VW - 34, 1);
+    // sort control: one big button that steps through the orders
+    const sk = Collection.SORTS.find(s => s[0] === Collection.sortKey())[1];
+    Theme.button(this.ui, g, 124, 100, 216, 46, 'Sort: ' + sk, () => this.cycleSort(), { t, size: 16 });
     const ex = this.ex(), have = Collection.has(ex);
     const k = 0.5 + 0.5 * Math.sin(t * 3), done = Collection.allDone();
     grandButton(this.ui, g, have ? 600 : 480, 498, done ? 'Play a round' : `Play level ${Collection.nextLevel() + 1}`, () => Game.playNext(), true, k, 232);
@@ -2238,11 +2266,11 @@ const Hub = {
     if (this.msgT > 0) { const a = clamp(this.msgT, 0, 1); g.globalAlpha = a; Decor.plaque(g, 480, 140, 380, 44, this.msg, null, 0.85); g.globalAlpha = 1; }
     // progress strip: one tick per piece, gold when collected
     const sx = 140, sw = 680, y = 530;
-    for (let i = 0; i < EXHIBITS.length; i++) { const x = sx + (i + 0.5) * sw / EXHIBITS.length; g.fillStyle = Collection.has(EXHIBITS[i]) ? '#f0cf73' : 'rgba(255,255,255,.13)'; g.fillRect(x - 1.1, y - 4, 2.2, 8); }
-    const mx = sx + (this.pos + 0.5) * sw / EXHIBITS.length; g.fillStyle = '#fff3c4'; g.beginPath(); g.moveTo(mx, y - 6); g.lineTo(mx - 5, y - 13); g.lineTo(mx + 5, y - 13); g.fill();
+    for (let i = 0; i < this.list.length; i++) { const x = sx + (i + 0.5) * sw / this.list.length; g.fillStyle = Collection.has(this.list[i]) ? '#f0cf73' : 'rgba(255,255,255,.13)'; g.fillRect(x - 1.1, y - 4, 2.2, 8); }
+    const mx = sx + (this.pos + 0.5) * sw / this.list.length; g.fillStyle = '#fff3c4'; g.beginPath(); g.moveTo(mx, y - 6); g.lineTo(mx - 5, y - 13); g.lineTo(mx + 5, y - 13); g.fill();
   },
   drawCard(g, k) {
-    const ex = EXHIBITS[k], c = this.card(k), have = Collection.has(ex), isSel = k === this.sel;
+    const ex = this.list[k], c = this.card(k), have = Collection.has(ex), isSel = k === this.sel;
     if (c.ad > 3.3) return;
     const sh = isSel ? Math.sin(this.t * 40) * this.shake * 6 : 0, x = c.x + sh;
     const pw = Math.max(240 * c.sc, 110), ph = 112 * c.sc + 22;
@@ -3123,7 +3151,7 @@ const Game = {
     Save.load(); Collection.init(); Sfx.muted = !!Save.data.muted; Input.init();
     this.canvas = document.getElementById('game'); this.g = this.canvas.getContext('2d');
     Assets.preload(['assets/atlas.webp']);
-    Hub.sel = clamp(Save.data.hubSel || 0, 0, EXHIBITS.length - 1); Hub.enter();
+    Hub.list = []; Hub.enter(EXHIBITS.find(e => e.b.id === Save.data.hubId));
     // first time: straight into the first puzzle. After that: open on the collection.
     Assets.preload(['assets/m/suit.webp', 'assets/m/face.webp']); Photo.preload();
     this.scene = 'menu'; Menu.enter();   // always opens on the main menu
@@ -3176,7 +3204,7 @@ const Game = {
   closeInspect() { this.go('show'); },
   toMenu() { Show.leave(); this.go('menu', () => Menu.enter()); },
   toCollection(ex) { Show.leave(); this.go('hub', () => Hub.enter(ex)); },
-  openShow(ex, from) { this.showFrom = from; Sfx.select(); this.go('show', () => Show.enter(EXHIBITS.indexOf(ex))); },
+  openShow(ex, from) { this.showFrom = from; Sfx.select(); this.go('show', () => Show.enter(Hub.list.indexOf(ex))); },
   backFromShow() {
     Show.leave(); const ex = Show.ex();
     if (this.showFrom === 'reveal') this.go('puzzle'); else this.go('hub', () => Hub.enter(ex));

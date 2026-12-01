@@ -2,16 +2,27 @@
 // Collected pieces show their photo and story; the rest wait in silhouette until a level wins them.
 'use strict';
 const Hub = {
-  sel: 0, pos: 0, t: 0, ui: [], drag: null, nudge: 0, shake: 0, msg: null, msgT: 0,
+  list: EXHIBITS, sel: 0, pos: 0, t: 0, ui: [], drag: null, nudge: 0, shake: 0, msg: null, msgT: 0,
+  // line the shelf up in the chosen order, keeping the same piece in the spotlight
+  resort(keep) {
+    keep = keep || this.list[this.sel] || EXHIBITS.find(e => e.b.id === Save.data.hubId) || EXHIBITS[0];
+    this.list = Collection.sorted(); this.sel = Math.max(0, this.list.indexOf(keep));
+  },
+  cycleSort() {
+    const S = Collection.SORTS, k = S.findIndex(s => s[0] === Collection.sortKey());
+    Save.data.sort = S[(k + 1) % S.length][0]; Save.write();
+    const keep = this.list[this.sel]; this.resort(keep); this.pos = this.sel; Sfx.page(); this.preload();
+    this.msg = 'Sorted by ' + S[(k + 1) % S.length][1]; this.msgT = 1.6;
+  },
   enter(ex) {
-    if (ex) this.sel = EXHIBITS.indexOf(ex);
+    this.resort(ex);
     this.pos = this.sel; this.preload();
   },
-  ex() { return EXHIBITS[this.sel]; },
-  preload() { for (let d = -4; d <= 4; d++) { const e = EXHIBITS[this.sel + d]; if (e) Assets.img('assets/b/' + e.b.id + '.webp'); } },
+  ex() { return this.list[this.sel]; },
+  preload() { for (let d = -4; d <= 4; d++) { const e = this.list[this.sel + d]; if (e) Assets.img('assets/b/' + e.b.id + '.webp'); } },
   go(d) {
-    const n = clamp(this.sel + d, 0, EXHIBITS.length - 1); if (n === this.sel) { this.nudge = d * 0.25; return; }
-    this.sel = n; Sfx.page(); this.preload(); Save.data.hubSel = n;
+    const n = clamp(this.sel + d, 0, this.list.length - 1); if (n === this.sel) { this.nudge = d * 0.25; return; }
+    this.sel = n; Sfx.page(); this.preload(); Save.data.hubId = this.ex().b.id;
   },
   update(dt) {
     this.t += dt; this.shake = Math.max(0, this.shake - dt * 3); this.msgT -= dt;
@@ -40,17 +51,17 @@ const Hub = {
       if (y > 60 && y < 400) this.drag = { x0: x, p0: this.pos, moved: 0 };
     } else if (type === 'move' && this.drag) {
       const dx = x - this.drag.x0; this.drag.moved = Math.max(this.drag.moved, Math.abs(dx));
-      this.pos = clamp(this.drag.p0 - dx / 260, -0.4, EXHIBITS.length - 0.6);
+      this.pos = clamp(this.drag.p0 - dx / 260, -0.4, this.list.length - 0.6);
     } else if (type === 'up' && this.drag) {
       const D = this.drag; this.drag = null;
       if (D.moved < 10) {   // a tap: on the centre card opens it, on a side card brings it to the middle
         for (let k = Math.round(this.pos) - 3; k <= Math.round(this.pos) + 3; k++) {
-          if (!EXHIBITS[k]) continue; const c = this.card(k);
+          if (!this.list[k]) continue; const c = this.card(k);
           if (Math.abs(x - c.x) < c.w / 2 && Math.abs(y - c.y) < c.h / 2) { if (k === this.sel) this.activate(); else { this.sel = k; Sfx.page(); this.preload(); } return; }
         }
         return;
       }
-      const n = clamp(Math.round(this.pos), 0, EXHIBITS.length - 1); if (n !== this.sel) { this.sel = n; Sfx.page(); this.preload(); Save.data.hubSel = n; }
+      const n = clamp(Math.round(this.pos), 0, this.list.length - 1); if (n !== this.sel) { this.sel = n; Sfx.page(); this.preload(); Save.data.hubId = this.ex().b.id; }
     }
   },
   draw(g) {
@@ -58,8 +69,8 @@ const Hub = {
     g.drawImage(Photo.backdrop(0, 0.5), 0, 0, VW, VH);
     const n = Collection.count();
     Theme.foil(g, 'Michael Pollack\u2019s Collection', 480, 54, 30, FONT.serif, 900, 'italic', t); Theme.ornament(g, 480, 78, 240);
-    text(g, `${n} of ${EXHIBITS.length} Barangers collected`, 480, 96, 13, 'rgba(240,222,186,.8)', 'center', 700);
-    const lo = Math.max(0, Math.floor(this.pos) - 3), hi = Math.min(EXHIBITS.length - 1, Math.ceil(this.pos) + 3);
+    text(g, `${n} of ${this.list.length} Barangers collected`, 480, 96, 13, 'rgba(240,222,186,.8)', 'center', 700);
+    const lo = Math.max(0, Math.floor(this.pos) - 3), hi = Math.min(this.list.length - 1, Math.ceil(this.pos) + 3);
     const order = []; for (let k = lo; k <= hi; k++) order.push(k); order.sort((a, b) => Math.abs(b - this.pos) - Math.abs(a - this.pos));
     const settle = clamp(1 - Math.abs(this.pos - this.sel) * 2, 0, 1);
     Decor.spot(g, 480, 312, 330, 0.5 + 0.5 * settle);
@@ -67,7 +78,7 @@ const Hub = {
     Decor.dust(g, 480, 0, 312, 330, t);
     // arrows
     const arrow = (x, d) => {
-      const ok = d < 0 ? this.sel > 0 : this.sel < EXHIBITS.length - 1;
+      const ok = d < 0 ? this.sel > 0 : this.sel < this.list.length - 1;
       g.globalAlpha = ok ? 1 : 0.3;
       g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(x + 1, 214, 27, 0, TAU); g.fill();
       g.fillStyle = goldFill(g, 186, 240); g.beginPath(); g.arc(x, 211, 26, 0, TAU); g.fill();
@@ -77,6 +88,9 @@ const Hub = {
       this.ui.push({ x: x - 36, y: 175, w: 72, h: 72, fn: () => this.go(d) });
     };
     arrow(34, -1); arrow(VW - 34, 1);
+    // sort control: one big button that steps through the orders
+    const sk = Collection.SORTS.find(s => s[0] === Collection.sortKey())[1];
+    Theme.button(this.ui, g, 124, 100, 216, 46, 'Sort: ' + sk, () => this.cycleSort(), { t, size: 16 });
     const ex = this.ex(), have = Collection.has(ex);
     const k = 0.5 + 0.5 * Math.sin(t * 3), done = Collection.allDone();
     grandButton(this.ui, g, have ? 600 : 480, 498, done ? 'Play a round' : `Play level ${Collection.nextLevel() + 1}`, () => Game.playNext(), true, k, 232);
@@ -84,11 +98,11 @@ const Hub = {
     if (this.msgT > 0) { const a = clamp(this.msgT, 0, 1); g.globalAlpha = a; Decor.plaque(g, 480, 140, 380, 44, this.msg, null, 0.85); g.globalAlpha = 1; }
     // progress strip: one tick per piece, gold when collected
     const sx = 140, sw = 680, y = 530;
-    for (let i = 0; i < EXHIBITS.length; i++) { const x = sx + (i + 0.5) * sw / EXHIBITS.length; g.fillStyle = Collection.has(EXHIBITS[i]) ? '#f0cf73' : 'rgba(255,255,255,.13)'; g.fillRect(x - 1.1, y - 4, 2.2, 8); }
-    const mx = sx + (this.pos + 0.5) * sw / EXHIBITS.length; g.fillStyle = '#fff3c4'; g.beginPath(); g.moveTo(mx, y - 6); g.lineTo(mx - 5, y - 13); g.lineTo(mx + 5, y - 13); g.fill();
+    for (let i = 0; i < this.list.length; i++) { const x = sx + (i + 0.5) * sw / this.list.length; g.fillStyle = Collection.has(this.list[i]) ? '#f0cf73' : 'rgba(255,255,255,.13)'; g.fillRect(x - 1.1, y - 4, 2.2, 8); }
+    const mx = sx + (this.pos + 0.5) * sw / this.list.length; g.fillStyle = '#fff3c4'; g.beginPath(); g.moveTo(mx, y - 6); g.lineTo(mx - 5, y - 13); g.lineTo(mx + 5, y - 13); g.fill();
   },
   drawCard(g, k) {
-    const ex = EXHIBITS[k], c = this.card(k), have = Collection.has(ex), isSel = k === this.sel;
+    const ex = this.list[k], c = this.card(k), have = Collection.has(ex), isSel = k === this.sel;
     if (c.ad > 3.3) return;
     const sh = isSel ? Math.sin(this.t * 40) * this.shake * 6 : 0, x = c.x + sh;
     const pw = Math.max(240 * c.sc, 110), ph = 112 * c.sc + 22;

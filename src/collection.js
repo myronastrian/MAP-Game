@@ -25,6 +25,20 @@ const Collection = {
   has(ex) { return !!Save.data.got[ex.b.id]; },
   count() { return Object.keys(Save.data.got).length; },
   nextLevel() { return Save.data.level; },
+  // the ways Michael can line up his collection; the choice is remembered
+  SORTS: [['m', 'M number'], ['y', 'Year'], ['az', 'A to Z'], ['za', 'Z to A'], ['got', 'Order unlocked']],
+  sortKey() { return this.SORTS.some(s => s[0] === Save.data.sort) ? Save.data.sort : 'm'; },
+  sorted(key = this.sortKey()) {
+    const mn = e => parseInt(String(e.b.m).replace(/\D+/g, ''), 10) || 9999, base = (a, b) => mn(a) - mn(b) || a.b.y - b.b.y;
+    const name = e => e.b.t.replace(/^(the|a|an)\s+/i, '').toLowerCase();
+    const L = EXHIBITS.slice();
+    if (key === 'y') L.sort((a, b) => a.b.y - b.b.y || base(a, b));
+    else if (key === 'az') L.sort((a, b) => name(a).localeCompare(name(b)));
+    else if (key === 'za') L.sort((a, b) => name(b).localeCompare(name(a)));
+    else if (key === 'got') { const g = e => Save.data.got[e.b.id] || 0; L.sort((a, b) => (!g(a) - !g(b)) || g(a) - g(b) || base(a, b)); }
+    else L.sort(base);
+    return L;
+  },
   allDone() { return this.count() >= EXHIBITS.length; },
   // the four choices for the current level (kept in the save, so closing the app doesn't reshuffle them)
   offer() {
@@ -43,7 +57,7 @@ const Collection = {
     return ids.map(id => EXHIBITS.find(e => e.b.id === id));
   },
   win(n) { if (n >= Save.data.level) Save.data.level = n + 1; delete Save.data.tries[n]; Save.data.choosing = 1; Save.write(); },
-  pick(ex) { Save.data.got[ex.b.id] = 1; delete Save.data.offer; delete Save.data.choosing; Save.write(); },
+  pick(ex) { Save.data.gotN = (Save.data.gotN || 1) + 1; Save.data.got[ex.b.id] = Save.data.gotN; delete Save.data.offer; delete Save.data.choosing; Save.write(); },
 };
 
 // ---------- drawing helpers shared by the collection screens ----------
