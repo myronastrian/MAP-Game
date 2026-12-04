@@ -135,14 +135,10 @@ const Puzzle = {
     const room = Assets.img(MUS('room' + (this.lvl % ROOMS) + '_soft')); this.boardPhoto = !!room;
     if (room) {
       Photo.cover(g, room, 0, 0, VW, VH, 1.04);
-      g.globalCompositeOperation = 'color'; g.fillStyle = '#22325f'; g.fillRect(0, 0, VW, VH); g.globalCompositeOperation = 'source-over'; g.fillStyle = 'rgba(6,9,22,.5)'; g.fillRect(0, 0, VW, VH);
+      g.globalCompositeOperation = 'color'; g.fillStyle = '#1a2340'; g.fillRect(0, 0, VW, VH); g.globalCompositeOperation = 'source-over'; g.fillStyle = 'rgba(5,7,16,.58)'; g.fillRect(0, 0, VW, VH);
     } else {   // until the photo has loaded: polished walnut
       const bg = g.createLinearGradient(0, 0, VW, VH); bg.addColorStop(0, '#1c2a55'); bg.addColorStop(0.5, '#121b38'); bg.addColorStop(1, '#080c18'); g.fillStyle = bg; g.fillRect(0, 0, VW, VH);
     }
-    g.globalAlpha = 0.5; g.fillStyle = g.createPattern(Theme.fans(), 'repeat'); g.save(); g.scale(0.5, 0.5); g.fillRect(0, 0, VW * 2, VH * 2); g.restore(); g.globalAlpha = 1;
-    g.strokeStyle = goldFill(g, 0, VH); g.lineWidth = 2.5; Theme.deco(g, 6, 6, VW - 12, VH - 12, 22); g.stroke();
-    g.strokeStyle = 'rgba(233,207,142,.3)'; g.lineWidth = 1; Theme.deco(g, 12, 12, VW - 24, VH - 24, 18); g.stroke();
-    for (const [x, y] of [[8, 8], [VW - 8, 8], [8, VH - 8], [VW - 8, VH - 8]]) { g.fillStyle = goldFill(g, y - 8, y + 8); g.beginPath(); g.moveTo(x, y - 8); g.lineTo(x + 8, y); g.lineTo(x, y + 8); g.lineTo(x - 8, y); g.closePath(); g.fill(); }
     const lamp = g.createRadialGradient(this.center.x, this.center.y - 80, 40, this.center.x, this.center.y, 640); lamp.addColorStop(0, 'rgba(255,210,150,.12)'); lamp.addColorStop(0.5, 'rgba(0,0,0,0)'); lamp.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = lamp; g.fillRect(0, 0, VW, VH);
     // the groove: brass rails with a velvet channel
     const P = this.path, line = (w, s) => { g.lineWidth = w; g.strokeStyle = s; g.lineJoin = g.lineCap = 'round'; g.beginPath(); P.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); };
@@ -518,7 +514,7 @@ const Puzzle = {
       const a = w.t < 0.15 ? w.t / 0.15 : clamp((1.5 - w.t) / 0.5, 0, 1), sz = w.big ? 60 : w.big2 ? 34 : w.small ? 18 : 28;
       const pop = w.t < 0.15 ? 0.6 + 0.4 * (w.t / 0.15) + Math.sin(w.t / 0.15 * Math.PI) * 0.15 : 1;
       g.save(); g.globalAlpha = a; g.translate(w.x, w.y - w.t * (w.small ? 40 : 26)); g.scale(pop, pop);
-      g.lineWidth = w.big ? 7 : 4; g.strokeStyle = 'rgba(40,16,4,.9)'; g.font = `700 ${sz}px ${w.small ? '"Nunito", system-ui' : '"Cormorant Garamond", Georgia, serif'}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineWidth = w.big ? 7 : 4; g.strokeStyle = 'rgba(40,16,4,.9)'; g.font = `700 ${sz}px ${w.small ? '"Inter", system-ui' : '"Cormorant Garamond", Georgia, serif'}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.strokeText(w.s, 0, 0); g.fillStyle = w.small ? '#fff7dc' : goldFill(g, -sz / 2, sz / 2); g.fillText(w.s, 0, 0); g.restore();
     }
     g.restore();
@@ -526,13 +522,16 @@ const Puzzle = {
     this.drawHeader(g);
     if (this.intro > 0 && this.state !== 'lost') {   // the room this level is played in
       const a = Math.min(1, this.intro / 0.4, (2.6 - this.intro) / 0.3), y = 270 - (1 - a) * 20;
-      g.save(); g.globalAlpha = a; Theme.panel(g, 480 - 235, y - 54, 470, 108, { c: 18 });
-      Theme.foil(g, `Level ${this.lvl + 1}`, 480, y - 18, 38, FONT.serif, 900, 'italic'); text(g, ROOM_NAMES[this.lvl % ROOMS] || '', 480, y + 22, 18, '#fbefd3', 'center', 700, 'serif'); g.restore();
+      g.save(); g.globalAlpha = a; const sw = 300 + 140 * Theme.ease.expo(1 - (this.intro - 1.8) / 0.8);
+      Theme.panel(g, 480 - sw / 2, y - 58, sw, 116, { r: 20 });
+      Theme.kicker(g, 'NOW PLAYING', 480, y - 34, 11, UI.gold, 'center', 3);
+      Theme.foil(g, `Level ${this.lvl + 1}`, 480, y - 2, 40, FONT.display, 700);
+      text(g, ROOM_NAMES[this.lvl % ROOMS] || '', 480, y + 34, 15, UI.dim, 'center', 600); g.restore();
     }
     if (this.slowT > 0 || this.backT > 0) {
       const lbl = this.backT > 0 ? 'Reversing' : 'Slowed down', frac = this.backT > 0 ? this.backT / 2.6 : this.slowT / 7;
-      g.fillStyle = 'rgba(8,12,28,.85)'; roundRect(g, 400, 72, 160, 24, 12); g.fill(); g.fillStyle = POWERS[this.backT > 0 ? 'back' : 'slow'].col; roundRect(g, 406, 89, 148 * frac, 3, 1.5); g.fill();
-      text(g, lbl, 480, 82, 13, '#fbefd3', 'center', 700);
+      g.fillStyle = 'rgba(12,16,30,.86)'; Theme.rr(g, 400, 76, 160, 26, 13); g.fill(); g.strokeStyle = UI.line; g.lineWidth = 1; g.stroke(); g.fillStyle = POWERS[this.backT > 0 ? 'back' : 'slow'].col; roundRect(g, 412, 96, 136 * frac, 2.5, 1.25); g.fill();
+      text(g, lbl, 480, 87, 12.5, UI.text, 'center', 600);
     }
     if (this.firstShot && this.lvl === 0 && this.state !== 'lost') this.banner(g, IS_TOUCH || Input.lastDevice === 'touch' ? 'Tap where you want the jewel to go.  Match 3 of a kind!' : 'Click where you want the jewel to go.  Match 3 of a kind!', 500);
     else if (this.stateT < 3 && this.state === 'play' && this.tries > 0) this.banner(g, 'A little slower this time. You’ve got this!', 360);
@@ -540,28 +539,34 @@ const Puzzle = {
     if (this.state === 'lost' && !this.balls.length) { this.state = 'retry'; this.stateT = 0; }
     if (this.state === 'retry') this.drawRetry(g);
   },
-  banner(g, msg, w) { const y = this.center.y > 400 ? 106 : 514; g.fillStyle = 'rgba(8,12,28,.9)'; roundRect(g, 480 - w / 2, y - 17, w, 34, 17); g.fill(); g.strokeStyle = 'rgba(240,200,110,.45)'; g.lineWidth = 1; roundRect(g, 480 - w / 2, y - 17, w, 34, 17); g.stroke(); text(g, msg, 480, y, 15, '#fbefd3', 'center', 700); },
+  banner(g, msg, w) { const y = this.center.y > 400 ? 106 : 514; g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 16; g.shadowOffsetY = 4; g.fillStyle = 'rgba(12,16,30,.9)'; Theme.rr(g, 480 - w / 2, y - 18, w, 36, 18); g.fill(); g.restore(); g.strokeStyle = 'rgba(242,196,90,.45)'; g.lineWidth = 1; Theme.rr(g, 480 - w / 2 + 0.5, y - 17.5, w - 1, 35, 17.5); g.stroke(); text(g, msg, 480, y + 0.5, 14.5, UI.text, 'center', 600); },
   drawHeader(g) {
-    // a gilt cartouche at the top centre: level, score and the pieces this level wins
-    const w = 300, x0 = 480 - w / 2, y0 = 6, h = 56;
-    g.fillStyle = 'rgba(0,0,0,.45)'; roundRect(g, x0 + 2, y0 + 4, w, h, 12); g.fill();
-    g.fillStyle = goldFill(g, y0, y0 + h); roundRect(g, x0, y0, w, h, 12); g.fill();
-    g.fillStyle = '#0d1430'; roundRect(g, x0 + 3, y0 + 3, w - 6, h - 6, 10); g.fill();
-    goldText(g, `Level ${this.lvl + 1}`, x0 + 58, y0 + 20, 20);
-    text(g, Math.round(this.shownScore).toLocaleString(), x0 + 58, y0 + 41, 14, 'rgba(244,234,214,.9)', 'center', 700);
-    g.fillStyle = 'rgba(240,200,110,.35)'; g.fillRect(x0 + 112, y0 + 10, 1, h - 20);
+    // a frosted-glass bar at the top centre: level, score, and the four pieces this level can win
+    const n = this.prizes.length, w = 214 + n * 46, x0 = 480 - w / 2, y0 = 12, h = 52;
+    g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 18; g.shadowOffsetY = 5; g.fillStyle = 'rgba(12,16,30,.84)'; Theme.rr(g, x0, y0, w, h, 16); g.fill(); g.restore();
+    g.strokeStyle = UI.lineHi; g.lineWidth = 1; Theme.rr(g, x0 + 0.5, y0 + 0.5, w - 1, h - 1, 16); g.stroke();
+    Theme.kicker(g, 'LEVEL', x0 + 44, y0 + 16, 9, UI.gold, 'center', 2.4);
+    text(g, String(this.lvl + 1), x0 + 44, y0 + 35, 21, UI.text, 'center', 700, 'display');
+    g.fillStyle = UI.line; g.fillRect(x0 + 84, y0 + 11, 1, h - 22);
+    Theme.kicker(g, 'SCORE', x0 + 136, y0 + 16, 9, UI.gold, 'center', 2.4);
+    text(g, Math.round(this.shownScore).toLocaleString(), x0 + 136, y0 + 35, 18, UI.text, 'center', 700, 'display');
+    g.fillStyle = UI.line; if (n) g.fillRect(x0 + 188, y0 + 11, 1, h - 22);
     this.prizes.forEach((e, k) => {
-      const cx = x0 + 144 + k * 42, vg = g.createLinearGradient(0, y0 + 8, 0, y0 + h - 8); vg.addColorStop(0, '#d8c39a'); vg.addColorStop(1, '#9c8460');
-      g.fillStyle = vg; roundRect(g, cx - 19, y0 + 9, 38, h - 18, 4); g.fill();
-      drawPiece(g, e, cx, y0 + h - 11, 34, 34, true);
+      const cx = x0 + 222 + k * 46;
+      g.fillStyle = 'rgba(255,255,255,.06)'; Theme.rr(g, cx - 20, y0 + 8, 40, h - 16, 8); g.fill();
+      g.strokeStyle = 'rgba(242,196,90,.28)'; g.lineWidth = 1; Theme.rr(g, cx - 19.5, y0 + 8.5, 39, h - 17, 8); g.stroke();
+      drawPiece(g, e, cx, y0 + h - 11, 32, 30, true);
     });
   },
   drawRetry(g) {
-    g.fillStyle = 'rgba(4,6,14,.65)'; g.fillRect(0, 0, VW, VH);
-    Theme.panel(g, 300, 170, 360, 196, { c: 18 });
-    Theme.foil(g, 'So close!', 480, 214, 36, FONT.serif, 900, 'italic');
-    text(g, 'Let’s try again. It’ll go a little slower.', 480, 254, 16, 'rgba(244,234,214,.9)', 'center', 600);
-    grandButton(this.ui, g, 480, 312, 'Try again', () => { Sfx.select(); this.start(this.lvl); }, true, 0.5 + 0.5 * Math.sin(this.t * 3));
+    const a = Theme.ease.out(this.stateT / 0.35); g.fillStyle = `rgba(4,6,12,${0.62 * a})`; g.fillRect(0, 0, VW, VH);
+    g.save(); g.globalAlpha = a; g.translate(480, 268); const z = 0.94 + 0.06 * Theme.ease.back(this.stateT / 0.4); g.scale(z, z); g.translate(-480, -268);
+    Theme.panel(g, 290, 160, 380, 216, { r: 22 });
+    Theme.kicker(g, 'LEVEL ' + (this.lvl + 1), 480, 194, 11, UI.gold, 'center', 3);
+    Theme.foil(g, 'So close!', 480, 228, 38, FONT.display, 700);
+    text(g, 'Let’s try again. It’ll go a little slower.', 480, 268, 15, UI.dim, 'center', 500);
+    Theme.button(this.ui, g, 480, 324, 240, 54, 'Try again', () => { Sfx.select(); this.start(this.lvl); }, { main: true, t: this.t, icon: 'restart', size: 18 });
+    g.restore();
   },
 
   // ---------- the choice: four silhouettes on plinths; Michael picks the one he wants ----------
@@ -604,8 +609,11 @@ const Puzzle = {
   drawReveal(g) {
     const R = this.reveal, t = this.t, done = !!R.chosen && R.ct > 0.9, none = !this.prizes.length;
     g.drawImage(Photo.backdrop(2, 0.6), 0, 0, VW, VH);
-    goldText(g, none ? 'Every piece is in your collection!' : R.chosen ? 'New in your collection!' : 'Choose one for your collection', 480, 64, none ? 34 : 38);
-    if (!R.chosen && !none) text(g, 'Tap the one you want', 480, 98, 15, 'rgba(244,234,214,.85)', 'center', 600);
+    { const ta = Theme.ease.out(R.t / 0.5); g.save(); g.globalAlpha = ta; g.translate(0, (1 - ta) * -10);
+      Theme.pill(g, 480, 36, none ? 'COMPLETE' : R.chosen ? 'UNLOCKED' : 'LEVEL ' + (this.lvl + 1) + ' COMPLETE', { size: 10.5, track: 2.4 });
+      Theme.foil(g, none ? 'Every piece is in your collection!' : R.chosen ? 'New in your collection!' : 'Choose one for your collection', 480, 74, none ? 32 : 36, FONT.display, 700);
+      if (!R.chosen && !none) text(g, 'Tap the one you want', 480, 106, 14, UI.dim, 'center', 500);
+      g.restore(); }
     const L = this.revealLayout(), f = R.chosen ? Math.max(0, 1 - R.ct / 1.2) : 0;
     L.forEach((p, i) => { if (p.alpha > 0.02) Decor.spot(g, p.cx, p.base, p.mw + 30, (R.chosen ? (p.me ? 0.9 + f : 0.5) : 0.45 + (i === R.hi ? 0.4 : 0.15 * Math.sin(t * 2 + i))) * p.alpha); });
     L.forEach((p, i) => {
@@ -617,7 +625,7 @@ const Puzzle = {
       const bob = R.chosen ? 0 : Math.sin(t * 2 + i * 1.3) * 2, lit = p.me;
       const r = drawPiece(g, p.e, p.cx, p.base + 2 + bob, p.mw, p.mh, !lit, p.alpha); g.globalAlpha = p.alpha;
       if (!lit) goldText(g, '?', p.cx, p.base - p.mh * 0.4 + bob, 54);
-      if (!R.chosen && i === R.hi) { g.strokeStyle = 'rgba(255,230,160,.7)'; g.lineWidth = 2; roundRect(g, r.x - 8, r.y - 8, r.w + 16, r.h + 16, 8); g.stroke(); }
+      if (!R.chosen && i === R.hi) { g.save(); g.shadowColor = 'rgba(242,196,90,.8)'; g.shadowBlur = 14; g.strokeStyle = 'rgba(255,224,150,.9)'; g.lineWidth = 2; Theme.rr(g, r.x - 10, r.y - 10, r.w + 20, r.h + 20, 14); g.stroke(); g.restore(); }
       if (lit && f > 0) { g.save(); g.globalCompositeOperation = 'lighter'; for (let s = 0; s < 10; s++) { const a = s * TAU / 10 + t * 1.5; glint(g, p.cx + Math.cos(a) * p.mw * 0.45 * (1.3 - f), p.base - p.mh * 0.5 + Math.sin(a) * p.mh * 0.45 * (1.3 - f), 4 + f * 8, f); } g.restore(); }
       if (lit && done) Decor.plaque(g, p.cx, p.base + 52, 300, 52, p.e.b.t, `Baranger Studios · ${p.e.b.m} · ${p.e.b.y}`, 0.9);
       g.restore();
@@ -626,7 +634,7 @@ const Puzzle = {
       const k = 0.5 + 0.5 * Math.sin(t * 3);
       grandButton(this.ui, g, 604, 494, Collection.allDone() ? 'Play a round' : `Play level ${Collection.nextLevel() + 1}`, () => Game.playNext(), true, k, 240);
       grandButton(this.ui, g, 356, 494, 'See my collection', () => Game.toCollection(R.chosen || undefined), false, 0, 240);
-      if (R.chosen) text(g, 'Tap it to take a closer look', 480, 446, 14, 'rgba(240,220,180,.75)', 'center', 600);
+      if (R.chosen) text(g, 'Tap it to take a closer look', 480, 446, 13, UI.dim, 'center', 500);
     }
     // Michael, in the corner, helping you choose
     if (!none) {

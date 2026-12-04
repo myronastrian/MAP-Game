@@ -686,14 +686,14 @@ const CaseyScene = {
     else if (this.done) btn('Back to collection', 488, 42, () => Game.backToGallery());
     // status tag at the top
     const st = this.statusLine();
-    g.font = '700 19px "Nunito", system-ui, sans-serif';
+    g.font = '700 19px "Inter", system-ui, sans-serif';
     const tw = Math.min(640, g.measureText(st).width + 36);
     g.fillStyle = 'rgba(244,236,218,.95)'; roundRect(g, 480 - tw / 2, 22, tw, 34, 17); g.fill();
     text(g, st, 480, 40, 19, '#2a2118', 'center', 700);
     // hint bubble
     if (this.hintText && this.hintT > 0) {
       this.hintT -= 1 / 60;
-      g.font = '600 17px "Nunito", system-ui, sans-serif';
+      g.font = '600 17px "Inter", system-ui, sans-serif';
       const hw = Math.min(700, g.measureText(this.hintText).width + 40);
       g.fillStyle = 'rgba(46,74,55,.96)'; roundRect(g, 480 - hw / 2, 64, hw, 32, 16); g.fill();
       text(g, this.hintText, 480, 81, 17, '#eaf3e6', 'center', 600);
@@ -701,10 +701,10 @@ const CaseyScene = {
     // Michael's line (subtitle)
     if (this.line) {
       const a = Math.min(1, this.lineT * 2);
-      g.globalAlpha = a; g.font = 'italic 600 19px "Nunito", system-ui, sans-serif';
+      g.globalAlpha = a; g.font = 'italic 600 19px "Inter", system-ui, sans-serif';
       const lw = g.measureText(this.line).width + 40;
       g.fillStyle = 'rgba(15,12,9,.82)'; roundRect(g, 480 - lw / 2, 296, lw, 34, 8); g.fill();
-      g.font = 'italic 600 19px "Nunito", system-ui, sans-serif'; g.fillStyle = '#f4e8cf'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('“' + this.line + '”', 480, 314);
+      g.font = 'italic 600 19px "Inter", system-ui, sans-serif'; g.fillStyle = '#f4e8cf'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('“' + this.line + '”', 480, 314);
       g.globalAlpha = 1;
     }
     // finished: offer the way back, plus replay

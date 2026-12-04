@@ -116,33 +116,26 @@ const Game = {
   hudHit(x, y) { for (const b of this.hud) if (x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) return b; return null; },
   drawHud(g) {
     this.hud = [];
+    // HUD chips: frosted-glass pills with a line icon
     const chip = (x, y, w, h, label, fn, icon) => {
       this.hud.push({ x: x - 6, y: y - 6, w: w + 12, h: h + 12, fn });
       const P = this.press, pr = P && performance.now() - P.at < 180 && P.x > x - 6 && P.x < x + w + 6 && P.y > y - 6 && P.y < y + h + 6;
-      if (pr) { g.save(); g.translate(x + w / 2, y + h / 2); g.scale(0.94, 0.94); g.translate(-x - w / 2, -y - h / 2); }
-      g.fillStyle = 'rgba(0,0,0,.45)'; Theme.deco(g, x + 1, y + 4, w, h, 10); g.fill();
-      g.fillStyle = goldFill(g, y, y + h); Theme.deco(g, x, y, w, h, 10); g.fill();
-      const lq = g.createLinearGradient(0, y, 0, y + h); lq.addColorStop(0, '#1f2d5a'); lq.addColorStop(1, '#0b1128'); g.fillStyle = lq; Theme.deco(g, x + 2.5, y + 2.5, w - 5, h - 5, 9); g.fill();
-      g.strokeStyle = 'rgba(233,207,142,.35)'; g.lineWidth = 1; Theme.deco(g, x + 6, y + 6, w - 12, h - 12, 7); g.stroke();
-      if (pr) g.restore();
-      if (icon) icon(x + 22, y + h / 2);
-      text(g, label, x + (icon ? 40 : w / 2), y + h / 2 + 1, 17, CREAM, icon ? 'left' : 'center', 800);
+      const hv = Input.lastDevice === 'mouse' && this.mx > x && this.mx < x + w && this.my > y && this.my < y + h;
+      g.save(); if (pr) { g.translate(x + w / 2, y + h / 2); g.scale(0.94, 0.94); g.translate(-x - w / 2, -y - h / 2); }
+      g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 14; g.shadowOffsetY = 4; g.fillStyle = hv ? 'rgba(40,50,82,.92)' : 'rgba(14,18,34,.78)'; Theme.rr(g, x, y, w, h, h / 2); g.fill(); g.restore();
+      g.strokeStyle = hv ? 'rgba(242,196,90,.7)' : UI.lineHi; g.lineWidth = 1; Theme.rr(g, x + 0.5, y + 0.5, w - 1, h - 1, h / 2); g.stroke();
+      Theme.icon(g, icon, x + 22, y + h / 2, 17, UI.text);
+      text(g, label, x + 40, y + h / 2 + 0.5, 16, UI.text, 'left', 600);
+      g.restore();
     };
     const muted = Save.data.muted;
-    const speaker = (cx, cy) => {
-      g.fillStyle = '#f6efe0'; g.beginPath(); g.moveTo(cx - 9, cy - 4); g.lineTo(cx - 4, cy - 4); g.lineTo(cx + 2, cy - 9); g.lineTo(cx + 2, cy + 9); g.lineTo(cx - 4, cy + 4); g.lineTo(cx - 9, cy + 4); g.fill();
-      g.strokeStyle = '#f6efe0'; g.lineWidth = 2;
-      if (muted) { g.beginPath(); g.moveTo(cx + 6, cy - 5); g.lineTo(cx + 13, cy + 5); g.moveTo(cx + 13, cy - 5); g.lineTo(cx + 6, cy + 5); g.stroke(); }
-      else { g.beginPath(); g.arc(cx + 3, cy, 6, -0.8, 0.8); g.stroke(); g.beginPath(); g.arc(cx + 3, cy, 11, -0.8, 0.8); g.stroke(); }
-    };
-    const back = (cx, cy) => { g.strokeStyle = '#f6efe0'; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); g.moveTo(cx + 4, cy - 8); g.lineTo(cx - 4, cy); g.lineTo(cx + 4, cy + 8); g.stroke(); };
     const s = this.scene;
     if (s === 'story' || s === 'inspect') return;   // these draw their own buttons
-    if (s === 'puzzle' && Puzzle.state !== 'reveal') chip(14, 14, 130, 42, 'Menu', () => this.toMenu(), back);
-    else if (s === 'hub') chip(14, 14, 130, 42, 'Menu', () => this.toMenu(), back);
-    else if (s === 'show') chip(14, 14, 168, 42, this.showFrom === 'reveal' ? 'Back' : 'Collection', () => this.backFromShow(), back);
-    else if (s === 'casey') chip(14, 14, 150, 42, 'Back', () => this.backToGallery(), back);
-    chip(VW - 136, 14, 122, 42, muted ? 'Muted' : 'Sound', () => this.toggleSound(), speaker);
+    if (s === 'puzzle' && Puzzle.state !== 'reveal') chip(16, 16, 112, 40, 'Menu', () => this.toMenu(), 'back');
+    else if (s === 'hub') chip(16, 16, 112, 40, 'Menu', () => this.toMenu(), 'back');
+    else if (s === 'show') chip(16, 16, this.showFrom === 'reveal' ? 104 : 148, 40, this.showFrom === 'reveal' ? 'Back' : 'Collection', () => this.backFromShow(), 'back');
+    else if (s === 'casey') chip(16, 16, 104, 40, 'Back', () => this.backToGallery(), 'back');
+    chip(VW - 128, 16, 112, 40, muted ? 'Muted' : 'Sound', () => this.toggleSound(), muted ? 'mute' : 'sound');
   },
 
   // ---------- render ----------

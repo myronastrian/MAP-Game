@@ -136,7 +136,7 @@ function keyHintLabel(label) {
 // Prompt like "(A) Inspect"
 function prompt(g, label, words, x, y, align = 'left') {
   const k = keyHintLabel(label);
-  g.font = '700 20px "Nunito", system-ui, sans-serif';
+  g.font = '700 20px "Inter", system-ui, sans-serif';
   const tw = g.measureText(words).width;
   const kw = k ? (g.font = '700 14px system-ui', g.measureText(k).width + 14) : 26;
   const w = kw + 10 + tw + 24, h = 40;

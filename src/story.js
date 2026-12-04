@@ -45,73 +45,79 @@ const Menu = {
     this.code = '';
   },
   drawSettings(g) {
-    const t = this.t; g.fillStyle = 'rgba(4,6,14,.78)'; g.fillRect(0, 0, VW, VH);
+    const t = this.t; g.fillStyle = 'rgba(4,6,12,.72)'; g.fillRect(0, 0, VW, VH);
     this.ui = [{ x: 0, y: 0, w: VW, h: VH, fn: () => {} }];   // swallow taps outside the panel
-    Theme.panel(g, 170, 40, 620, 460, { c: 22 });
-    Theme.foil(g, 'Settings', 480, 82, 38, FONT.serif, 900, 'italic'); Theme.ornament(g, 480, 112, 220);
-    // sound
+    Theme.panel(g, 180, 52, 600, 436, { r: 24 });
+    text(g, 'Settings', 222, 96, 26, UI.text, 'left', 700, 'display');
+    Theme.roundButton(this.ui, g, 738, 94, 20, 'close', () => this.closePanel());
+    g.fillStyle = UI.line; g.fillRect(204, 126, 552, 1);
+    // left column: sound and the story
     const muted = !!Save.data.muted;
-    text(g, 'Sound', 300, 140, 20, '#fbefd3', 'center', 700);
-    grandButton(this.ui, g, 300, 186, muted ? 'Sound is off' : 'Sound is on', () => { Game.toggleSound(); }, !muted, 0, 210);
-    grandButton(this.ui, g, 300, 256, 'Watch the Story', () => { this.panel = null; Game.playStory(false); }, false, 0, 210);
-    grandButton(this.ui, g, 300, 326, 'Close', () => this.closePanel(), true, 0.5 + 0.5 * Math.sin(t * 3), 210);
-    // secret code keypad
-    g.fillStyle = 'rgba(240,200,110,.3)'; g.fillRect(420, 120, 1, 300);
-    text(g, 'Secret code', 630, 120, 18, '#fbefd3', 'center', 700);
+    Theme.kicker(g, 'AUDIO', 222, 152, 10, UI.gold, 'left', 2.4);
+    Theme.button(this.ui, g, 320, 192, 200, 50, muted ? 'Sound is off' : 'Sound is on', () => { Game.toggleSound(); }, { icon: muted ? 'mute' : 'sound', size: 16, main: !muted, t });
+    Theme.kicker(g, 'STORY', 222, 248, 10, UI.gold, 'left', 2.4);
+    Theme.button(this.ui, g, 320, 288, 200, 50, 'Watch the story', () => { this.panel = null; Game.playStory(false); }, { icon: 'film', size: 16 });
+    Theme.button(this.ui, g, 320, 432, 200, 50, 'Done', () => this.closePanel(), { size: 16, main: true, t });
+    // right column: the secret code keypad
+    g.fillStyle = UI.line; g.fillRect(450, 146, 1, 316);
+    Theme.kicker(g, 'SECRET CODE', 616, 152, 10, UI.gold, 'center', 2.4);
     const sh = Math.sin(t * 50) * this.codeShake * 8;
-    for (let k = 0; k < 4; k++) { const x = 576 + k * 36 + sh; g.fillStyle = '#0a1024'; roundRect(g, x - 15, 140, 30, 38, 6); g.fill(); g.strokeStyle = goldFill(g, 140, 178); g.lineWidth = 2; roundRect(g, x - 15, 140, 30, 38, 6); g.stroke(); if (k < this.code.length) { g.fillStyle = '#f0cf73'; g.beginPath(); g.arc(x, 159, 6, 0, TAU); g.fill(); } }
+    for (let k = 0; k < 4; k++) { const x = 562 + k * 36 + sh; g.fillStyle = 'rgba(255,255,255,.06)'; Theme.rr(g, x - 14, 168, 28, 34, 8); g.fill(); g.strokeStyle = k === this.code.length ? 'rgba(242,196,90,.8)' : UI.lineHi; g.lineWidth = 1; Theme.rr(g, x - 13.5, 168.5, 27, 33, 8); g.stroke(); if (k < this.code.length) { g.fillStyle = UI.gold; g.beginPath(); g.arc(x, 185, 5, 0, TAU); g.fill(); } }
     const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '\u2190', '0', ''];
     keys.forEach((kk, i) => {
-      if (!kk) return; const x = 570 + (i % 3) * 60 - 0, y = 214 + Math.floor(i / 3) * 52;
-      const P = Game.press, pr = P && performance.now() - P.at < 160 && Math.abs(P.x - x) < 26 && Math.abs(P.y - y) < 22;
+      if (!kk) return; const x = 556 + (i % 3) * 60, y = 240 + Math.floor(i / 3) * 56;
+      const P = Game.press, pr = P && performance.now() - P.at < 160 && Math.abs(P.x - x) < 26 && Math.abs(P.y - y) < 24;
+      const hv = Input.lastDevice === 'mouse' && Math.hypot(Game.mx - x, Game.my - y) < 23;
       g.save(); g.translate(x, y); if (pr) g.scale(0.9, 0.9);
-      g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(1, 3, 23, 0, TAU); g.fill();
-      g.fillStyle = goldFill(g, -23, 23); g.beginPath(); g.arc(0, 0, 23, 0, TAU); g.fill();
-      const lq = g.createLinearGradient(0, -20, 0, 20); lq.addColorStop(0, '#22336a'); lq.addColorStop(1, '#0b1128'); g.fillStyle = lq; g.beginPath(); g.arc(0, 0, 19.5, 0, TAU); g.fill();
-      goldText(g, kk, 0, 1, 22, 'center', 700, 'ui'); g.restore();
-      this.ui.push({ x: x - 27, y: y - 24, w: 54, h: 48, fn: () => { if (kk === '\u2190') this.code = this.code.slice(0, -1); else this.digit(kk); } });
+      g.fillStyle = pr ? 'rgba(242,196,90,.3)' : hv ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.07)'; g.beginPath(); g.arc(0, 0, 23, 0, TAU); g.fill();
+      g.strokeStyle = hv ? 'rgba(242,196,90,.6)' : UI.line; g.lineWidth = 1; g.stroke();
+      if (kk === '\u2190') Theme.icon(g, 'back', 0, 0, 18, UI.text); else text(g, kk, 0, 1, 21, UI.text, 'center', 600, 'display');
+      g.restore();
+      this.ui.push({ x: x - 28, y: y - 26, w: 56, h: 52, fn: () => { if (kk === '\u2190') this.code = this.code.slice(0, -1); else this.digit(kk); } });
     });
-    if (this.codeT > 0) { g.globalAlpha = clamp(this.codeT, 0, 1); text(g, this.codeMsg, 480, 470, 17, this.codeMsg.startsWith('Every') ? '#ffe7a8' : '#ffb3a8', 'center', 700); g.globalAlpha = 1; }
+    if (this.codeT > 0) { g.globalAlpha = clamp(this.codeT, 0, 1); text(g, this.codeMsg, 616, 466, 13.5, this.codeMsg.startsWith('Every') ? UI.goldHi : '#ff9a8a', 'center', 600); g.globalAlpha = 1; }
   },
   pointer(type, x, y) { if (type !== 'down') return; if (this.panel) { for (let k = this.ui.length - 1; k >= 0; k--) { const u = this.ui[k]; if (x > u.x && x < u.x + u.w && y > u.y && y < u.y + u.h) { u.fn(); return; } } return; } for (let k = this.ui.length - 1; k >= 0; k--) { const u = this.ui[k]; if (x > u.x && x < u.x + u.w && y > u.y && y < u.y + u.h) { u.fn(); return; } } },
   draw(g) {
     this.ui = []; const t = this.t, n = Collection.count(), E = Theme.ease;
     const art = Assets.img('assets/art/menu.webp');
-    if (art) { const z = 1.02 + Math.sin(t * 0.08) * 0.01; Photo.cover(g, art, 0, 0, VW, VH, z, 0.5, 0.55); Theme.rays(g, 480, 96, t, 0.3); Theme.motes(g, t, 30);
-      const dk = g.createLinearGradient(0, 0, 0, VH); dk.addColorStop(0, 'rgba(5,8,18,.35)'); dk.addColorStop(0.5, 'rgba(5,8,18,.05)'); dk.addColorStop(1, 'rgba(5,8,18,.45)'); g.fillStyle = dk; g.fillRect(0, 0, VW, VH); Theme.vignette(g, 0.55); }
+    if (art) { const z = 1.03 + Math.sin(t * 0.08) * 0.01; Photo.cover(g, art, 0, 0, VW, VH, z, 0.5, 0.55);
+      const dk = g.createLinearGradient(0, 0, 0, VH); dk.addColorStop(0, 'rgba(5,7,14,.55)'); dk.addColorStop(0.45, 'rgba(5,7,14,.28)'); dk.addColorStop(1, 'rgba(5,7,14,.7)'); g.fillStyle = dk; g.fillRect(0, 0, VW, VH);
+      const cc = g.createRadialGradient(480, 300, 60, 480, 300, 300); cc.addColorStop(0, 'rgba(5,7,14,.45)'); cc.addColorStop(1, 'rgba(5,7,14,0)'); g.fillStyle = cc; g.fillRect(0, 0, VW, VH);
+      Theme.rays(g, 480, 96, t, 0.5); Theme.motes(g, t, 26); Theme.vignette(g, 0.6); }
     else Theme.bg(g, t, 480, 96, { rayA: 0.55 });
     // Michael, left, in his own spotlight
     const mIn = E.out((t - 0.2) / 0.9), mx = 158 - (1 - mIn) * 60;
-    Theme.spot(g, 158, 500, 230, 0.75 * mIn);
     drawMichael(g, mx, 500, 410, t, mIn);
     Theme.nameplate(g, 158, 506, 'Michael Pollack', 'FOUNDER & CURATOR', mIn);
-    // the featured piece in a lit glass case, right
-    const fIn = E.out((t - 0.45) / 0.9), fx = 806 + (1 - fIn) * 60, ft = 322, have = Collection.has(this.feat);
-    g.globalAlpha = fIn;
-    Theme.spot(g, fx, ft + 4, 220, 0.9);
-    Theme.pedestal(g, fx, ft, 170, 196);
-    const r = drawPiece(g, this.feat, fx, ft + 2, 176, 134, false, fIn * (have ? 1 : 0.92));
-    if (!have) { g.fillStyle = `rgba(6,9,22,${0.28 * fIn})`; g.fillRect(fx - 98, ft - 150, 196, 150); }
+    // the featured piece on a glass card, right
+    const fIn = E.out((t - 0.45) / 0.9), have = Collection.has(this.feat), cw = 214, ch = 268, fx = 818 + (1 - fIn) * 50, fy = 300;
+    g.save(); g.globalAlpha = fIn;
+    Theme.panel(g, fx - cw / 2, fy - ch / 2, cw, ch, { r: 20 });
+    Theme.pill(g, fx, fy - ch / 2 + 24, have ? 'ON DISPLAY' : 'IN THE VAULT', { size: 9, track: 2 });
+    { const sp = g.createRadialGradient(fx, fy - 20, 4, fx, fy - 10, 120); sp.addColorStop(0, 'rgba(255,214,150,.2)'); sp.addColorStop(1, 'rgba(255,214,150,0)'); g.fillStyle = sp; g.fillRect(fx - cw / 2, fy - ch / 2, cw, ch); }
+    const fb = fy + 46, r = drawPiece(g, this.feat, fx, fb, cw - 34, 140, false, fIn * (have ? 1 : 0.92)); g.globalAlpha = fIn;
+    if (!have) { g.fillStyle = 'rgba(8,10,20,.3)'; g.fillRect(r.x, r.y, r.w, r.h); }
     else { const im = Assets.img('assets/b/' + this.feat.b.id + '.webp'); if (im) { const pts = Show.glintPoints(im); g.save(); g.globalCompositeOperation = 'lighter'; for (let s = 0; s < 3; s++) { const ph = (t * 0.6 + s / 3) % 1, p = pts[Math.floor(rng(Math.floor(t * 0.6 + s / 3) * 13 + s)() * pts.length)]; if (p) glint(g, r.x + p[0] * r.w, r.y + p[1] * r.h, 5, Math.sin(ph * Math.PI)); } g.restore(); } }
-    Theme.glass(g, fx, ft, 196, 150, t);
-    g.globalAlpha = fIn;
-    Theme.label(g, fx, ft + 40, this.feat.b.t, have ? 'ON DISPLAY' : 'WAITING IN THE VAULT');
-    g.globalAlpha = 1;
+    g.fillStyle = UI.line; g.fillRect(fx - cw / 2 + 18, fb + 12, cw - 36, 1);
+    { const T = Decor.fitTitle(g, this.feat.b.t, cw - 30, 17); T.lines.forEach((ln, k) => text(g, ln, fx, fb + 34 + (k - (T.lines.length - 1) / 2) * T.size, T.size, UI.text, 'center', 700, 'display')); }
+    text(g, `${this.feat.b.m}  ·  ${this.feat.b.y}`, fx, fb + 60, 11.5, UI.gold, 'center', 600);
+    g.restore();
     // the title
     Theme.logo(g, 480, 100, t, 1, t);
     // buttons rise in one after another
     const bIn = k => E.back((t - 0.9 - k * 0.12) / 0.55), sub = Save.data.choosing ? 'Choose your new piece' : n === 0 && !Save.data.storySeen ? 'Start here' : `Level ${Collection.nextLevel() + 1}`;
     const bt = (k, x, y, w, h, label, fn, opt) => { const a = bIn(k); Theme.button(this.ui, g, x, y, w, h, label, fn, Object.assign({ t, alpha: clamp(a, 0, 1), dy: (1 - a) * 30 }, opt)); };
-    bt(0, 480, 254, 290, 82, '▶  Play', () => Game.resume(), { main: true, sub, size: 32, pulse: true, c: 18 });
-    bt(1, 480, 336, 290, 54, `My Collection  ·  ${n} of ${EXHIBITS.length}`, () => Game.toCollection(), { size: 19 });
-    bt(2, 405, 402, 140, 48, 'The Story', () => Game.playStory(false), { size: 17 });
-    bt(3, 555, 402, 140, 48, '⚙  Settings', () => this.openSettings(), { size: 17 });
+    bt(0, 480, 252, 300, 80, 'Play', () => Game.resume(), { main: true, sub, size: 30, pulse: true, icon: 'play', r: 22 });
+    bt(1, 480, 332, 300, 52, `My Collection  ·  ${n} of ${EXHIBITS.length}`, () => Game.toCollection(), { size: 17, icon: 'grid' });
+    bt(2, 405, 396, 146, 48, 'The Story', () => Game.playStory(false), { size: 16, icon: 'film' });
+    bt(3, 555, 396, 146, 48, 'Settings', () => this.openSettings(), { size: 16, icon: 'gear' });
     // one of Michael's own sayings, changing every few seconds
     { const qi = Math.floor(t / 7), u = t / 7 - qi, qa = Math.min(1, u * 6, (1 - u) * 6) * clamp((t - 1.6) / 0.6, 0, 1), q = '“' + Michael.quote(qi) + '”';
       const qf = `italic 600 20px ${FONT.book}`, ql = wrap(g, q, 400, qf).slice(0, 2), y0 = 470 - (ql.length - 1) * 11;
       g.globalAlpha = qa; ql.forEach((ln, k) => { g.font = qf; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(0,0,0,.6)'; g.fillText(ln, 481, y0 + k * 22 + 2); g.fillStyle = CREAM; g.fillText(ln, 480, y0 + k * 22); });
-      text(g, 'Michael Pollack', 480, y0 + ql.length * 22 + 4, 22, 'rgba(233,207,142,.9)', 'center', 400, 'script'); g.globalAlpha = 1; }
-    text(g, BUILD_ID, 12, VH - 10, 10, 'rgba(233,207,142,.3)', 'left', 600);
+      text(g, 'Michael Pollack', 480, y0 + ql.length * 22 + 4, 22, 'rgba(242,196,90,.9)', 'center', 400, 'script'); g.globalAlpha = 1; }
+    text(g, BUILD_ID, 12, VH - 10, 9, 'rgba(235,230,220,.28)', 'left', 500);
     if (this.panel === 'settings') this.drawSettings(g);
   },
 };
@@ -424,7 +430,7 @@ const Story = {
     // letterbox
     const lb = 34 * Theme.ease.out(this.t / 0.8);
     g.fillStyle = '#000'; g.fillRect(0, 0, VW, lb); g.fillRect(0, VH - lb, VW, lb);
-    if (sc === 'title') { grandButton(this.ui, g, VW - 90, 36, 'Skip ›', () => this.finish(), false, 0, 120); return; }
+    if (sc === 'title') { Theme.button(this.ui, g, VW - 76, 36, 104, 40, 'Skip', () => this.finish(), { icon: 'right', iconAfter: true, size: 15, r: 20 }); return; }
     // the words
     const typing = lt > this.delay();
     if (typing && L.who) {   // Michael speaks: a lacquer panel with his portrait in a gold ring
@@ -452,7 +458,7 @@ const Story = {
     // progress: a fine gold line in the bottom bar; skip, top right
     const pr = (this.i + (this.chars / Math.max(1, L.say.length))) / (STORY.length - 1);
     g.fillStyle = 'rgba(233,207,142,.18)'; g.fillRect(0, VH - 3, VW, 3); g.fillStyle = goldFill(g, VH - 3, VH); g.fillRect(0, VH - 3, VW * pr, 3);
-    grandButton(this.ui, g, VW - 90, 36, 'Skip ›', () => this.finish(), false, 0, 120);
+    Theme.button(this.ui, g, VW - 76, 36, 104, 40, 'Skip', () => this.finish(), { icon: 'right', iconAfter: true, size: 15, r: 20 });
   },
   more(g, x, y) { const a = 0.5 + 0.5 * Math.sin(this.t * 5), d = Math.sin(this.t * 5) * 2; g.fillStyle = `rgba(240,207,115,${a})`; g.beginPath(); g.moveTo(x, y - 6 + d); g.lineTo(x + 6, y + d); g.lineTo(x, y + 6 + d); g.lineTo(x - 6, y + d); g.closePath(); g.fill(); },
 };

@@ -75,15 +75,12 @@ const Inspect = {
     }
     // top bar: name and Close
     const top = g.createLinearGradient(0, 0, 0, 70); top.addColorStop(0, 'rgba(4,6,14,.78)'); top.addColorStop(1, 'rgba(4,6,14,0)'); g.fillStyle = top; g.fillRect(0, 0, VW, 70);
-    goldText(g, b.t, 480, 34, 22);
-    grandButton(this.ui, g, VW - 86, 36, 'Close ✕', () => Game.closeInspect(), false, 0, 140);
+    text(g, b.t, 480, 36, 22, UI.text, 'center', 700, 'display');
+    Theme.button(this.ui, g, VW - 76, 36, 112, 40, 'Close', () => Game.closeInspect(), { icon: 'close', size: 15, r: 20 });
     // zoom buttons
     const zb = (x, label, fn, ok) => {
-      g.globalAlpha = ok ? 1 : 0.35;
-      g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(x + 1, 499, 27, 0, TAU); g.fill();
-      g.fillStyle = goldFill(g, 470, 524); g.beginPath(); g.arc(x, 496, 26, 0, TAU); g.fill();
-      g.fillStyle = '#0d1430'; g.beginPath(); g.arc(x, 496, 22.5, 0, TAU); g.fill();
-      text(g, label, x, 498, 30, '#f3d888', 'center', 700); g.globalAlpha = 1;
+      Theme.roundButton(null, g, x, 496, 24, 'close', fn, { alpha: ok ? 1 : 0.35, color: 'rgba(0,0,0,0)' });
+      g.globalAlpha = ok ? 1 : 0.35; g.strokeStyle = UI.text; g.lineWidth = 2.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - 8, 496); g.lineTo(x + 8, 496); if (label === '+') { g.moveTo(x, 488); g.lineTo(x, 504); } g.stroke(); g.globalAlpha = 1;
       this.ui.push({ x: x - 34, y: 462, w: 68, h: 68, fn });
     };
     zb(VW - 108, '−', () => this.glideTo(480, 272, clamp(this.z / 1.8, 1, 6)), this.z > 1.01);

@@ -85,35 +85,38 @@ const Show = {
     g.restore();
     Decor.dust(g, L.cx, 0, L.base, Math.max(L.w, 300) + 40, t);
     this.ui.push({ x: x0, y: y0, w: dw, h: dh, fn: () => Game.openInspect(ex) });
-    Decor.plaque(g, L.cx, L.base + 58, Math.min(pw * 0.7, 300), 46, `Baranger Studios · ${b.m}`, `${b.y}  ·  Pasadena, California`, 0.9);
     this.drawCard(g, ex);
   },
   button(g, x, y, label, fn, glow, k = 0, w0) { grandButton(this.ui, g, x, y, label, fn, glow, k, w0); },
-  // the museum label: black marble in a gilt frame
+  // the museum label: a glass card with the name, date, and Michael's own words
   drawCard(g, ex) {
-    const b = ex.b, x = 662, y = 62, w = 280, h = 412, cx = x + w / 2;
-    Theme.panel(g, x, y, w, h, { c: 16 });
-    text(g, THEMES[b.th].toUpperCase(), cx, y + 32, 11, 'rgba(240,207,115,.85)', 'center', 700);
-    const lines = wrap(g, b.t, w - 44, `700 26px ${FONT.serif}`);
-    lines.forEach((ln, k) => goldText(g, ln, cx, y + 66 + k * 31, 26));
-    let yy = y + 66 + lines.length * 31;
-    text(g, `${b.m}  ·  ${b.y}`, cx, yy + 2, 14, 'rgba(240,226,196,.9)', 'center', 600);
-    // ornament
-    g.fillStyle = goldFill(g, yy + 16, yy + 26); g.fillRect(cx - 54, yy + 20, 40, 1.5); g.fillRect(cx + 14, yy + 20, 40, 1.5);
-    g.beginPath(); g.moveTo(cx, yy + 15); g.lineTo(cx + 6, yy + 21); g.lineTo(cx, yy + 27); g.lineTo(cx - 6, yy + 21); g.closePath(); g.fill();
-    yy += 34;
+    const b = ex.b, x = 650, y = 72, w = 288, h = 404, cx = x + w / 2, a = Theme.ease.out(this.t / 0.45);
+    g.save(); g.globalAlpha = a; g.translate((1 - a) * 24, 0);
+    Theme.panel(g, x, y, w, h, { r: 20 });
+    Theme.pill(g, cx, y + 30, THEMES[b.th].toUpperCase(), { size: 9.5, track: 2 });
+    const lines = wrap(g, b.t, w - 44, `700 25px ${FONT.display}`).slice(0, 3);
+    lines.forEach((ln, k) => text(g, ln, cx, y + 70 + k * 29, 25, UI.text, 'center', 700, 'display'));
+    let yy = y + 70 + lines.length * 29;
+    text(g, `${b.m}  ·  ${b.y}  ·  Baranger Studios`, cx, yy, 12.5, UI.gold, 'center', 600);
+    yy += 20; g.fillStyle = UI.line; g.fillRect(x + 22, yy, w - 44, 1); yy += 14;
     // the curator's note: Michael's own words, with his face
-    Michael.bust(g, x + 40, yy + 30, 17, 21);
-    text(g, 'CURATOR\u2019S NOTE', x + 66, yy + 18, 11, 'rgba(240,207,115,.85)', 'left', 700);
-    const q = '\u201c' + Michael.quote(b.id) + '\u201d', qf = 'italic 600 15px "Cormorant Garamond", Georgia, serif', fl = wrap(g, q, w - 86, qf);
-    fl.slice(0, 4).forEach((ln, k) => { g.font = qf; g.fillStyle = 'rgba(244,234,214,.95)'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(ln, x + 66, yy + 35 + k * 17); });
-    text(g, '\u2014 Michael Pollack', x + 66, yy + 37 + Math.min(4, fl.length) * 17, 11, 'rgba(240,207,115,.8)', 'left', 700);
-    g.fillStyle = goldFill(g, y + h - 96, y + h - 80); star(g, x + 46, y + h - 86, 7);
-    text(g, `${Collection.count()} of ${Hub.list.length} collected`, x + 60, y + h - 85, 14, 'rgba(244,234,214,.92)', 'left', 700);
-    this.button(g, x + 70, y + h - 40, '‹ Back', () => this.go(-1), false, 0, 112);
-    this.button(g, x + w - 70, y + h - 40, 'Next ›', () => this.go(1), false, 0, 112);
-    if (ex.playable) { this.button(g, 200, 506, 'Look closer', () => Game.openInspect(ex), false, 0, 200); this.button(g, 452, 506, 'Open the case and fix it', () => Game.openCasey(), false, 0, 268); }
-    else this.button(g, 340, 506, 'Look closer', () => Game.openInspect(ex), false, 0, 220);
+    Michael.bust(g, x + 42, yy + 26, 17, 21);
+    Theme.kicker(g, 'CURATOR\u2019S NOTE', x + 68, yy + 12, 9.5, UI.gold, 'left', 2);
+    const q = '\u201c' + Michael.quote(b.id) + '\u201d', qf = 'italic 600 15.5px "Cormorant Garamond", Georgia, serif', fl = wrap(g, q, w - 90, qf);
+    fl.slice(0, 4).forEach((ln, k) => { g.font = qf; g.fillStyle = 'rgba(245,241,234,.94)'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(ln, x + 68, yy + 31 + k * 18); });
+    text(g, '\u2014 Michael Pollack', x + 68, yy + 35 + Math.min(4, fl.length) * 18, 11, UI.dim, 'left', 600);
+    { const py0 = y + h - 108; let by = yy + 66 + Math.min(4, fl.length) * 18;
+      g.fillStyle = UI.line; g.fillRect(x + 22, by - 16, w - 44, 1);
+      for (const ln of wrap(g, BLURBS[b.th] || '', w - 44, `500 12.5px ${FONT.ui}`)) { if (by > py0) break; text(g, ln, x + 22, by, 12.5, UI.dim, 'left', 500); by += 17; } }
+    // collection progress
+    const py = y + h - 92, n = Collection.count(), N = Hub.list.length;
+    text(g, 'Collection', x + 22, py, 11.5, UI.dim, 'left', 600); text(g, `${n} / ${N}`, x + w - 22, py, 11.5, UI.text, 'right', 700);
+    g.fillStyle = 'rgba(255,255,255,.1)'; Theme.rr(g, x + 22, py + 11, w - 44, 4, 2); g.fill(); g.fillStyle = UI.gold; Theme.rr(g, x + 22, py + 11, Math.max(4, (w - 44) * n / N), 4, 2); g.fill();
+    g.restore();
+    Theme.button(this.ui, g, x + 76, y + h - 40, 120, 44, 'Prev', () => this.go(-1), { icon: 'left', size: 15 });
+    Theme.button(this.ui, g, x + w - 76, y + h - 40, 120, 44, 'Next', () => this.go(1), { icon: 'right', iconAfter: true, size: 15 });
+    if (ex.playable) { Theme.button(this.ui, g, 214, 500, 200, 50, 'Look closer', () => Game.openInspect(ex), { icon: 'search', size: 16 }); Theme.button(this.ui, g, 462, 500, 270, 50, 'Open the case and fix it', () => Game.openCasey(), { icon: 'wrench', size: 16, main: true, t: this.t }); }
+    else Theme.button(this.ui, g, 340, 500, 220, 50, 'Look closer', () => Game.openInspect(ex), { icon: 'search', size: 16 });
   },
   pointer(x, y) { for (let k = this.ui.length - 1; k >= 0; k--) { const u = this.ui[k]; if (x > u.x && x < u.x + u.w && y > u.y && y < u.y + u.h) { u.fn(); return true; } } return false; },
 };

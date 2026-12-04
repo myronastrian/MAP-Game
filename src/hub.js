@@ -37,18 +37,17 @@ const Hub = {
     if (Collection.has(ex)) Game.openShow(ex, 'hub');
     else { this.shake = 1; Sfx.tone(Sfx.now(), 0.15, { f: 220, gain: 0.05 }); this.msg = 'Win a level, then choose it from the four!'; this.msgT = 2.4; }
   },
-  // each piece stands on its own plinth; the selected one is up front under the spotlight, the rest step back
+  // a carousel of display cards: the selected one big in the middle, the rest stepping back and dimming
   card(k) {
-    const d = k - this.pos, ad = Math.abs(d), big = clamp(1 - ad, 0, 1), sc = ad <= 1 ? lerp(1, 0.56, ad) : Math.max(0.3, 0.56 - (ad - 1) * 0.13);
-    const x = 480 + Math.sign(d) * (ad <= 1 ? ad * 292 : 292 + (ad - 1) * 170);
-    const top = lerp(312, 300, Math.min(1, ad)) - Math.max(0, ad - 1) * 6;   // plinth top
-    const w = 400 * sc, h = 196 * sc;   // the space for the piece itself
-    return { x, top, w, h, sc, ad, y: top - h / 2 };
+    const d = k - this.pos, ad = Math.abs(d), sc = ad <= 1 ? lerp(1, 0.7, ad) : Math.max(0.42, 0.7 - (ad - 1) * 0.14);
+    const x = 480 + Math.sign(d) * (ad <= 1 ? ad * 286 : 286 + (ad - 1) * 176);
+    const w = 300 * sc, h = 318 * sc, y = 268 + (1 - Math.min(1, ad)) * -4;
+    return { x, y, w, h, sc, ad, base: y + h / 2 - 84 * sc, pw: w - 40 * sc, ph: h - 116 * sc };
   },
   pointer(type, x, y) {
     if (type === 'down') {
       for (let k = this.ui.length - 1; k >= 0; k--) { const u = this.ui[k]; if (x > u.x && x < u.x + u.w && y > u.y && y < u.y + u.h) { u.fn(); return; } }
-      if (y > 60 && y < 400) this.drag = { x0: x, p0: this.pos, moved: 0 };
+      if (y > 80 && y < 445) this.drag = { x0: x, p0: this.pos, moved: 0 };
     } else if (type === 'move' && this.drag) {
       const dx = x - this.drag.x0; this.drag.moved = Math.max(this.drag.moved, Math.abs(dx));
       this.pos = clamp(this.drag.p0 - dx / 260, -0.4, this.list.length - 0.6);
@@ -66,64 +65,76 @@ const Hub = {
   },
   draw(g) {
     this.ui = []; const t = this.t;
-    g.drawImage(Photo.backdrop(0, 0.5), 0, 0, VW, VH);
+    g.drawImage(Photo.backdrop(0, 0.58), 0, 0, VW, VH);
+    Theme.rays(g, 480, 230, t, 0.7, 0, 420);
     const n = Collection.count();
-    Theme.foil(g, 'Michael Pollack\u2019s Collection', 480, 54, 30, FONT.serif, 900, 'italic', t); Theme.ornament(g, 480, 78, 240);
-    text(g, `${n} of ${this.list.length} Barangers collected`, 480, 96, 13, 'rgba(240,222,186,.8)', 'center', 700);
+    // header
+    Theme.kicker(g, 'THE POLLACK COLLECTION', 480, 26, 10, UI.gold, 'center', 3.2);
+    text(g, 'Barangers', 480, 52, 28, UI.text, 'center', 700, 'display');
     const lo = Math.max(0, Math.floor(this.pos) - 3), hi = Math.min(this.list.length - 1, Math.ceil(this.pos) + 3);
     const order = []; for (let k = lo; k <= hi; k++) order.push(k); order.sort((a, b) => Math.abs(b - this.pos) - Math.abs(a - this.pos));
-    const settle = clamp(1 - Math.abs(this.pos - this.sel) * 2, 0, 1);
-    Decor.spot(g, 480, 312, 330, 0.5 + 0.5 * settle);
     for (const k of order) this.drawCard(g, k);
-    Decor.dust(g, 480, 0, 312, 330, t);
     // arrows
-    const arrow = (x, d) => {
-      const ok = d < 0 ? this.sel > 0 : this.sel < this.list.length - 1;
-      g.globalAlpha = ok ? 1 : 0.3;
-      g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(x + 1, 214, 27, 0, TAU); g.fill();
-      g.fillStyle = goldFill(g, 186, 240); g.beginPath(); g.arc(x, 211, 26, 0, TAU); g.fill();
-      g.fillStyle = '#1a0d06'; g.beginPath(); g.arc(x, 211, 22.5, 0, TAU); g.fill();
-      g.strokeStyle = goldFill(g, 198, 224); g.lineWidth = 4; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x + d * -5, 199); g.lineTo(x + d * 6, 211); g.lineTo(x + d * -5, 223); g.stroke();
-      g.globalAlpha = 1;
-      this.ui.push({ x: x - 36, y: 175, w: 72, h: 72, fn: () => this.go(d) });
-    };
-    arrow(34, -1); arrow(VW - 34, 1);
-    // sort control: one big button that steps through the orders
+    const ok = d => d < 0 ? this.sel > 0 : this.sel < this.list.length - 1;
+    Theme.roundButton(this.ui, g, 44, 268, 24, 'left', () => this.go(-1), { alpha: ok(-1) ? 1 : 0.35 });
+    Theme.roundButton(this.ui, g, VW - 44, 268, 24, 'right', () => this.go(1), { alpha: ok(1) ? 1 : 0.35 });
+    // sort control: one pill that steps through the orders
     const sk = Collection.SORTS.find(s => s[0] === Collection.sortKey())[1];
-    Theme.button(this.ui, g, 124, 100, 216, 46, 'Sort: ' + sk, () => this.cycleSort(), { t, size: 16 });
-    const ex = this.ex(), have = Collection.has(ex);
-    const k = 0.5 + 0.5 * Math.sin(t * 3), done = Collection.allDone();
-    grandButton(this.ui, g, have ? 600 : 480, 498, done ? 'Play a round' : `Play level ${Collection.nextLevel() + 1}`, () => Game.playNext(), true, k, 232);
-    if (have) grandButton(this.ui, g, 352, 498, 'Take a closer look', () => Game.openShow(ex, 'hub'), false, 0, 232);
-    if (this.msgT > 0) { const a = clamp(this.msgT, 0, 1); g.globalAlpha = a; Decor.plaque(g, 480, 140, 380, 44, this.msg, null, 0.85); g.globalAlpha = 1; }
-    // progress strip: one tick per piece, gold when collected
-    const sx = 140, sw = 680, y = 530;
-    for (let i = 0; i < this.list.length; i++) { const x = sx + (i + 0.5) * sw / this.list.length; g.fillStyle = Collection.has(this.list[i]) ? '#f0cf73' : 'rgba(255,255,255,.13)'; g.fillRect(x - 1.1, y - 4, 2.2, 8); }
-    const mx = sx + (this.pos + 0.5) * sw / this.list.length; g.fillStyle = '#fff3c4'; g.beginPath(); g.moveTo(mx, y - 6); g.lineTo(mx - 5, y - 13); g.lineTo(mx + 5, y - 13); g.fill();
+    g.font = `600 15px ${FONT.ui}`; const sw = g.measureText('Sort: ' + sk).width + 62;
+    Theme.button(this.ui, g, VW - 140 - sw / 2, 36, sw, 40, 'Sort: ' + sk, () => this.cycleSort(), { t, size: 15, icon: 'sort', r: 20 });
+    const ex = this.ex(), have = Collection.has(ex), done = Collection.allDone();
+    const playLbl = done ? 'Play a round' : `Play level ${Collection.nextLevel() + 1}`;
+    if (have) {
+      Theme.button(this.ui, g, 366, 464, 212, 52, 'Take a closer look', () => Game.openShow(ex, 'hub'), { t, icon: 'search', size: 17 });
+      Theme.button(this.ui, g, 594, 464, 212, 52, playLbl, () => Game.playNext(), { main: true, t, icon: 'play', size: 17 });
+    } else Theme.button(this.ui, g, 480, 464, 240, 52, playLbl, () => Game.playNext(), { main: true, t, icon: 'play', size: 17, pulse: true });
+    if (this.msgT > 0) { const a = clamp(this.msgT * 2, 0, 1); g.save(); g.globalAlpha = a; g.translate(0, (1 - a) * 8);
+      g.font = `600 15px ${FONT.ui}`; const mw = g.measureText(this.msg).width + 44; g.save(); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 16; g.fillStyle = 'rgba(14,18,34,.94)'; Theme.rr(g, 480 - mw / 2, 88, mw, 38, 19); g.fill(); g.restore();
+      g.strokeStyle = 'rgba(242,196,90,.55)'; g.lineWidth = 1; Theme.rr(g, 480 - mw / 2 + 0.5, 88.5, mw - 1, 37, 18.5); g.stroke(); text(g, this.msg, 480, 107.5, 15, UI.text, 'center', 600); g.restore(); }
+    // progress: a slim bar with the count, and a marker for where you are on the shelf
+    const sx = 180, bw = 600, y = 522;
+    text(g, `${n} of ${this.list.length} collected`, sx, y - 12, 11.5, UI.dim, 'left', 600);
+    text(g, `${this.sel + 1} / ${this.list.length}`, sx + bw, y - 12, 11.5, UI.faint, 'right', 600);
+    g.fillStyle = 'rgba(255,255,255,.1)'; Theme.rr(g, sx, y, bw, 4, 2); g.fill();
+    for (let i = 0; i < this.list.length; i++) if (Collection.has(this.list[i])) { g.fillStyle = UI.gold; g.fillRect(sx + i * bw / this.list.length, y, Math.max(1.5, bw / this.list.length - 0.6), 4); }
+    const mx = sx + (this.pos + 0.5) * bw / this.list.length; g.fillStyle = '#fff'; g.beginPath(); g.arc(mx, y + 2, 4.5, 0, TAU); g.fill(); g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 1; g.stroke();
   },
   drawCard(g, k) {
     const ex = this.list[k], c = this.card(k), have = Collection.has(ex), isSel = k === this.sel;
     if (c.ad > 3.3) return;
-    const sh = isSel ? Math.sin(this.t * 40) * this.shake * 6 : 0, x = c.x + sh;
-    const pw = Math.max(240 * c.sc, 110), ph = 112 * c.sc + 22;
-    // reflection of the plinth in the polished floor
-    g.save(); g.globalAlpha = 0.16; g.translate(0, (c.top + ph) * 2); g.scale(1, -1); Decor.plinth(g, x, c.top, pw, ph); g.restore();
-    Decor.plinth(g, x, c.top, pw, ph);
-    // the piece itself (photo, or silhouette until it is won)
-    const r = drawPiece(g, ex, x, c.top + 2, c.w, c.h, !have);
-    if (!have) goldText(g, '?', x, c.top - c.h * 0.35, Math.round(70 * c.sc), 'center');
-    // glints across a collected piece in the spotlight
+    const sh = isSel ? Math.sin(this.t * 40) * this.shake * 6 : 0, x = c.x + sh, s = c.sc;
+    const x0 = x - c.w / 2, y0 = c.y - c.h / 2, r = 20 * s, focus = clamp(1 - c.ad, 0, 1);
+    // the card
+    g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 30 * s; g.shadowOffsetY = 14 * s;
+    const f = g.createLinearGradient(0, y0, 0, y0 + c.h); f.addColorStop(0, 'rgba(34,42,72,.94)'); f.addColorStop(1, 'rgba(10,13,26,.96)');
+    g.fillStyle = f; Theme.rr(g, x0, y0, c.w, c.h, r); g.fill(); g.restore();
+    g.save(); Theme.rr(g, x0, y0, c.w, c.h, r); g.clip();
+    // a soft spotlight inside the card, warmer when it's in focus
+    const sp = g.createRadialGradient(x, y0 + c.h * 0.36, 4, x, y0 + c.h * 0.4, c.w * 0.7); sp.addColorStop(0, `rgba(255,214,150,${0.1 + 0.14 * focus})`); sp.addColorStop(1, 'rgba(255,214,150,0)'); g.fillStyle = sp; g.fillRect(x0, y0, c.w, c.h);
+    // a little floor for the piece to stand on
+    const fl = g.createRadialGradient(x, c.base, 2, x, c.base, c.pw * 0.55); fl.addColorStop(0, 'rgba(0,0,0,.45)'); fl.addColorStop(1, 'rgba(0,0,0,0)'); g.save(); g.translate(x, c.base); g.scale(1, 0.16); g.translate(-x, -c.base); g.fillStyle = fl; g.fillRect(x - c.pw, c.base - c.pw, c.pw * 2, c.pw * 2); g.restore();
+    const pr = drawPiece(g, ex, x, c.base, c.pw, c.ph, !have);
+    if (!have) { g.save(); g.globalAlpha = 0.9; Theme.icon(g, 'lock', x, pr.y + pr.h * 0.5, 26 * s, 'rgba(242,196,90,.85)'); g.restore(); }
+    // glints across a collected piece in focus
     if (have && isSel && Math.abs(this.pos - this.sel) < 0.05) {
       const im = Assets.img('assets/b/' + ex.b.id + '.webp');
-      if (im) { const pts = Show.glintPoints(im); g.save(); g.globalCompositeOperation = 'lighter'; for (let s = 0; s < 4; s++) { const ph2 = (this.t * 0.7 + s * 0.25) % 1, p = pts[Math.floor(rng(Math.floor(this.t * 0.7 + s * 0.25) * 7 + s)() * pts.length)]; if (p) glint(g, r.x + p[0] * r.w, r.y + p[1] * r.h, 3 + 3 * Math.sin(ph2 * Math.PI), Math.sin(ph2 * Math.PI)); } g.restore(); }
+      if (im) { const pts = Show.glintPoints(im); g.save(); g.globalCompositeOperation = 'lighter'; for (let q = 0; q < 4; q++) { const ph2 = (this.t * 0.7 + q * 0.25) % 1, p = pts[Math.floor(rng(Math.floor(this.t * 0.7 + q * 0.25) * 7 + q)() * pts.length)]; if (p) glint(g, pr.x + p[0] * pr.w, pr.y + p[1] * pr.h, 3 + 3 * Math.sin(ph2 * Math.PI), Math.sin(ph2 * Math.PI)); } g.restore(); }
     }
-    // engraved plaque on the plinth
-    const pk = c.sc;
-    if (pk > 0.5 && have) {
-      const lines = [ex.b.t, `${ex.b.m} \u00b7 ${ex.b.y}`];
-      g.font = `700 ${Math.round(19 * pk)}px "Cormorant Garamond", "Playfair Display", Georgia, serif`; const tw = Math.min(pw * 0.78 - 8, Math.max(150 * pk, g.measureText(lines[0]).width + 30 * pk));
-      Decor.plaque(g, x, c.top + ph * 0.52, tw, 50 * pk, lines[0], lines[1], pk);
+    // the caption strip
+    const cy = y0 + c.h - 58 * s;
+    g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(x0 + 18 * s, cy - 14 * s, c.w - 36 * s, 1);
+    if (have) {
+      const T = Decor.fitTitle(g, ex.b.t, c.w - 34 * s, Math.round(18 * s));
+      T.lines.forEach((ln, i) => text(g, ln, x, cy + 6 * s + (i - (T.lines.length - 1) / 2) * T.size * 1.02 - (T.lines.length > 1 ? 2 * s : 0), T.size, UI.text, 'center', 700, 'display'));
+      text(g, `${ex.b.m}  ·  ${ex.b.y}`, x, cy + 32 * s, Math.round(12 * s), UI.gold, 'center', 600);
+    } else {
+      text(g, 'Not yet collected', x, cy + 6 * s, Math.round(16 * s), UI.dim, 'center', 600, 'display');
+      text(g, ex.b.m, x, cy + 32 * s, Math.round(12 * s), UI.faint, 'center', 600);
     }
-    const dim = clamp(c.ad * 0.32, 0, 0.7); if (dim > 0) { g.fillStyle = `rgba(14,3,5,${dim})`; g.fillRect(x - pw * 0.5, c.top, pw, ph + 2); }
+    g.restore();
+    // the edge: gold on the card in focus
+    if (isSel && focus > 0.6) { g.save(); g.shadowColor = 'rgba(242,196,90,.55)'; g.shadowBlur = 18; g.strokeStyle = `rgba(255,214,130,${0.85 * focus})`; g.lineWidth = 1.5; Theme.rr(g, x0 + 0.75, y0 + 0.75, c.w - 1.5, c.h - 1.5, r); g.stroke(); g.restore(); }
+    else { g.strokeStyle = UI.line; g.lineWidth = 1; Theme.rr(g, x0 + 0.5, y0 + 0.5, c.w - 1, c.h - 1, r); g.stroke(); }
+    const dim = clamp(c.ad * 0.34, 0, 0.72); if (dim > 0) { g.fillStyle = `rgba(5,7,14,${dim})`; Theme.rr(g, x0, y0, c.w, c.h, r); g.fill(); }
   },
 };

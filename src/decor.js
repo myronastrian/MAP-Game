@@ -1,13 +1,13 @@
 // Pollack’s Treasure Hunt — the grand hall: marble, gilt, damask and spotlights, shared by the collection screens.
 'use strict';
-const GOLD = ['#fff3c4', '#f0cf73', '#c9952e', '#8a5a14'];
+const GOLD = ['#fff1c6', '#ffd56e', '#f0b443', '#c98522'];
 function goldFill(g, y0, y1) { const gr = g.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, GOLD[0]); gr.addColorStop(0.35, GOLD[1]); gr.addColorStop(0.7, GOLD[2]); gr.addColorStop(1, GOLD[3]); return gr; }
 // engraved gold lettering with a soft drop shadow
 function goldText(g, s, x, y, size, align = 'center', weight = 700, font = 'serif') {
   const fam = font === 'serif' ? FONT.serif : font === 'deco' ? FONT.deco : FONT.ui;
   g.font = `${weight} ${size}px ${fam}`; g.textAlign = align; g.textBaseline = 'middle';
-  g.fillStyle = 'rgba(0,0,0,.55)'; g.fillText(s, x + 1, y + 2);
-  g.fillStyle = goldFill(g, y - size * 0.5, y + size * 0.5); g.fillText(s, x, y);
+  g.save(); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = size * 0.2; g.shadowOffsetY = 1.5;
+  g.fillStyle = goldFill(g, y - size * 0.5, y + size * 0.5); g.fillText(s, x, y); g.restore();
 }
 const Decor = {
   _marble: {}, _hall: null, pats: new Map(), motes: [],
@@ -100,16 +100,19 @@ const Decor = {
   },
 
   // ---------- per-frame pieces ----------
-  plinth(g, cx, top, w, h, alpha = 1) {   // a midnight-lacquer plinth with gold bands and deco fluting
+  plinth(g, cx, top, w, h, alpha = 1) {   // a sleek display stand: lit top surface, satin body, thin gold rim
     g.save(); g.globalAlpha *= alpha;
-    g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.ellipse(cx, top + h + 2, w * 0.62, 10, 0, 0, TAU); g.fill();
-    const body = (x, y, ww, hh) => { const f = g.createLinearGradient(x, 0, x + ww, 0); f.addColorStop(0, '#060a18'); f.addColorStop(0.3, '#22336a'); f.addColorStop(0.55, '#121c3c'); f.addColorStop(1, '#04070f'); g.fillStyle = f; g.fillRect(x, y, ww, hh); };
-    const band = (x, y, ww, hh) => { g.fillStyle = goldFill(g, y, y + hh); g.fillRect(x, y, ww, hh); g.fillStyle = 'rgba(255,250,220,.5)'; g.fillRect(x, y, ww, 1); };
-    const bw = w * 0.8, bodyTop = top + 18, bodyBot = top + h - 20;
-    band(cx - w / 2, top, w, 7); body(cx - w / 2 + 3, top + 7, w - 6, 8); band(cx - w / 2 + 6, top + 15, w - 12, 3);
-    body(cx - bw / 2, bodyTop, bw, bodyBot - bodyTop);
-    g.strokeStyle = 'rgba(233,207,142,.2)'; g.lineWidth = 1; for (let k = -3; k <= 3; k++) { const x = cx + k * bw * 0.12; g.beginPath(); g.moveTo(x, bodyTop + 6); g.lineTo(x, bodyBot - 4); g.stroke(); }
-    band(cx - w * 0.44, bodyBot, w * 0.88, 5); body(cx - w * 0.48, bodyBot + 5, w * 0.96, 8); band(cx - w * 0.5, bodyBot + 13, w, 7);
+    const sh = g.createRadialGradient(cx, top + h, 2, cx, top + h, w * 0.62); sh.addColorStop(0, 'rgba(0,0,0,.55)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+    g.save(); g.translate(cx, top + h); g.scale(1, 0.14); g.fillStyle = sh; g.fillRect(-w, -w, w * 2, w * 2); g.restore();
+    const bw = w * 0.86;
+    const body = g.createLinearGradient(cx - bw / 2, 0, cx + bw / 2, 0); body.addColorStop(0, '#04060c'); body.addColorStop(0.3, '#1b2240'); body.addColorStop(0.55, '#0f1428'); body.addColorStop(1, '#03050a');
+    g.fillStyle = body; Theme.rr(g, cx - bw / 2, top + 6, bw, h - 6, 5); g.fill();
+    const tp = g.createLinearGradient(0, top, 0, top + 12); tp.addColorStop(0, '#323c64'); tp.addColorStop(1, '#0c1020');
+    g.fillStyle = tp; Theme.rr(g, cx - w / 2, top, w, 12, 4); g.fill();
+    const rim = g.createLinearGradient(cx - w / 2, 0, cx + w / 2, 0); rim.addColorStop(0, 'rgba(242,196,90,0)'); rim.addColorStop(0.5, 'rgba(255,224,150,1)'); rim.addColorStop(1, 'rgba(242,196,90,0)');
+    g.fillStyle = rim; g.fillRect(cx - w / 2 + 2, top, w - 4, 1.5);
+    g.save(); g.globalCompositeOperation = 'lighter'; const gl = g.createLinearGradient(0, top + 12, 0, top + Math.min(h, 90)); gl.addColorStop(0, 'rgba(255,210,140,.13)'); gl.addColorStop(1, 'rgba(255,210,140,0)'); g.fillStyle = gl; g.fillRect(cx - bw / 2, top + 12, bw, Math.min(h, 90) - 12); g.restore();
+    g.fillStyle = 'rgba(255,255,255,.06)'; g.fillRect(cx - bw / 2, top + h - 3, bw, 1);
     g.restore();
   },
 
@@ -118,15 +121,12 @@ const Decor = {
     // the title always fits: shrink it a little, else break it over two lines and make the plaque taller
     const T = this.fitTitle(g, l1, w - 20 * k, Math.round(19 * k)), extra = T.lines.length > 1 ? T.size * 0.98 : 0;
     h += extra; cy += extra * 0.2;
-    g.fillStyle = 'rgba(0,0,0,.4)'; roundRect(g, cx - w / 2 + 2, cy - h / 2 + 3, w, h, 4 * k); g.fill();
-    g.fillStyle = goldFill(g, cy - h / 2, cy + h / 2); Theme.deco(g, cx - w / 2, cy - h / 2, w, h, 8 * k); g.fill();
-    { const f = g.createLinearGradient(0, cy - h / 2, 0, cy + h / 2); f.addColorStop(0, '#1d2b58'); f.addColorStop(1, '#090e22'); g.fillStyle = f; Theme.deco(g, cx - w / 2 + 2.5 * k, cy - h / 2 + 2.5 * k, w - 5 * k, h - 5 * k, 7 * k); g.fill(); }
-    g.strokeStyle = 'rgba(233,207,142,.45)'; g.lineWidth = 0.8; Theme.deco(g, cx - w / 2 + 6 * k, cy - h / 2 + 6 * k, w - 12 * k, h - 12 * k, 5 * k); g.stroke();
+    Theme.panel(g, cx - w / 2, cy - h / 2, w, h, { r: 10 * k });
     const n = T.lines.length, lh = T.size * 0.98;
-    let sub = Math.round(11 * k); if (l2) { g.font = `600 ${sub}px "Nunito", "Segoe UI", system-ui, sans-serif`; const sw = g.measureText(l2).width; if (sw > w - 16 * k) sub = Math.max(7, Math.floor(sub * (w - 16 * k) / sw)); }
+    let sub = Math.round(11 * k); if (l2) { g.font = `600 ${sub}px ${FONT.ui}`; const sw = g.measureText(l2).width; if (sw > w - 16 * k) sub = Math.max(7, Math.floor(sub * (w - 16 * k) / sw)); }
     const top = l2 ? cy - (h - extra) * 0.15 - (n - 1) * lh * 0.5 - extra * 0.25 : cy + 1 - (n - 1) * lh * 0.5;
-    T.lines.forEach((ln, i) => goldText(g, ln, cx, top + i * lh, T.size, 'center'));
-    if (l2) text(g, l2, cx, cy + h / 2 - (h - extra) * 0.26, sub, 'rgba(240,226,196,.85)', 'center', 600);
+    T.lines.forEach((ln, i) => text(g, ln, cx, top + i * lh, T.size, UI.text, 'center', 700, 'display'));
+    if (l2) text(g, l2, cx, cy + h / 2 - (h - extra) * 0.26, sub, UI.dim, 'center', 600);
   },
   // size (and, if needed, a two-line split) that fits a gold title into width avail
   fitTitle(g, s, avail, base) {
@@ -141,7 +141,7 @@ const Decor = {
   // a soft theatre spotlight falling from the ceiling onto a spot
   spot(g, cx, y, w, a = 1) {
     g.save(); g.globalCompositeOperation = 'lighter';
-    const cone = g.createLinearGradient(0, 0, 0, y); cone.addColorStop(0, `rgba(255,232,190,${0.11 * a})`); cone.addColorStop(1, `rgba(255,232,190,${0.03 * a})`);
+    const cone = g.createLinearGradient(0, 0, 0, y); cone.addColorStop(0, `rgba(255,232,190,${0.07 * a})`); cone.addColorStop(1, `rgba(255,232,190,${0.02 * a})`);
     g.fillStyle = cone; g.beginPath(); g.moveTo(cx - 24, 0); g.lineTo(cx + 24, 0); g.lineTo(cx + w * 0.62, y); g.lineTo(cx - w * 0.62, y); g.closePath(); g.fill();
     const pool = g.createRadialGradient(cx, y - 60, 10, cx, y - 40, w * 0.75); pool.addColorStop(0, `rgba(255,222,170,${0.2 * a})`); pool.addColorStop(1, 'rgba(255,222,170,0)'); g.fillStyle = pool; g.fillRect(cx - w, y - w, w * 2, w * 1.6);
     g.restore();
@@ -162,8 +162,8 @@ const Decor = {
 // the one button style used everywhere: a gilt frame around red lacquer (or solid gold for the main action).
 // It sinks a little when pressed and glows when the mouse is over it.
 function grandButton(ui, g, x, y, label, fn, main, k = 0, w0) {
-  g.font = `800 20px ${FONT.ui}`; const w = w0 || g.measureText(label).width + 64;
-  Theme.button(ui, g, x, y, w, 52, label, fn, { main, t: performance.now() / 1000, size: 19 });
+  g.font = `700 19px ${FONT.ui}`; const w = w0 || g.measureText(label).width + 64;
+  Theme.button(ui, g, x, y, w, 52, label, fn, { main, t: performance.now() / 1000, size: 18 });
 }
 // a vintage advertising marquee: gilt frame, red lacquer, and a ring of chasing light bulbs
 Decor.marquee = function (g, cx, cy, w, h, t, chase = true) {
@@ -235,15 +235,12 @@ const Photo = {
     const c = document.createElement('canvas'); c.width = VW; c.height = VH; const g = c.getContext('2d');
     this.cover(g, im, 0, 0, VW, VH, 1.04);
     // midnight duotone: the room keeps its shapes and light, recoloured in the game's blue and gold
-    g.globalCompositeOperation = 'color'; g.fillStyle = '#22325f'; g.fillRect(0, 0, VW, VH);
+    g.globalCompositeOperation = 'color'; g.fillStyle = '#1a2340'; g.fillRect(0, 0, VW, VH);
     g.globalCompositeOperation = 'source-over';
-    const v = g.createLinearGradient(0, 0, 0, VH); v.addColorStop(0, `rgba(6,9,22,${dim + 0.18})`); v.addColorStop(0.45, `rgba(10,15,34,${dim})`); v.addColorStop(1, `rgba(4,6,14,${Math.min(0.95, dim + 0.3)})`);
+    const v = g.createLinearGradient(0, 0, 0, VH); v.addColorStop(0, `rgba(5,7,15,${dim + 0.22})`); v.addColorStop(0.45, `rgba(7,10,22,${dim + 0.08})`); v.addColorStop(1, `rgba(3,4,10,${Math.min(0.95, dim + 0.32)})`);
     g.fillStyle = v; g.fillRect(0, 0, VW, VH);
-    g.globalAlpha = 0.6; g.fillStyle = g.createPattern(Theme.fans(), 'repeat'); g.save(); g.scale(0.5, 0.5); g.fillRect(0, 0, VW * 2, VH * 2); g.restore(); g.globalAlpha = 1;
     const r = g.createRadialGradient(VW / 2, VH * 0.55, 120, VW / 2, VH * 0.55, 620); r.addColorStop(0, 'rgba(0,0,0,0)'); r.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = r; g.fillRect(0, 0, VW, VH);
-    // a deco gold frame around the whole screen
-    g.strokeStyle = goldFill(g, 0, VH); g.lineWidth = 2.5; Theme.deco(g, 6, 6, VW - 12, VH - 12, 22); g.stroke();
-    g.strokeStyle = 'rgba(233,207,142,.3)'; g.lineWidth = 1; Theme.deco(g, 12, 12, VW - 24, VH - 24, 18); g.stroke();
+    const top = g.createLinearGradient(0, 0, 0, 120); top.addColorStop(0, 'rgba(4,6,12,.7)'); top.addColorStop(1, 'rgba(4,6,12,0)'); g.fillStyle = top; g.fillRect(0, 0, VW, 120);
     return (this._bd[key] = c);
   },
   // a photograph in a carved gilt frame
@@ -302,8 +299,8 @@ const Michael = {
     const h = 18 + lines.length * lh + (sign ? size * 0.95 : 0);
     g.save(); g.globalAlpha *= a;
     g.fillStyle = 'rgba(0,0,0,.35)'; roundRect(g, x + 3, y + 5, w, h, 12); g.fill();
-    g.fillStyle = goldFill(g, y, y + h); roundRect(g, x - 2, y - 2, w + 4, h + 4, 13); g.fill();
-    g.fillStyle = '#fbf3df'; roundRect(g, x, y, w, h, 11); g.fill();
+    g.fillStyle = '#fbf6ec'; roundRect(g, x, y, w, h, 14); g.fill();
+    g.fillStyle = UI.gold; g.fillRect(x + 18, y, w - 36, 2);
     if (tx != null) { g.fillStyle = '#fbf3df'; g.beginPath(); const bx = clamp(tx, x + 18, x + w - 18), by = ty < y ? y : y + h; g.moveTo(bx - 9, by); g.lineTo(tx, ty); g.lineTo(bx + 9, by); g.closePath(); g.fill(); }
     g.font = font; g.fillStyle = '#3a1810'; g.textAlign = 'center'; g.textBaseline = 'middle';
     lines.forEach((ln, k) => g.fillText(ln, x + w / 2, y + 9 + lh * (k + 0.5)));

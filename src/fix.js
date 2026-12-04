@@ -223,15 +223,17 @@ const CaseyFix = {
     g.save(); g.globalCompositeOperation = 'lighter'; for (const sp of this.sparks) glint(g, sp.x, sp.y, 2 + 3 * (1 - sp.t / sp.life), 1 - sp.t / sp.life); g.restore();
     // the instruction ribbon and step pips
     if (s) {
-      Decor.marquee(g, 480, 56, 540, 80, t, null);
-      goldText(g, `Step ${this.step + 1} of 4:  ${s.title}`, 480, 46, 26);
-      text(g, s.tip, 480, 74, 15, '#fbefd3', 'center', 700);
+      Theme.panel(g, 480 - 240, 16, 480, 76, { r: 18 });
+      Theme.kicker(g, `STEP ${this.step + 1} OF 4`, 480, 34, 10, UI.gold, 'center', 2.6);
+      text(g, s.title, 480, 56, 22, UI.text, 'center', 700, 'display');
+      text(g, s.tip, 480, 78, 13, UI.dim, 'center', 500);
       for (let k = 0; k < 4; k++) { g.fillStyle = k < this.step ? '#f0cf73' : k === this.step ? `rgba(255,236,170,${0.6 + 0.4 * Math.sin(t * 5)})` : 'rgba(255,255,255,.25)'; g.beginPath(); g.arc(456 + k * 16, 110, 4.5, 0, TAU); g.fill(); }
       if (s.key === 'wind') { for (let k = 0; k < 4; k++) { const on = k < this.turns; g.fillStyle = on ? '#f0cf73' : 'rgba(0,0,0,.4)'; g.beginPath(); g.arc(760 + k * 34, 300, 12, 0, TAU); g.fill(); g.strokeStyle = goldFill(g, 288, 312); g.lineWidth = 2; g.stroke(); text(g, String(k + 1), 760 + k * 34, 301, 12, on ? '#3a2108' : '#fbefd3', 'center', 800); } text(g, 'Turns', 811, 270, 14, '#fbefd3', 'center', 700); }
     } else {   // it runs!
       const a = clamp(this.alive / 0.6, 0, 1); g.save(); g.globalAlpha = a;
-      Decor.marquee(g, 790, 190, 280, 150, t);
-      goldText(g, 'It’s running!', 790, 162, 30); text(g, 'Casey Jones is back on', 790, 196, 15, '#fbefd3', 'center', 700); text(g, 'the right track.', 790, 216, 15, '#fbefd3', 'center', 700);
+      Theme.panel(g, 790 - 140, 120, 280, 140, { r: 20 });
+      Theme.kicker(g, 'REPAIRED', 790, 146, 10, UI.gold, 'center', 2.6);
+      Theme.foil(g, 'It’s running!', 790, 178, 30, FONT.display, 700); text(g, 'Casey Jones is back on', 790, 212, 14, UI.dim, 'center', 500); text(g, 'the right track.', 790, 231, 14, UI.dim, 'center', 500);
       g.restore();
       if (this.alive > 1) {
         grandButton(this.ui, g, 790, 320, 'Fix it again', () => { Sfx.select(); this.reset(false); }, false, 0, 220);
