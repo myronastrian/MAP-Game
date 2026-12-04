@@ -182,10 +182,11 @@ const Theme = {
     const E = this.ease, a1 = E.out((intro - 0.1) / 0.6), a2 = E.expo((intro - 0.3) / 0.9), a3 = E.out((intro - 0.8) / 0.6);
     g.save(); g.translate(cx, cy); g.scale(s, s);
     g.save(); g.globalCompositeOperation = 'lighter'; const gl = g.createRadialGradient(0, 4, 10, 0, 4, 260); gl.addColorStop(0, `rgba(255,190,90,${0.13 * a2})`); gl.addColorStop(1, 'rgba(255,190,90,0)'); g.fillStyle = gl; g.fillRect(-300, -120, 600, 240); g.restore();
-    g.globalAlpha = a1; g.save(); g.letterSpacing = '7px'; text(g, 'MICHAEL POLLACK’S', 3.5, -42 + (1 - a1) * -8, 15, 'rgba(245,241,234,.86)', 'center', 600); g.restore();
-    g.globalAlpha = clamp(a2, 0, 1); g.save(); g.translate(0, 6 + (1 - a2) * 10); this.foil(g, 'TREASURE HUNT', 0, 0, 60, FONT.display, 700, '', t, 2); g.restore();
-    g.globalAlpha = a3; this.ornament(g, 0, 44, 280 * a3 + 1);
-    g.save(); g.letterSpacing = '3px'; text(g, 'POLLACK ADVERTISING MUSEUM  ·  MESA, ARIZONA', 1.5, 62, 10, 'rgba(235,230,220,.6)', 'center', 600); g.restore();
+    // a soft dark pool behind the words so they read on any picture
+    g.save(); const bk = g.createRadialGradient(0, 0, 20, 0, 0, 330); bk.addColorStop(0, `rgba(4,6,12,${0.55 * a1})`); bk.addColorStop(1, 'rgba(4,6,12,0)'); g.scale(1, 0.38); g.fillStyle = bk; g.fillRect(-340, -340, 680, 680); g.restore();
+    g.globalAlpha = a1; g.save(); g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 8; g.shadowOffsetY = 2; g.letterSpacing = '1px'; text(g, 'Michael Pollack’s', 0, -44 + (1 - a1) * -8, 28, '#ffffff', 'center', 700, 'display'); g.restore();
+    g.globalAlpha = clamp(a2, 0, 1); g.save(); g.translate(0, 10 + (1 - a2) * 10); this.foil(g, 'TREASURE HUNT', 0, 0, 66, FONT.display, 700, '', t, 2); g.restore();
+    g.globalAlpha = a3; this.ornament(g, 0, 56, 300 * a3 + 1);
     g.restore(); g.globalAlpha = 1;
   },
   // ---------- the one button style ----------

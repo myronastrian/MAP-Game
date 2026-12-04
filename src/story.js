@@ -86,37 +86,42 @@ const Menu = {
       const cc = g.createRadialGradient(480, 300, 60, 480, 300, 300); cc.addColorStop(0, 'rgba(5,7,14,.45)'); cc.addColorStop(1, 'rgba(5,7,14,0)'); g.fillStyle = cc; g.fillRect(0, 0, VW, VH);
       Theme.rays(g, 480, 96, t, 0.5); Theme.motes(g, t, 26); Theme.vignette(g, 0.6); }
     else Theme.bg(g, t, 480, 96, { rayA: 0.55 });
-    // Michael, left, in his own spotlight
-    const mIn = E.out((t - 0.2) / 0.9), mx = 158 - (1 - mIn) * 60;
-    drawMichael(g, mx, 500, 410, t, mIn);
-    Theme.nameplate(g, 158, 506, 'Michael Pollack', 'FOUNDER & CURATOR', mIn);
+    // Michael, left: his real photograph on a card, to match the featured piece on the right
+    const mIn = E.out((t - 0.2) / 0.9), mcx = 142 - (1 - mIn) * 50, mcw = 214, mch = 268, mcy = 300;
+    if (mIn > 0) { g.save(); g.globalAlpha = mIn;
+      Theme.panel(g, mcx - mcw / 2, mcy - mch / 2, mcw, mch, { r: 20 });
+      const ph = Assets.img(MUS('michael_bosch2'));
+      if (ph) { g.save(); Theme.rr(g, mcx - mcw / 2 + 8, mcy - mch / 2 + 8, mcw - 16, 188, 14); g.clip(); Photo.cover(g, ph, mcx - mcw / 2 + 8, mcy - mch / 2 + 8, mcw - 16, 188, 1.02 + Math.sin(t * 0.1) * 0.01, 0.66, 0.2); g.restore(); }
+      text(g, 'Michael Pollack', mcx, mcy + mch / 2 - 46, 21, '#ffffff', 'center', 700, 'display');
+      text(g, 'Founder of the museum', mcx, mcy + mch / 2 - 20, 14, UI.goldHi, 'center', 600);
+      g.restore(); }
     // the featured piece on a glass card, right
     const fIn = E.out((t - 0.45) / 0.9), have = Collection.has(this.feat), cw = 214, ch = 268, fx = 818 + (1 - fIn) * 50, fy = 300;
     g.save(); g.globalAlpha = fIn;
     Theme.panel(g, fx - cw / 2, fy - ch / 2, cw, ch, { r: 20 });
-    Theme.pill(g, fx, fy - ch / 2 + 24, have ? 'ON DISPLAY' : 'IN THE VAULT', { size: 9, track: 2 });
+    Theme.pill(g, fx, fy - ch / 2 + 26, have ? 'ON DISPLAY' : 'IN THE VAULT', { size: 12, track: 1.5 });
     { const sp = g.createRadialGradient(fx, fy - 20, 4, fx, fy - 10, 120); sp.addColorStop(0, 'rgba(255,214,150,.2)'); sp.addColorStop(1, 'rgba(255,214,150,0)'); g.fillStyle = sp; g.fillRect(fx - cw / 2, fy - ch / 2, cw, ch); }
-    const fb = fy + 46, r = drawPiece(g, this.feat, fx, fb, cw - 34, 140, false, fIn * (have ? 1 : 0.92)); g.globalAlpha = fIn;
+    const fb = fy + 40, r = drawPiece(g, this.feat, fx, fb, cw - 34, 136, false, fIn * (have ? 1 : 0.92)); g.globalAlpha = fIn;
     if (!have) { g.fillStyle = 'rgba(8,10,20,.3)'; g.fillRect(r.x, r.y, r.w, r.h); }
     else { const im = Assets.img('assets/b/' + this.feat.b.id + '.webp'); if (im) { const pts = Show.glintPoints(im); g.save(); g.globalCompositeOperation = 'lighter'; for (let s = 0; s < 3; s++) { const ph = (t * 0.6 + s / 3) % 1, p = pts[Math.floor(rng(Math.floor(t * 0.6 + s / 3) * 13 + s)() * pts.length)]; if (p) glint(g, r.x + p[0] * r.w, r.y + p[1] * r.h, 5, Math.sin(ph * Math.PI)); } g.restore(); } }
     g.fillStyle = UI.line; g.fillRect(fx - cw / 2 + 18, fb + 12, cw - 36, 1);
-    { const T = Decor.fitTitle(g, this.feat.b.t, cw - 30, 17); T.lines.forEach((ln, k) => text(g, ln, fx, fb + 34 + (k - (T.lines.length - 1) / 2) * T.size, T.size, UI.text, 'center', 700, 'display')); }
-    text(g, `${this.feat.b.m}  ·  ${this.feat.b.y}`, fx, fb + 60, 11.5, UI.gold, 'center', 600);
+    { const T = Decor.fitTitle(g, this.feat.b.t, cw - 26, 21); T.lines.forEach((ln, k) => text(g, ln, fx, fb + 34 + (k - (T.lines.length - 1) / 2) * T.size, T.size, UI.text, 'center', 700, 'display')); }
+    text(g, `${this.feat.b.m}  ·  ${this.feat.b.y}`, fx, fb + 62, 14, UI.goldHi, 'center', 600);
     g.restore();
     // the title
     Theme.logo(g, 480, 100, t, 1, t);
     // buttons rise in one after another
     const bIn = k => E.back((t - 0.9 - k * 0.12) / 0.55), sub = Save.data.choosing ? 'Choose your new piece' : n === 0 && !Save.data.storySeen ? 'Start here' : `Level ${Collection.nextLevel() + 1}`;
     const bt = (k, x, y, w, h, label, fn, opt) => { const a = bIn(k); Theme.button(this.ui, g, x, y, w, h, label, fn, Object.assign({ t, alpha: clamp(a, 0, 1), dy: (1 - a) * 30 }, opt)); };
-    bt(0, 480, 252, 300, 80, 'Play', () => Game.resume(), { main: true, sub, size: 30, pulse: true, icon: 'play', r: 22 });
-    bt(1, 480, 332, 300, 52, `My Collection  ·  ${n} of ${EXHIBITS.length}`, () => Game.toCollection(), { size: 17, icon: 'grid' });
-    bt(2, 405, 396, 146, 48, 'The Story', () => Game.playStory(false), { size: 16, icon: 'film' });
-    bt(3, 555, 396, 146, 48, 'Settings', () => this.openSettings(), { size: 16, icon: 'gear' });
+    bt(0, 480, 256, 300, 84, 'Play', () => Game.resume(), { main: true, sub, size: 32, pulse: true, icon: 'play', r: 22 });
+    bt(1, 480, 334, 300, 56, `My Collection  ·  ${n} of ${EXHIBITS.length}`, () => Game.toCollection(), { size: 20, icon: 'grid' });
+    bt(2, 405, 402, 146, 54, 'The Story', () => Game.playStory(false), { size: 19, icon: 'film' });
+    bt(3, 555, 402, 146, 54, 'Settings', () => this.openSettings(), { size: 19, icon: 'gear' });
     // one of Michael's own sayings, changing every few seconds
     { const qi = Math.floor(t / 7), u = t / 7 - qi, qa = Math.min(1, u * 6, (1 - u) * 6) * clamp((t - 1.6) / 0.6, 0, 1), q = '“' + Michael.quote(qi) + '”';
-      const qf = `italic 600 20px ${FONT.book}`, ql = wrap(g, q, 400, qf).slice(0, 2), y0 = 470 - (ql.length - 1) * 11;
-      g.globalAlpha = qa; ql.forEach((ln, k) => { g.font = qf; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(0,0,0,.6)'; g.fillText(ln, 481, y0 + k * 22 + 2); g.fillStyle = CREAM; g.fillText(ln, 480, y0 + k * 22); });
-      text(g, 'Michael Pollack', 480, y0 + ql.length * 22 + 4, 22, 'rgba(242,196,90,.9)', 'center', 400, 'script'); g.globalAlpha = 1; }
+      const qf = `italic 700 25px ${FONT.book}`, ql = wrap(g, q, 440, qf).slice(0, 2), y0 = 470 - (ql.length - 1) * 14;
+      g.globalAlpha = qa; ql.forEach((ln, k) => { g.font = qf; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(0,0,0,.75)'; g.fillText(ln, 481, y0 + k * 28 + 2); g.fillStyle = '#ffffff'; g.fillText(ln, 480, y0 + k * 28); });
+      text(g, '— Michael Pollack', 480, y0 + ql.length * 28 + 2, 15, UI.goldHi, 'center', 700); g.globalAlpha = 1; }
     text(g, BUILD_ID, 12, VH - 10, 9, 'rgba(235,230,220,.28)', 'left', 500);
     if (this.panel === 'settings') this.drawSettings(g);
   },
