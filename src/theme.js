@@ -15,7 +15,7 @@ const INK = '#06080f', NAVY = '#0c1222', ROYAL = '#18213d', RUBY = '#d2394f', CR
 const UI = {
   text: '#f5f1ea', dim: 'rgba(235,230,220,.62)', faint: 'rgba(235,230,220,.38)',
   gold: '#f2c45a', goldHi: '#ffe39a', goldLo: '#d99a2b',
-  glass: 'rgba(16,21,38,.78)', glassHi: 'rgba(30,38,64,.82)', line: 'rgba(255,255,255,.11)', lineHi: 'rgba(255,255,255,.22)',
+  glass: 'rgba(20,16,13,.78)', glassHi: 'rgba(30,38,64,.82)', line: 'rgba(255,255,255,.11)', lineHi: 'rgba(255,255,255,.22)',
 };
 
 const Theme = {
@@ -87,7 +87,7 @@ const Theme = {
     const r = opt.r || Math.min(18, (opt.c || 16) * 1.1);
     g.save();
     g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 30; g.shadowOffsetY = 12;
-    const f = g.createLinearGradient(0, y, 0, y + h); f.addColorStop(0, opt.top || 'rgba(28,35,60,.9)'); f.addColorStop(1, opt.bot || 'rgba(11,15,28,.92)');
+    const f = g.createLinearGradient(0, y, 0, y + h); f.addColorStop(0, opt.top || 'rgba(44,37,30,.9)'); f.addColorStop(1, opt.bot || 'rgba(15,12,10,.92)');
     g.fillStyle = f; this.rr(g, x, y, w, h, r); g.fill();
     g.restore();
     g.save(); this.rr(g, x, y, w, h, r); g.clip();
@@ -98,7 +98,7 @@ const Theme = {
   },
   // a small pill tag, e.g. "NEW" or "12 of 147"
   pill(g, cx, cy, label, opt = {}) {
-    const size = opt.size || 11; g.font = `700 ${size}px ${FONT.ui}`; g.letterSpacing = (opt.track == null ? 1.2 : opt.track) + 'px';
+    const size = Math.max(12, opt.size || 12); g.font = `700 ${size}px ${FONT.ui}`; g.letterSpacing = Math.min(1.2, opt.track == null ? 1.2 : opt.track) + 'px';
     const w = g.measureText(label).width + size * 1.8, h = size * 2;
     g.fillStyle = opt.fill || 'rgba(242,196,90,.14)'; this.rr(g, cx - w / 2, cy - h / 2, w, h, h / 2); g.fill();
     if (opt.stroke !== false) { g.strokeStyle = opt.stroke || 'rgba(242,196,90,.45)'; g.lineWidth = 1; g.stroke(); }
@@ -107,6 +107,7 @@ const Theme = {
   },
   // small caps label with letter spacing
   kicker(g, s, x, y, size = 11, color = UI.gold, align = 'center', track = 2.4) {
+    size = Math.max(12.5, size); track = Math.min(track, 1.4);
     g.save(); g.letterSpacing = track + 'px'; text(g, s, x, y, size, color, align, 700); g.restore();
   },
   // a fine divider: a hairline that fades out at both ends, with a tiny gold diamond
@@ -201,7 +202,7 @@ const Theme = {
     const sc = (pressed ? 0.95 : 1) * (opt.pulse ? 1 + 0.018 * Math.sin(t * 2.6) : 1); g.scale(sc, sc);
     // shadow / glow
     g.save(); g.shadowColor = main ? `rgba(242,170,60,${0.38 + (hover ? 0.2 : 0) + (opt.pulse ? 0.12 * Math.sin(t * 2.6) : 0)})` : 'rgba(0,0,0,.45)'; g.shadowBlur = main ? 26 : 16; g.shadowOffsetY = main ? 6 : 6;
-    g.fillStyle = main ? '#e9ad3e' : 'rgba(14,18,34,.9)'; this.rr(g, -w / 2, -h / 2, w, h, r); g.fill(); g.restore();
+    g.fillStyle = main ? '#e9ad3e' : 'rgba(20,16,13,.9)'; this.rr(g, -w / 2, -h / 2, w, h, r); g.fill(); g.restore();
     if (main) {
       const f = g.createLinearGradient(0, -h / 2, 0, h / 2); f.addColorStop(0, hover ? '#ffe7a0' : '#ffdf8a'); f.addColorStop(0.55, '#f5bd4f'); f.addColorStop(1, '#e09a2c');
       g.fillStyle = f; this.rr(g, -w / 2, -h / 2, w, h, r); g.fill();
@@ -211,7 +212,7 @@ const Theme = {
       g.restore();
       g.strokeStyle = 'rgba(120,70,10,.35)'; g.lineWidth = 1; this.rr(g, -w / 2 + 0.5, -h / 2 + 0.5, w - 1, h - 1, r); g.stroke();
     } else {
-      const f = g.createLinearGradient(0, -h / 2, 0, h / 2); f.addColorStop(0, hover ? 'rgba(52,62,98,.95)' : 'rgba(34,42,70,.92)'); f.addColorStop(1, hover ? 'rgba(26,32,56,.95)' : 'rgba(16,21,38,.94)');
+      const f = g.createLinearGradient(0, -h / 2, 0, h / 2); f.addColorStop(0, hover ? 'rgba(78,64,46,.95)' : 'rgba(50,42,33,.92)'); f.addColorStop(1, hover ? 'rgba(36,29,22,.95)' : 'rgba(20,16,13,.94)');
       g.fillStyle = f; this.rr(g, -w / 2, -h / 2, w, h, r); g.fill();
       g.save(); this.rr(g, -w / 2, -h / 2, w, h, r); g.clip(); g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(-w / 2, -h / 2, w, 1); g.restore();
       g.strokeStyle = hover ? 'rgba(242,196,90,.7)' : UI.lineHi; g.lineWidth = 1; this.rr(g, -w / 2 + 0.5, -h / 2 + 0.5, w - 1, h - 1, r); g.stroke();
@@ -233,7 +234,7 @@ const Theme = {
     const hover = Input.lastDevice === 'mouse' && Math.hypot(Game.mx - x, Game.my - y) < r;
     const al = opt.alpha == null ? 1 : opt.alpha; if (al <= 0) return;
     g.save(); g.globalAlpha *= al; g.translate(x, y); if (pressed) g.scale(0.92, 0.92);
-    g.save(); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 14; g.shadowOffsetY = 5; g.fillStyle = hover ? 'rgba(46,56,90,.95)' : 'rgba(20,26,46,.88)'; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.restore();
+    g.save(); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 14; g.shadowOffsetY = 5; g.fillStyle = hover ? 'rgba(72,58,40,.95)' : 'rgba(28,23,18,.88)'; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.restore();
     g.strokeStyle = hover ? 'rgba(242,196,90,.75)' : UI.lineHi; g.lineWidth = 1; g.beginPath(); g.arc(0, 0, r - 0.5, 0, TAU); g.stroke();
     this.icon(g, icon, icon === 'right' ? 1 : icon === 'left' ? -1 : 0, 0, r * 0.82, opt.color || UI.text, 2.6);
     g.restore();
@@ -268,9 +269,9 @@ const Theme = {
   // a sleek display stand: a lit top surface, a dark satin body and a thin gold rim
   pedestal(g, cx, top, w, h) {
     g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.ellipse(cx, top + h, w * 0.6, 12, 0, 0, TAU); g.fill();
-    const body = g.createLinearGradient(cx - w / 2, 0, cx + w / 2, 0); body.addColorStop(0, '#05070e'); body.addColorStop(0.35, '#1d2440'); body.addColorStop(0.6, '#10152a'); body.addColorStop(1, '#04060c');
+    const body = g.createLinearGradient(cx - w / 2, 0, cx + w / 2, 0); body.addColorStop(0, '#05070e'); body.addColorStop(0.35, '#2c2419'); body.addColorStop(0.6, '#1a150f'); body.addColorStop(1, '#04060c');
     g.fillStyle = body; this.rr(g, cx - w * 0.42, top + 8, w * 0.84, h - 8, 6); g.fill();
-    const tp = g.createLinearGradient(0, top - 6, 0, top + 12); tp.addColorStop(0, '#2a3356'); tp.addColorStop(1, '#0b0f1e');
+    const tp = g.createLinearGradient(0, top - 6, 0, top + 12); tp.addColorStop(0, '#3e3326'); tp.addColorStop(1, '#0e0b08');
     g.fillStyle = tp; this.rr(g, cx - w / 2, top, w, 12, 4); g.fill();
     const rim = g.createLinearGradient(cx - w / 2, 0, cx + w / 2, 0); rim.addColorStop(0, 'rgba(242,196,90,.1)'); rim.addColorStop(0.5, 'rgba(255,220,140,.95)'); rim.addColorStop(1, 'rgba(242,196,90,.1)');
     g.fillStyle = rim; g.fillRect(cx - w / 2 + 4, top, w - 8, 1.5);

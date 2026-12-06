@@ -105,9 +105,9 @@ const Decor = {
     const sh = g.createRadialGradient(cx, top + h, 2, cx, top + h, w * 0.62); sh.addColorStop(0, 'rgba(0,0,0,.55)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
     g.save(); g.translate(cx, top + h); g.scale(1, 0.14); g.fillStyle = sh; g.fillRect(-w, -w, w * 2, w * 2); g.restore();
     const bw = w * 0.86;
-    const body = g.createLinearGradient(cx - bw / 2, 0, cx + bw / 2, 0); body.addColorStop(0, '#04060c'); body.addColorStop(0.3, '#1b2240'); body.addColorStop(0.55, '#0f1428'); body.addColorStop(1, '#03050a');
+    const body = g.createLinearGradient(cx - bw / 2, 0, cx + bw / 2, 0); body.addColorStop(0, '#04060c'); body.addColorStop(0.3, '#2c2419'); body.addColorStop(0.55, '#1a150f'); body.addColorStop(1, '#03050a');
     g.fillStyle = body; Theme.rr(g, cx - bw / 2, top + 6, bw, h - 6, 5); g.fill();
-    const tp = g.createLinearGradient(0, top, 0, top + 12); tp.addColorStop(0, '#323c64'); tp.addColorStop(1, '#0c1020');
+    const tp = g.createLinearGradient(0, top, 0, top + 12); tp.addColorStop(0, '#4a3d2c'); tp.addColorStop(1, '#0f0c09');
     g.fillStyle = tp; Theme.rr(g, cx - w / 2, top, w, 12, 4); g.fill();
     const rim = g.createLinearGradient(cx - w / 2, 0, cx + w / 2, 0); rim.addColorStop(0, 'rgba(242,196,90,0)'); rim.addColorStop(0.5, 'rgba(255,224,150,1)'); rim.addColorStop(1, 'rgba(242,196,90,0)');
     g.fillStyle = rim; g.fillRect(cx - w / 2 + 2, top, w - 4, 1.5);
@@ -208,7 +208,7 @@ const ROOMS = 8;
 const MUS = p => 'assets/mus/' + p + '.webp';
 const Photo = {
   _bd: {},
-  preload() { const a = []; for (let k = 0; k < ROOMS; k++) a.push(MUS('room' + k + '_soft'), MUS('room' + k)); Assets.preload(a.concat(['banner', 'guinness', 'michael_bosch', 'michael_bosch2', 'michael_captain', 'michael_museum', 'entrance', 'hallway', 'baranger_room', 'baranger_room2', 'michael_statues', 'hamms', 'oldcrow', 'duck', 'bosch', 'ratcatcher', 'slots'].map(MUS))); },
+  preload() { const a = []; for (let k = 0; k < ROOMS; k++) a.push(MUS('room' + k + '_soft'), MUS('room' + k)); Assets.preload(a.concat(['banner', 'guinness', 'michael_bosch', 'michael_bosch2', 'michael_captain', 'michael_museum', 'entrance', 'hallway', 'baranger_room', 'baranger_room2', 'michael_statues', 'hamms', 'oldcrow', 'duck', 'bosch', 'ratcatcher', 'slots'].map(MUS)).concat(['assets/art/menu.webp'])); },
   // draw an image so it covers the box; zoom > 1 pushes in, (fx, fy) picks the point to keep in view
   cover(g, im, x, y, w, h, zoom = 1, fx = 0.5, fy = 0.5) {
     if (!im) return false;
@@ -227,20 +227,25 @@ const Photo = {
     const im = Assets.img(MUS(name)); if (!im) return false; const u = (t % dur) / dur;
     return this.cover(g, im, x, y, w, h, 1.04 + u * 0.08, 0.5 + dir * (u - 0.5) * 0.5, 0.5);
   },
-  // a soft, dimmed photo of the museum behind a screen (built once per room and darkness)
-  backdrop(k, dim = 0.5) {
-    k = ((k % ROOMS) + ROOMS) % ROOMS; const key = k + ':' + dim;
+  // the stage behind every screen: the painted black-and-gold hall from the menu, softly out of focus,
+  // with a warm light in the middle. Each k frames a different part of the hall. (Built once per look.)
+  backdrop(k, dim = 0.5, blur = 1) {
+    const V = [[1.06, 0.5, 0.62], [1.35, 0.5, 0.7], [1.5, 0.12, 0.62], [1.5, 0.88, 0.62], [1.25, 0.3, 0.85], [1.25, 0.7, 0.85]];
+    k = ((k % V.length) + V.length) % V.length; const key = k + ':' + dim + ':' + blur;
     if (this._bd[key]) return this._bd[key];
-    const im = Assets.img(MUS('room' + k + '_soft')); if (!im) return Decor.hall();
+    const im = Assets.img('assets/art/menu.webp'); if (!im) return Decor.hall();
     const c = document.createElement('canvas'); c.width = VW; c.height = VH; const g = c.getContext('2d');
-    this.cover(g, im, 0, 0, VW, VH, 1.04);
-    // midnight duotone: the room keeps its shapes and light, recoloured in the game's blue and gold
-    g.globalCompositeOperation = 'color'; g.fillStyle = '#1a2340'; g.fillRect(0, 0, VW, VH);
-    g.globalCompositeOperation = 'source-over';
-    const v = g.createLinearGradient(0, 0, 0, VH); v.addColorStop(0, `rgba(5,7,15,${dim + 0.22})`); v.addColorStop(0.45, `rgba(7,10,22,${dim + 0.08})`); v.addColorStop(1, `rgba(3,4,10,${Math.min(0.95, dim + 0.32)})`);
+    const [z, fx, fy] = V[k];
+    // out of focus: shrink, then stretch back up with smoothing (works on every browser)
+    const q = Math.max(1, Math.round(4 * blur)), sm = document.createElement('canvas'); sm.width = Math.ceil(VW / q); sm.height = Math.ceil(VH / q);
+    const sg = sm.getContext('2d'); sg.imageSmoothingQuality = 'high'; this.cover(sg, im, 0, 0, sm.width, sm.height, z, fx, fy);
+    g.imageSmoothingQuality = 'high'; g.drawImage(sm, 0, 0, VW, VH);
+    // warm it up and bring the light to the middle
+    g.save(); g.globalCompositeOperation = 'soft-light'; g.fillStyle = 'rgba(255,170,80,.35)'; g.fillRect(0, 0, VW, VH); g.restore();
+    const v = g.createLinearGradient(0, 0, 0, VH); v.addColorStop(0, `rgba(4,3,2,${Math.min(0.92, dim + 0.12)})`); v.addColorStop(0.5, `rgba(4,3,2,${dim * 0.7})`); v.addColorStop(1, `rgba(3,2,1,${Math.min(0.92, dim + 0.18)})`);
     g.fillStyle = v; g.fillRect(0, 0, VW, VH);
-    const r = g.createRadialGradient(VW / 2, VH * 0.55, 120, VW / 2, VH * 0.55, 620); r.addColorStop(0, 'rgba(0,0,0,0)'); r.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = r; g.fillRect(0, 0, VW, VH);
-    const top = g.createLinearGradient(0, 0, 0, 120); top.addColorStop(0, 'rgba(4,6,12,.7)'); top.addColorStop(1, 'rgba(4,6,12,0)'); g.fillStyle = top; g.fillRect(0, 0, VW, 120);
+    g.save(); g.globalCompositeOperation = 'lighter'; const l = g.createRadialGradient(VW / 2, VH * 0.42, 20, VW / 2, VH * 0.5, 520); l.addColorStop(0, 'rgba(255,190,110,.16)'); l.addColorStop(1, 'rgba(255,190,110,0)'); g.fillStyle = l; g.fillRect(0, 0, VW, VH); g.restore();
+    const r = g.createRadialGradient(VW / 2, VH * 0.5, 200, VW / 2, VH * 0.5, 640); r.addColorStop(0, 'rgba(0,0,0,0)'); r.addColorStop(1, 'rgba(0,0,0,.7)'); g.fillStyle = r; g.fillRect(0, 0, VW, VH);
     return (this._bd[key] = c);
   },
   // a photograph in a carved gilt frame

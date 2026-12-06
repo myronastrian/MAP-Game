@@ -82,7 +82,13 @@ const Silhouette = {
     let c = this.cache.get(b.id); if (c) return c;
     const im = Assets.img('assets/b/' + b.id + '.webp'); if (!im) return null;
     c = document.createElement('canvas'); c.width = 320; c.height = Math.round(320 * im.height / im.width);
-    const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#16100b'; g.fillRect(0, 0, c.width, c.height);
+    const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height); g.globalCompositeOperation = 'source-in';
+    const f = g.createLinearGradient(0, 0, 0, c.height); f.addColorStop(0, '#2c2a34'); f.addColorStop(0.6, '#121118'); f.addColorStop(1, '#07070b'); g.fillStyle = f; g.fillRect(0, 0, c.width, c.height);
+    // a gold rim of light along the top edges, as if lit from above
+    const m = document.createElement('canvas'); m.width = c.width; m.height = c.height; const mg = m.getContext('2d');
+    mg.drawImage(im, 0, 0, c.width, c.height); mg.globalCompositeOperation = 'source-in'; mg.fillStyle = '#ffcf70'; mg.fillRect(0, 0, m.width, m.height);
+    mg.globalCompositeOperation = 'destination-out'; mg.drawImage(im, 0, 4, c.width, c.height);
+    g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.85; g.drawImage(m, 0, 0); g.globalAlpha = 1;
     this.cache.set(b.id, c); if (this.cache.size > 18) this.cache.delete(this.cache.keys().next().value);
     return c;
   },

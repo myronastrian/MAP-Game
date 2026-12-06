@@ -58,17 +58,20 @@ const Show = {
     const ex = this.ex(), b = ex.b, L = this.layout(), t = this.t, lit = this.lit;
     this.ui = [];
     // the grand hall, lights down, one spotlight
-    g.drawImage(Photo.backdrop(1 + (b.id % 4), 0.62), 0, 0, VW, VH);
+    g.drawImage(Photo.backdrop(b.id % 6, 0.45, 0.8), 0, 0, VW, VH);
     Decor.spot(g, L.cx, L.base, Math.max(L.w, 300) + 40, 0.6 + 0.4 * lit);
     // plinth and its reflection in the floor
-    const pw = Math.max(380, L.w * 0.9), ph = 150;
-    g.save(); g.globalAlpha = 0.14; g.translate(0, (L.base + ph) * 2); g.scale(1, -1); Decor.plinth(g, L.cx, L.base, pw, ph); g.restore();
-    Decor.plinth(g, L.cx, L.base, pw, ph);
+    // a polished black floor for it to stand on
+    { const fl = g.createLinearGradient(0, L.base - 6, 0, VH); fl.addColorStop(0, 'rgba(0,0,0,0)'); fl.addColorStop(0.08, 'rgba(6,5,4,.55)'); fl.addColorStop(1, 'rgba(2,2,2,.85)'); g.fillStyle = fl; g.fillRect(0, L.base - 6, 640, VH - L.base + 6);
+      const ln = g.createLinearGradient(L.cx - 300, 0, L.cx + 300, 0); ln.addColorStop(0, 'rgba(255,210,130,0)'); ln.addColorStop(0.5, 'rgba(255,210,130,.45)'); ln.addColorStop(1, 'rgba(255,210,130,0)'); g.fillStyle = ln; g.fillRect(L.cx - 300, L.base + 2, 600, 1); }
     // the piece itself (a real photograph, cut out), breathing gently in the light
     const im = Assets.img('assets/b/' + b.id + '.webp');
     const breathe = 1 + Math.sin(t * 1.6) * 0.004;
     const dw = L.w * breathe, dh = L.h * breathe, x0 = L.cx - dw / 2, y0 = L.base + 2 - dh;
     g.fillStyle = 'rgba(20,8,4,.5)'; g.beginPath(); g.ellipse(L.cx, L.base + 3, dw * 0.5, 7, 0, 0, TAU); g.fill();
+    if (im) {   // its reflection in the polish, fading away
+      for (let k = 0; k < 8; k++) { const y1 = L.base + 3 + k * 9; g.save(); g.beginPath(); g.rect(0, y1, VW, 9); g.clip(); g.globalAlpha = 0.16 * (1 - k / 8); g.translate(0, (L.base + 3) * 2); g.scale(1, -1); g.drawImage(im, x0, y0, dw, dh); g.restore(); }
+    }
     if (Anim.has(b) && Anim.draw(g, b, x0, y0, dw, dh, t)) { /* it moves */ }
     else if (im) g.drawImage(im, x0, y0, dw, dh);
     else { const atlas = Assets.img('assets/atlas.webp'); if (atlas) { const r = atlasRect(b); g.drawImage(atlas, r[0], r[1], r[2], r[3], x0, y0, dw, dh); } }
@@ -97,20 +100,20 @@ const Show = {
     const lines = wrap(g, b.t, w - 44, `700 25px ${FONT.display}`).slice(0, 3);
     lines.forEach((ln, k) => text(g, ln, cx, y + 70 + k * 29, 25, UI.text, 'center', 700, 'display'));
     let yy = y + 70 + lines.length * 29;
-    text(g, `${b.m}  ·  ${b.y}  ·  Baranger Studios`, cx, yy, 12.5, UI.gold, 'center', 600);
+    text(g, `${b.m}  ·  ${b.y}  ·  Baranger Studios`, cx, yy, 14, UI.goldHi, 'center', 600);
     yy += 20; g.fillStyle = UI.line; g.fillRect(x + 22, yy, w - 44, 1); yy += 14;
     // the curator's note: Michael's own words, with his face
     Michael.bust(g, x + 42, yy + 26, 17, 21);
     Theme.kicker(g, 'CURATOR\u2019S NOTE', x + 68, yy + 12, 9.5, UI.gold, 'left', 2);
     const q = '\u201c' + Michael.quote(b.id) + '\u201d', qf = 'italic 600 15.5px "Cormorant Garamond", Georgia, serif', fl = wrap(g, q, w - 90, qf);
     fl.slice(0, 4).forEach((ln, k) => { g.font = qf; g.fillStyle = 'rgba(245,241,234,.94)'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(ln, x + 68, yy + 31 + k * 18); });
-    text(g, '\u2014 Michael Pollack', x + 68, yy + 35 + Math.min(4, fl.length) * 18, 11, UI.dim, 'left', 600);
+    text(g, '\u2014 Michael Pollack', x + 68, yy + 35 + Math.min(4, fl.length) * 18, 13, UI.dim, 'left', 600);
     { const py0 = y + h - 108; let by = yy + 66 + Math.min(4, fl.length) * 18;
       g.fillStyle = UI.line; g.fillRect(x + 22, by - 16, w - 44, 1);
-      for (const ln of wrap(g, BLURBS[b.th] || '', w - 44, `500 12.5px ${FONT.ui}`)) { if (by > py0) break; text(g, ln, x + 22, by, 12.5, UI.dim, 'left', 500); by += 17; } }
+      for (const ln of wrap(g, BLURBS[b.th] || '', w - 44, `500 14px ${FONT.ui}`)) { if (by > py0) break; text(g, ln, x + 22, by, 14, 'rgba(245,241,234,.82)', 'left', 500); by += 19; } }
     // collection progress
     const py = y + h - 92, n = Collection.count(), N = Hub.list.length;
-    text(g, 'Collection', x + 22, py, 11.5, UI.dim, 'left', 600); text(g, `${n} / ${N}`, x + w - 22, py, 11.5, UI.text, 'right', 700);
+    text(g, 'Collection', x + 22, py, 14, UI.dim, 'left', 600); text(g, `${n} / ${N}`, x + w - 22, py, 14, UI.text, 'right', 700);
     g.fillStyle = 'rgba(255,255,255,.1)'; Theme.rr(g, x + 22, py + 11, w - 44, 4, 2); g.fill(); g.fillStyle = UI.gold; Theme.rr(g, x + 22, py + 11, Math.max(4, (w - 44) * n / N), 4, 2); g.fill();
     g.restore();
     Theme.button(this.ui, g, x + 76, y + h - 40, 120, 44, 'Prev', () => this.go(-1), { icon: 'left', size: 15 });

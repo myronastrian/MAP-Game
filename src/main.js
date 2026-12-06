@@ -122,7 +122,7 @@ const Game = {
       const P = this.press, pr = P && performance.now() - P.at < 180 && P.x > x - 6 && P.x < x + w + 6 && P.y > y - 6 && P.y < y + h + 6;
       const hv = Input.lastDevice === 'mouse' && this.mx > x && this.mx < x + w && this.my > y && this.my < y + h;
       g.save(); if (pr) { g.translate(x + w / 2, y + h / 2); g.scale(0.94, 0.94); g.translate(-x - w / 2, -y - h / 2); }
-      g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 14; g.shadowOffsetY = 4; g.fillStyle = hv ? 'rgba(40,50,82,.92)' : 'rgba(14,18,34,.78)'; Theme.rr(g, x, y, w, h, h / 2); g.fill(); g.restore();
+      g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 14; g.shadowOffsetY = 4; g.fillStyle = hv ? 'rgba(66,54,38,.92)' : 'rgba(20,16,13,.78)'; Theme.rr(g, x, y, w, h, h / 2); g.fill(); g.restore();
       g.strokeStyle = hv ? 'rgba(242,196,90,.7)' : UI.lineHi; g.lineWidth = 1; Theme.rr(g, x + 0.5, y + 0.5, w - 1, h - 1, h / 2); g.stroke();
       Theme.icon(g, icon, x + 22, y + h / 2, 17, UI.text);
       text(g, label, x + 40, y + h / 2 + 0.5, 16, UI.text, 'left', 600);

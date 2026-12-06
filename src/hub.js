@@ -65,12 +65,12 @@ const Hub = {
   },
   draw(g) {
     this.ui = []; const t = this.t;
-    g.drawImage(Photo.backdrop(0, 0.58), 0, 0, VW, VH);
+    g.drawImage(Photo.backdrop(0, 0.5, 1.6), 0, 0, VW, VH);
     Theme.rays(g, 480, 230, t, 0.7, 0, 420);
     const n = Collection.count();
     // header
-    Theme.kicker(g, 'THE POLLACK COLLECTION', 480, 26, 10, UI.gold, 'center', 3.2);
-    text(g, 'Barangers', 480, 52, 28, UI.text, 'center', 700, 'display');
+    Theme.kicker(g, 'THE POLLACK COLLECTION', 480, 24, 13);
+    text(g, 'Barangers', 480, 54, 30, UI.text, 'center', 700, 'display');
     const lo = Math.max(0, Math.floor(this.pos) - 3), hi = Math.min(this.list.length - 1, Math.ceil(this.pos) + 3);
     const order = []; for (let k = lo; k <= hi; k++) order.push(k); order.sort((a, b) => Math.abs(b - this.pos) - Math.abs(a - this.pos));
     for (const k of order) this.drawCard(g, k);
@@ -89,12 +89,12 @@ const Hub = {
       Theme.button(this.ui, g, 594, 464, 212, 52, playLbl, () => Game.playNext(), { main: true, t, icon: 'play', size: 17 });
     } else Theme.button(this.ui, g, 480, 464, 240, 52, playLbl, () => Game.playNext(), { main: true, t, icon: 'play', size: 17, pulse: true });
     if (this.msgT > 0) { const a = clamp(this.msgT * 2, 0, 1); g.save(); g.globalAlpha = a; g.translate(0, (1 - a) * 8);
-      g.font = `600 15px ${FONT.ui}`; const mw = g.measureText(this.msg).width + 44; g.save(); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 16; g.fillStyle = 'rgba(14,18,34,.94)'; Theme.rr(g, 480 - mw / 2, 88, mw, 38, 19); g.fill(); g.restore();
+      g.font = `600 15px ${FONT.ui}`; const mw = g.measureText(this.msg).width + 44; g.save(); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 16; g.fillStyle = 'rgba(20,16,13,.94)'; Theme.rr(g, 480 - mw / 2, 88, mw, 38, 19); g.fill(); g.restore();
       g.strokeStyle = 'rgba(242,196,90,.55)'; g.lineWidth = 1; Theme.rr(g, 480 - mw / 2 + 0.5, 88.5, mw - 1, 37, 18.5); g.stroke(); text(g, this.msg, 480, 107.5, 15, UI.text, 'center', 600); g.restore(); }
     // progress: a slim bar with the count, and a marker for where you are on the shelf
     const sx = 180, bw = 600, y = 522;
-    text(g, `${n} of ${this.list.length} collected`, sx, y - 12, 11.5, UI.dim, 'left', 600);
-    text(g, `${this.sel + 1} / ${this.list.length}`, sx + bw, y - 12, 11.5, UI.faint, 'right', 600);
+    text(g, `${n} of ${this.list.length} collected`, sx, y - 13, 14, UI.text, 'left', 600);
+    text(g, `${this.sel + 1} / ${this.list.length}`, sx + bw, y - 13, 14, UI.dim, 'right', 600);
     g.fillStyle = 'rgba(255,255,255,.1)'; Theme.rr(g, sx, y, bw, 4, 2); g.fill();
     for (let i = 0; i < this.list.length; i++) if (Collection.has(this.list[i])) { g.fillStyle = UI.gold; g.fillRect(sx + i * bw / this.list.length, y, Math.max(1.5, bw / this.list.length - 0.6), 4); }
     const mx = sx + (this.pos + 0.5) * bw / this.list.length; g.fillStyle = '#fff'; g.beginPath(); g.arc(mx, y + 2, 4.5, 0, TAU); g.fill(); g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 1; g.stroke();
@@ -106,7 +106,7 @@ const Hub = {
     const x0 = x - c.w / 2, y0 = c.y - c.h / 2, r = 20 * s, focus = clamp(1 - c.ad, 0, 1);
     // the card
     g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 30 * s; g.shadowOffsetY = 14 * s;
-    const f = g.createLinearGradient(0, y0, 0, y0 + c.h); f.addColorStop(0, 'rgba(34,42,72,.94)'); f.addColorStop(1, 'rgba(10,13,26,.96)');
+    const f = g.createLinearGradient(0, y0, 0, y0 + c.h); f.addColorStop(0, 'rgba(50,42,33,.94)'); f.addColorStop(1, 'rgba(14,11,9,.96)');
     g.fillStyle = f; Theme.rr(g, x0, y0, c.w, c.h, r); g.fill(); g.restore();
     g.save(); Theme.rr(g, x0, y0, c.w, c.h, r); g.clip();
     // a soft spotlight inside the card, warmer when it's in focus
@@ -124,12 +124,12 @@ const Hub = {
     const cy = y0 + c.h - 58 * s;
     g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(x0 + 18 * s, cy - 14 * s, c.w - 36 * s, 1);
     if (have) {
-      const T = Decor.fitTitle(g, ex.b.t, c.w - 34 * s, Math.round(18 * s));
+      const T = Decor.fitTitle(g, ex.b.t, c.w - 34 * s, Math.round(19 * s));
       T.lines.forEach((ln, i) => text(g, ln, x, cy + 6 * s + (i - (T.lines.length - 1) / 2) * T.size * 1.02 - (T.lines.length > 1 ? 2 * s : 0), T.size, UI.text, 'center', 700, 'display'));
-      text(g, `${ex.b.m}  ·  ${ex.b.y}`, x, cy + 32 * s, Math.round(12 * s), UI.gold, 'center', 600);
+      text(g, `${ex.b.m}  ·  ${ex.b.y}`, x, cy + 32 * s, Math.max(11, Math.round(14 * s)), UI.goldHi, 'center', 600);
     } else {
-      text(g, 'Not yet collected', x, cy + 6 * s, Math.round(16 * s), UI.dim, 'center', 600, 'display');
-      text(g, ex.b.m, x, cy + 32 * s, Math.round(12 * s), UI.faint, 'center', 600);
+      text(g, 'Not yet collected', x, cy + 6 * s, Math.max(12, Math.round(17 * s)), UI.dim, 'center', 600, 'display');
+      text(g, ex.b.m, x, cy + 32 * s, Math.max(11, Math.round(14 * s)), UI.dim, 'center', 600);
     }
     g.restore();
     // the edge: gold on the card in focus

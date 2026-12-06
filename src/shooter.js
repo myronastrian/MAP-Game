@@ -132,13 +132,9 @@ const Puzzle = {
     const c = document.createElement('canvas'), S = 2; c.width = VW * S; c.height = VH * S;
     const g = c.getContext('2d'); g.scale(S, S);
     // behind the track: a real photograph of the museum, softened and dimmed so the jewels stand out
-    const room = Assets.img(MUS('room' + (this.lvl % ROOMS) + '_soft')); this.boardPhoto = !!room;
-    if (room) {
-      Photo.cover(g, room, 0, 0, VW, VH, 1.04);
-      g.globalCompositeOperation = 'color'; g.fillStyle = '#1a2340'; g.fillRect(0, 0, VW, VH); g.globalCompositeOperation = 'source-over'; g.fillStyle = 'rgba(5,7,16,.58)'; g.fillRect(0, 0, VW, VH);
-    } else {   // until the photo has loaded: polished walnut
-      const bg = g.createLinearGradient(0, 0, VW, VH); bg.addColorStop(0, '#1c2a55'); bg.addColorStop(0.5, '#121b38'); bg.addColorStop(1, '#080c18'); g.fillStyle = bg; g.fillRect(0, 0, VW, VH);
-    }
+    const stage = Assets.img('assets/art/menu.webp'); this.boardPhoto = !!stage;
+    if (stage) g.drawImage(Photo.backdrop(this.lvl % 6, 0.5, 2.5), 0, 0, VW, VH);
+    else { const bg = g.createLinearGradient(0, 0, VW, VH); bg.addColorStop(0, '#2a2014'); bg.addColorStop(1, '#070504'); g.fillStyle = bg; g.fillRect(0, 0, VW, VH); }
     const lamp = g.createRadialGradient(this.center.x, this.center.y - 80, 40, this.center.x, this.center.y, 640); lamp.addColorStop(0, 'rgba(255,210,150,.12)'); lamp.addColorStop(0.5, 'rgba(0,0,0,0)'); lamp.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = lamp; g.fillRect(0, 0, VW, VH);
     // the groove: brass rails with a velvet channel
     const P = this.path, line = (w, s) => { g.lineWidth = w; g.strokeStyle = s; g.lineJoin = g.lineCap = 'round'; g.beginPath(); P.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); };
@@ -150,7 +146,7 @@ const Puzzle = {
       g.save(); g.globalCompositeOperation = 'source-over'; line(37, '#140a17'); g.restore();
       g.save(); g.globalCompositeOperation = 'lighter'; line(2, `rgba(${hue},.25)`); g.restore();
     } else {
-      line(45, '#6e4a17'); line(42, '#e2bf68'); line(38, '#93682a'); line(35, '#070b1c'); line(27, '#16224a');
+      line(46, '#4a300c'); line(43, '#f6d47a'); line(39, '#a8761f'); line(36, '#0b0806'); line(29, '#1c160f'); g.save(); g.globalCompositeOperation = 'lighter'; line(14, 'rgba(255,200,120,.05)'); g.restore();
       g.save(); g.translate(-0.8, -1.2); line(1.4, 'rgba(255,240,190,.4)'); g.restore();
     }
     for (let s = 20; s < this.L; s += 46) { const p = this.at(s), t = this.tangent(s); for (const side of [-1, 1]) { const x = p[0] - t[1] * 20.5 * side, y = p[1] + t[0] * 20.5 * side; g.fillStyle = 'rgba(255,240,190,.65)'; g.beginPath(); g.arc(x, y, 1.1, 0, TAU); g.fill(); } }
@@ -162,7 +158,7 @@ const Puzzle = {
     g.fillStyle = '#070404'; g.beginPath(); g.arc(e[0], e[1], 18, 0, TAU); g.fill();
     for (let k = 0; k < 10; k++) { const a = k * TAU / 10; g.fillStyle = '#e6e9ec'; g.beginPath(); g.arc(e[0] + Math.cos(a) * 26, e[1] + Math.sin(a) * 26, 1.5, 0, TAU); g.fill(); }
     // launcher's velvet pad
-    const cn = this.center, pad = g.createRadialGradient(cn.x, cn.y - 10, 4, cn.x, cn.y, 58); pad.addColorStop(0, '#2a3d7a'); pad.addColorStop(1, '#0a1024');
+    const cn = this.center, pad = g.createRadialGradient(cn.x, cn.y - 10, 4, cn.x, cn.y, 58); pad.addColorStop(0, '#3a2e1c'); pad.addColorStop(1, '#0a0705');
     g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(cn.x, cn.y + 4, 58, 0, TAU); g.fill();
     g.fillStyle = pad; g.beginPath(); g.arc(cn.x, cn.y, 56, 0, TAU); g.fill();
     g.strokeStyle = goldFill(g, cn.y - 56, cn.y + 56); g.lineWidth = 4; g.beginPath(); g.arc(cn.x, cn.y, 56, 0, TAU); g.stroke();
@@ -427,7 +423,7 @@ const Puzzle = {
     g.save();
     if (this.shake > 0) { const s = this.shake * this.shake * 7; g.translate((Math.random() - 0.5) * s, (Math.random() - 0.5) * s); }
     if (this.zoomP > 0) { const z = 1 + this.zoomP * this.zoomP * 0.03; g.translate(480, 270); g.scale(z, z); g.translate(-480, -270); }
-    if (!this.boardPhoto && Assets.img(MUS('room' + (this.lvl % ROOMS) + '_soft'))) this.makeBoard();
+    if (!this.boardPhoto && Assets.img('assets/art/menu.webp')) this.makeBoard();
     g.drawImage(this.board, -10, -10, VW + 20, VH + 20);
     const e = this.at(this.L);
     if (B.length) {   // the vault glows red as the string gets close
@@ -469,7 +465,7 @@ const Puzzle = {
     const s0 = this.at(0), t0 = this.tangent(4), a0 = Math.atan2(t0[1], t0[0]);
     g.save(); g.translate(s0[0], s0[1]); g.rotate(a0);
     g.fillStyle = 'rgba(0,0,0,.45)'; roundRect(g, -44, -27, 50, 60, 7); g.fill();
-    g.fillStyle = '#16224a'; roundRect(g, -46, -30, 50, 60, 7); g.fill(); g.strokeStyle = goldFill(g, -30, 30); g.lineWidth = 3.5; roundRect(g, -46, -30, 50, 60, 7); g.stroke();
+    g.fillStyle = '#1c160f'; roundRect(g, -46, -30, 50, 60, 7); g.fill(); g.strokeStyle = goldFill(g, -30, 30); g.lineWidth = 3.5; roundRect(g, -46, -30, 50, 60, 7); g.stroke();
     g.fillStyle = goldFill(g, -6, 6); g.fillRect(-26, -5, 10, 10); g.restore();
     // shots, with a sparkling trail
     for (const s of this.shots) {
@@ -483,11 +479,11 @@ const Puzzle = {
     g.fillStyle = goldFill(g, -17, 17); roundRect(g, -8, -17, 56, 34, 11); g.fill();
     g.fillStyle = 'rgba(255,255,255,.35)'; roundRect(g, -2, -14, 46, 8, 4); g.fill();
     g.strokeStyle = 'rgba(70,40,10,.6)'; g.lineWidth = 1.5; roundRect(g, -8, -17, 56, 34, 11); g.stroke();
-    g.fillStyle = '#0a1024'; g.beginPath(); g.arc(44, 0, 12, 0, TAU); g.fill();
+    g.fillStyle = '#0b0806'; g.beginPath(); g.arc(44, 0, 12, 0, TAU); g.fill();
     g.restore();
     if (this.muzzleFx > 0) { g.save(); g.globalCompositeOperation = 'lighter'; const mf = g.createRadialGradient(m.x, m.y, 2, m.x, m.y, 40); mf.addColorStop(0, `rgba(255,240,200,${0.8 * this.muzzleFx})`); mf.addColorStop(1, 'rgba(255,200,120,0)'); g.fillStyle = mf; g.fillRect(m.x - 40, m.y - 40, 80, 80); g.restore(); }
     g.fillStyle = goldFill(g, c.y - 30, c.y + 30); g.beginPath(); g.arc(c.x, c.y, 30, 0, TAU); g.fill();
-    g.fillStyle = '#0a1024'; g.beginPath(); g.arc(c.x, c.y, 22, 0, TAU); g.fill();
+    g.fillStyle = '#0b0806'; g.beginPath(); g.arc(c.x, c.y, 22, 0, TAU); g.fill();
     if (this.state === 'play' || this.state === 'roll') {
       this.jewel(g, this.next, c.x, c.y, 11);
       this.jewel(g, this.cur, m.x, m.y + Math.sin(t * 5) * 0.8, BR);
@@ -530,7 +526,7 @@ const Puzzle = {
     }
     if (this.slowT > 0 || this.backT > 0) {
       const lbl = this.backT > 0 ? 'Reversing' : 'Slowed down', frac = this.backT > 0 ? this.backT / 2.6 : this.slowT / 7;
-      g.fillStyle = 'rgba(12,16,30,.86)'; Theme.rr(g, 400, 76, 160, 26, 13); g.fill(); g.strokeStyle = UI.line; g.lineWidth = 1; g.stroke(); g.fillStyle = POWERS[this.backT > 0 ? 'back' : 'slow'].col; roundRect(g, 412, 96, 136 * frac, 2.5, 1.25); g.fill();
+      g.fillStyle = 'rgba(18,14,11,.86)'; Theme.rr(g, 400, 76, 160, 26, 13); g.fill(); g.strokeStyle = UI.line; g.lineWidth = 1; g.stroke(); g.fillStyle = POWERS[this.backT > 0 ? 'back' : 'slow'].col; roundRect(g, 412, 96, 136 * frac, 2.5, 1.25); g.fill();
       text(g, lbl, 480, 87, 12.5, UI.text, 'center', 600);
     }
     if (this.firstShot && this.lvl === 0 && this.state !== 'lost') this.banner(g, IS_TOUCH || Input.lastDevice === 'touch' ? 'Tap where you want the jewel to go.  Match 3 of a kind!' : 'Click where you want the jewel to go.  Match 3 of a kind!', 500);
@@ -539,11 +535,11 @@ const Puzzle = {
     if (this.state === 'lost' && !this.balls.length) { this.state = 'retry'; this.stateT = 0; }
     if (this.state === 'retry') this.drawRetry(g);
   },
-  banner(g, msg, w) { const y = this.center.y > 400 ? 106 : 514; g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 16; g.shadowOffsetY = 4; g.fillStyle = 'rgba(12,16,30,.9)'; Theme.rr(g, 480 - w / 2, y - 18, w, 36, 18); g.fill(); g.restore(); g.strokeStyle = 'rgba(242,196,90,.45)'; g.lineWidth = 1; Theme.rr(g, 480 - w / 2 + 0.5, y - 17.5, w - 1, 35, 17.5); g.stroke(); text(g, msg, 480, y + 0.5, 14.5, UI.text, 'center', 600); },
+  banner(g, msg, w) { const y = this.center.y > 400 ? 106 : 514; g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 16; g.shadowOffsetY = 4; g.fillStyle = 'rgba(18,14,11,.9)'; Theme.rr(g, 480 - w / 2, y - 18, w, 36, 18); g.fill(); g.restore(); g.strokeStyle = 'rgba(242,196,90,.45)'; g.lineWidth = 1; Theme.rr(g, 480 - w / 2 + 0.5, y - 17.5, w - 1, 35, 17.5); g.stroke(); text(g, msg, 480, y + 0.5, 14.5, UI.text, 'center', 600); },
   drawHeader(g) {
     // a frosted-glass bar at the top centre: level, score, and the four pieces this level can win
     const n = this.prizes.length, w = 214 + n * 46, x0 = 480 - w / 2, y0 = 12, h = 52;
-    g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 18; g.shadowOffsetY = 5; g.fillStyle = 'rgba(12,16,30,.84)'; Theme.rr(g, x0, y0, w, h, 16); g.fill(); g.restore();
+    g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 18; g.shadowOffsetY = 5; g.fillStyle = 'rgba(18,14,11,.84)'; Theme.rr(g, x0, y0, w, h, 16); g.fill(); g.restore();
     g.strokeStyle = UI.lineHi; g.lineWidth = 1; Theme.rr(g, x0 + 0.5, y0 + 0.5, w - 1, h - 1, 16); g.stroke();
     Theme.kicker(g, 'LEVEL', x0 + 44, y0 + 16, 9, UI.gold, 'center', 2.4);
     text(g, String(this.lvl + 1), x0 + 44, y0 + 35, 21, UI.text, 'center', 700, 'display');
@@ -595,7 +591,7 @@ const Puzzle = {
     const k = R.chosen ? clamp(R.ct / 0.8, 0, 1) : 0, e = k * k * (3 - 2 * k);
     return this.prizes.map((ex, i) => {
       const me = ex === R.chosen, cx0 = x0 + w * (i + 0.5);
-      return { e: ex, cx: me ? lerp(cx0, 480, e) : cx0, base: me ? lerp(300, 318, e) : 300, mw: (w - 30) * (me ? 1 + e * 0.9 : 1), mh: 170 * (me ? 1 + e * 0.35 : 1), alpha: me || !R.chosen ? 1 : 1 - e, me };
+      return { e: ex, cx: me ? lerp(cx0, 480, e) : cx0, base: me ? lerp(320, 345, e) : 320, mw: (w - 40) * (me ? 1 + e * 0.9 : 1), mh: 160 * (me ? 1 + e * 0.35 : 1), alpha: me || !R.chosen ? 1 : 1 - e, me };
     });
   },
   revealTap(x, y) {
@@ -612,29 +608,29 @@ const Puzzle = {
     { const ta = Theme.ease.out(R.t / 0.5); g.save(); g.globalAlpha = ta; g.translate(0, (1 - ta) * -10);
       Theme.pill(g, 480, 36, none ? 'COMPLETE' : R.chosen ? 'UNLOCKED' : 'LEVEL ' + (this.lvl + 1) + ' COMPLETE', { size: 10.5, track: 2.4 });
       Theme.foil(g, none ? 'Every piece is in your collection!' : R.chosen ? 'New in your collection!' : 'Choose one for your collection', 480, 74, none ? 32 : 36, FONT.display, 700);
-      if (!R.chosen && !none) text(g, 'Tap the one you want', 480, 106, 14, UI.dim, 'center', 500);
+      if (!R.chosen && !none) text(g, 'Tap the one you want', 480, 108, 17, UI.text, 'center', 600);
       g.restore(); }
     const L = this.revealLayout(), f = R.chosen ? Math.max(0, 1 - R.ct / 1.2) : 0;
     L.forEach((p, i) => { if (p.alpha > 0.02) Decor.spot(g, p.cx, p.base, p.mw + 30, (R.chosen ? (p.me ? 0.9 + f : 0.5) : 0.45 + (i === R.hi ? 0.4 : 0.15 * Math.sin(t * 2 + i))) * p.alpha); });
     L.forEach((p, i) => {
       if (p.alpha <= 0.02) return;
       g.save(); g.globalAlpha = p.alpha;
-      const pw = Math.min(p.mw * 0.86, 230), ph = 100;
-      g.save(); g.globalAlpha = 0.14 * p.alpha; g.translate(0, (p.base + ph) * 2); g.scale(1, -1); Decor.plinth(g, p.cx, p.base, pw, ph); g.restore();
-      Decor.plinth(g, p.cx, p.base, pw, ph);
+      { const cw = p.mw + 24, ch = p.mh + 70, cx0 = p.cx - cw / 2, cy0 = p.base - p.mh - 22;
+        Theme.panel(g, cx0, cy0, cw, ch, { r: 18, accent: !R.chosen || p.me });
+        const fl = g.createRadialGradient(p.cx, p.base, 2, p.cx, p.base, p.mw * 0.5); fl.addColorStop(0, 'rgba(0,0,0,.5)'); fl.addColorStop(1, 'rgba(0,0,0,0)'); g.save(); g.translate(p.cx, p.base); g.scale(1, 0.15); g.fillStyle = fl; g.fillRect(-p.mw, -p.mw, p.mw * 2, p.mw * 2); g.restore(); }
       const bob = R.chosen ? 0 : Math.sin(t * 2 + i * 1.3) * 2, lit = p.me;
       const r = drawPiece(g, p.e, p.cx, p.base + 2 + bob, p.mw, p.mh, !lit, p.alpha); g.globalAlpha = p.alpha;
       if (!lit) goldText(g, '?', p.cx, p.base - p.mh * 0.4 + bob, 54);
       if (!R.chosen && i === R.hi) { g.save(); g.shadowColor = 'rgba(242,196,90,.8)'; g.shadowBlur = 14; g.strokeStyle = 'rgba(255,224,150,.9)'; g.lineWidth = 2; Theme.rr(g, r.x - 10, r.y - 10, r.w + 20, r.h + 20, 14); g.stroke(); g.restore(); }
       if (lit && f > 0) { g.save(); g.globalCompositeOperation = 'lighter'; for (let s = 0; s < 10; s++) { const a = s * TAU / 10 + t * 1.5; glint(g, p.cx + Math.cos(a) * p.mw * 0.45 * (1.3 - f), p.base - p.mh * 0.5 + Math.sin(a) * p.mh * 0.45 * (1.3 - f), 4 + f * 8, f); } g.restore(); }
-      if (lit && done) Decor.plaque(g, p.cx, p.base + 52, 300, 52, p.e.b.t, `Baranger Studios · ${p.e.b.m} · ${p.e.b.y}`, 0.9);
+      if (lit && done) Decor.plaque(g, p.cx, p.base + 70, 300, 52, p.e.b.t, `Baranger Studios · ${p.e.b.m} · ${p.e.b.y}`, 0.9);
       g.restore();
     });
     if (done || none) {
       const k = 0.5 + 0.5 * Math.sin(t * 3);
       grandButton(this.ui, g, 604, 494, Collection.allDone() ? 'Play a round' : `Play level ${Collection.nextLevel() + 1}`, () => Game.playNext(), true, k, 240);
       grandButton(this.ui, g, 356, 494, 'See my collection', () => Game.toCollection(R.chosen || undefined), false, 0, 240);
-      if (R.chosen) text(g, 'Tap it to take a closer look', 480, 446, 13, UI.dim, 'center', 500);
+      if (R.chosen) text(g, 'Tap it to take a closer look', 480, 450, 15, UI.text, 'center', 600);
     }
     // Michael, in the corner, helping you choose
     if (!none) {
