@@ -208,7 +208,7 @@ const ROOMS = 8;
 const MUS = p => 'assets/mus/' + p + '.webp';
 const Photo = {
   _bd: {},
-  preload() { const a = []; for (let k = 0; k < ROOMS; k++) a.push(MUS('room' + k + '_soft'), MUS('room' + k)); Assets.preload(a.concat(['banner', 'guinness', 'michael_bosch', 'michael_bosch2', 'michael_captain', 'michael_museum', 'entrance', 'hallway', 'baranger_room', 'baranger_room2', 'michael_statues', 'hamms', 'oldcrow', 'duck', 'bosch', 'ratcatcher', 'slots'].map(MUS)).concat(['assets/art/menu.webp'])); },
+  preload() { const a = []; for (let k = 0; k < ROOMS; k++) a.push(MUS('room' + k + '_soft'), MUS('room' + k)); Assets.preload(a.concat(['banner', 'guinness', 'michael_bosch', 'michael_bosch2', 'michael_captain', 'michael_museum', 'entrance', 'hallway', 'baranger_room', 'baranger_room2', 'michael_statues', 'hamms', 'oldcrow', 'duck', 'bosch', 'ratcatcher', 'slots'].map(MUS)).concat(['assets/art/menu.webp', 'assets/art/lv0.webp', 'assets/art/lv1.webp'])); },
   // draw an image so it covers the box; zoom > 1 pushes in, (fx, fy) picks the point to keep in view
   cover(g, im, x, y, w, h, zoom = 1, fx = 0.5, fy = 0.5) {
     if (!im) return false;

@@ -10,7 +10,7 @@ canvas#game{display:block;position:fixed;inset:0;touch-action:none}
 <script>
 // Pollack’s Treasure Hunt — core: constants, helpers, input (gamepad + keyboard + touch), save.
 'use strict';
-const BUILD_ID = 'OR-1207-0101';
+const BUILD_ID = 'OR-1207-1018';
 const VW = 960, VH = 540;            // logical view, 16:9 like a 1080p handheld
 const PX = 48;                       // pixels per metre (horizontal)
 const DEPTH = 0.78;                 // floor foreshortening
@@ -695,7 +695,7 @@ const ROOMS = 8;
 const MUS = p => 'assets/mus/' + p + '.webp';
 const Photo = {
   _bd: {},
-  preload() { const a = []; for (let k = 0; k < ROOMS; k++) a.push(MUS('room' + k + '_soft'), MUS('room' + k)); Assets.preload(a.concat(['banner', 'guinness', 'michael_bosch', 'michael_bosch2', 'michael_captain', 'michael_museum', 'entrance', 'hallway', 'baranger_room', 'baranger_room2', 'michael_statues', 'hamms', 'oldcrow', 'duck', 'bosch', 'ratcatcher', 'slots'].map(MUS)).concat(['assets/art/menu.webp'])); },
+  preload() { const a = []; for (let k = 0; k < ROOMS; k++) a.push(MUS('room' + k + '_soft'), MUS('room' + k)); Assets.preload(a.concat(['banner', 'guinness', 'michael_bosch', 'michael_bosch2', 'michael_captain', 'michael_museum', 'entrance', 'hallway', 'baranger_room', 'baranger_room2', 'michael_statues', 'hamms', 'oldcrow', 'duck', 'bosch', 'ratcatcher', 'slots'].map(MUS)).concat(['assets/art/menu.webp', 'assets/art/lv0.webp', 'assets/art/lv1.webp'])); },
   // draw an image so it covers the box; zoom > 1 pushes in, (fx, fy) picks the point to keep in view
   cover(g, im, x, y, w, h, zoom = 1, fx = 0.5, fy = 0.5) {
     if (!im) return false;
@@ -1628,7 +1628,8 @@ const POWERS = {
 const BR = 16, BD = 32;   // jewel radius / diameter (px)
 const SHAPES = ['oval', 'arch', 'heart', 'zigzag', 'square'];
 // every level is played in a real room of the museum (assets/mus/room0..7); odd rooms get a neon-sign track
-const ROOM_NAMES = ['The Grand Gallery', 'The Baranger Wall', 'The Ice Cold Corner', 'Statue Row', 'Diamonds on Parade', 'The Hamm\u2019s Bear Hall', 'The Shelf of Wonders', 'The Whiskey Gentleman'];
+const ROOM_NAMES = ['The Grand Gallery', 'The Baranger Wall', 'The Ice Cold Corner', 'Statue Row', 'Diamonds on Parade', 'The Hamm\u2019s Bear Hall', 'The Shelf of Wonders', 'The Whiskey Gentleman', 'The Restoration Workshop', 'The Flea Market at Dawn', 'The Jeweler\u2019s Vault'];
+const LEVEL_ART = n => 'assets/art/lv' + (n % 11) + '.webp';
 
 const Puzzle = {
   lvl: 0, path: null, L: 0, balls: [], shots: [], fx: [], rings: [], bolts: [], words: [], t: 0,
@@ -1741,8 +1742,12 @@ const Puzzle = {
     const c = document.createElement('canvas'), S = 2; c.width = VW * S; c.height = VH * S;
     const g = c.getContext('2d'); g.scale(S, S);
     // behind the track: a real photograph of the museum, softened and dimmed so the jewels stand out
-    const stage = Assets.img('assets/art/menu.webp'); this.boardPhoto = !!stage;
-    if (stage) g.drawImage(Photo.backdrop(this.lvl % 6, 0.5, 2.5), 0, 0, VW, VH);
+    // behind the track: this level's own painted room
+    const art = Assets.img(LEVEL_ART(this.lvl)), stage = Assets.img('assets/art/menu.webp'); this.boardPhoto = !!art;
+    Assets.img(LEVEL_ART(this.lvl + 1));
+    if (art) { Photo.cover(g, art, 0, 0, VW, VH, 1, 0.5, 0.45);
+      const dk = g.createRadialGradient(this.center.x, VH / 2, 80, VW / 2, VH / 2, 560); dk.addColorStop(0, 'rgba(4,3,2,.42)'); dk.addColorStop(1, 'rgba(4,3,2,.12)'); g.fillStyle = dk; g.fillRect(0, 0, VW, VH); }
+    else if (stage) g.drawImage(Photo.backdrop(this.lvl % 6, 0.5, 2.5), 0, 0, VW, VH);
     else { const bg = g.createLinearGradient(0, 0, VW, VH); bg.addColorStop(0, '#2a2014'); bg.addColorStop(1, '#070504'); g.fillStyle = bg; g.fillRect(0, 0, VW, VH); }
     const lamp = g.createRadialGradient(this.center.x, this.center.y - 80, 40, this.center.x, this.center.y, 640); lamp.addColorStop(0, 'rgba(255,210,150,.12)'); lamp.addColorStop(0.5, 'rgba(0,0,0,0)'); lamp.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = lamp; g.fillRect(0, 0, VW, VH);
     // the groove: brass rails with a velvet channel
@@ -2047,7 +2052,7 @@ const Puzzle = {
     g.save();
     if (this.shake > 0) { const s = this.shake * this.shake * 7; g.translate((Math.random() - 0.5) * s, (Math.random() - 0.5) * s); }
     if (this.zoomP > 0) { const z = 1 + this.zoomP * this.zoomP * 0.03; g.translate(480, 270); g.scale(z, z); g.translate(-480, -270); }
-    if (!this.boardPhoto && Assets.img('assets/art/menu.webp')) this.makeBoard();
+    if (!this.boardPhoto && Assets.img(LEVEL_ART(this.lvl))) this.makeBoard();
     g.drawImage(this.board, -10, -10, VW + 20, VH + 20);
     Theme.motes(g, t, 22);
     const e = this.at(this.L);
@@ -2157,7 +2162,7 @@ const Puzzle = {
       Theme.panel(g, 480 - sw / 2, y - 58, sw, 116, { r: 20 });
       Theme.kicker(g, 'NOW PLAYING', 480, y - 34, 11, UI.gold, 'center', 3);
       Theme.foil(g, `Level ${this.lvl + 1}`, 480, y - 2, 40, FONT.display, 700);
-      text(g, ROOM_NAMES[this.lvl % ROOMS] || '', 480, y + 34, 15, UI.dim, 'center', 600); g.restore();
+      text(g, ROOM_NAMES[this.lvl % ROOM_NAMES.length] || '', 480, y + 34, 15, UI.dim, 'center', 600); g.restore();
     }
     if (this.slowT > 0 || this.backT > 0) {
       const lbl = this.backT > 0 ? 'Reversing' : 'Slowed down', frac = this.backT > 0 ? this.backT / 2.6 : this.slowT / 7;
