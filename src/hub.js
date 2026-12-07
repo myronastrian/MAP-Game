@@ -102,8 +102,8 @@ const Hub = {
   drawCard(g, k) {
     const ex = this.list[k], c = this.card(k), have = Collection.has(ex), isSel = k === this.sel;
     if (c.ad > 3.3) return;
-    const sh = isSel ? Math.sin(this.t * 40) * this.shake * 6 : 0, x = c.x + sh, s = c.sc;
-    const x0 = x - c.w / 2, y0 = c.y - c.h / 2, r = 20 * s, focus = clamp(1 - c.ad, 0, 1);
+    const sh = isSel ? Math.sin(this.t * 40) * this.shake * 6 : 0, x = c.x + sh, s = c.sc, bob = isSel ? Math.sin(this.t * 1.6) * 3 * clamp(1 - c.ad * 3, 0, 1) : 0;
+    const x0 = x - c.w / 2, y0 = c.y - c.h / 2 + bob, r = 20 * s, focus = clamp(1 - c.ad, 0, 1);
     // the card
     g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 30 * s; g.shadowOffsetY = 14 * s;
     const f = g.createLinearGradient(0, y0, 0, y0 + c.h); f.addColorStop(0, 'rgba(50,42,33,.94)'); f.addColorStop(1, 'rgba(14,11,9,.96)');
@@ -112,8 +112,8 @@ const Hub = {
     // a soft spotlight inside the card, warmer when it's in focus
     const sp = g.createRadialGradient(x, y0 + c.h * 0.36, 4, x, y0 + c.h * 0.4, c.w * 0.7); sp.addColorStop(0, `rgba(255,214,150,${0.1 + 0.14 * focus})`); sp.addColorStop(1, 'rgba(255,214,150,0)'); g.fillStyle = sp; g.fillRect(x0, y0, c.w, c.h);
     // a little floor for the piece to stand on
-    const fl = g.createRadialGradient(x, c.base, 2, x, c.base, c.pw * 0.55); fl.addColorStop(0, 'rgba(0,0,0,.45)'); fl.addColorStop(1, 'rgba(0,0,0,0)'); g.save(); g.translate(x, c.base); g.scale(1, 0.16); g.translate(-x, -c.base); g.fillStyle = fl; g.fillRect(x - c.pw, c.base - c.pw, c.pw * 2, c.pw * 2); g.restore();
-    const pr = drawPiece(g, ex, x, c.base, c.pw, c.ph, !have);
+    const fl = g.createRadialGradient(x, c.base + bob, 2, x, c.base + bob, c.pw * 0.55); fl.addColorStop(0, 'rgba(0,0,0,.45)'); fl.addColorStop(1, 'rgba(0,0,0,0)'); g.save(); g.translate(x, c.base + bob); g.scale(1, 0.16); g.translate(-x, -c.base - bob); g.fillStyle = fl; g.fillRect(x - c.pw, c.base + bob - c.pw, c.pw * 2, c.pw * 2); g.restore();
+    const pr = drawPiece(g, ex, x, c.base + bob, c.pw, c.ph, !have);
     if (!have) { g.save(); g.globalAlpha = 0.9; Theme.icon(g, 'lock', x, pr.y + pr.h * 0.5, 26 * s, 'rgba(242,196,90,.85)'); g.restore(); }
     // glints across a collected piece in focus
     if (have && isSel && Math.abs(this.pos - this.sel) < 0.05) {
@@ -121,6 +121,8 @@ const Hub = {
       if (im) { const pts = Show.glintPoints(im); g.save(); g.globalCompositeOperation = 'lighter'; for (let q = 0; q < 4; q++) { const ph2 = (this.t * 0.7 + q * 0.25) % 1, p = pts[Math.floor(rng(Math.floor(this.t * 0.7 + q * 0.25) * 7 + q)() * pts.length)]; if (p) glint(g, pr.x + p[0] * pr.w, pr.y + p[1] * pr.h, 3 + 3 * Math.sin(ph2 * Math.PI), Math.sin(ph2 * Math.PI)); } g.restore(); }
     }
     // the caption strip
+    // a slow sheen sweeping across the card in focus
+    if (isSel && focus > 0.6) { const u = (this.t * 0.28) % 1.6; if (u < 1) { const sx = x0 - c.w * 0.4 + u * c.w * 1.8, sg = g.createLinearGradient(sx - 60, y0, sx + 60, y0 + c.h * 0.4); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,240,210,.09)'); sg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = sg; g.fillRect(x0, y0, c.w, c.h); } }
     const cy = y0 + c.h - 58 * s;
     g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(x0 + 18 * s, cy - 14 * s, c.w - 36 * s, 1);
     if (have) {
