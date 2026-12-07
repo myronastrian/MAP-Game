@@ -84,6 +84,12 @@ const Game = {
     else if (s === 'puzzle') { Puzzle.update(dt); if (Input.hit('b') && Puzzle.state !== 'reveal') this.toMenu(); }
     else if (s === 'show') { Show.update(dt); if (Input.hit('b') || Input.hit('y')) this.backFromShow(); }
     else this.updateCasey(dt);
+    if (s !== 'puzzle' && !this.fadeTo) {   // soft lounge music in the menu and collection; silence in the story and workshop
+      const want = s === 'menu' || s === 'hub' || s === 'show';
+      if (want && Music.mode !== 'calm') Music.play(7, true); else if (!want && Music.on) Music.stop();
+    }
+    if (s === 'puzzle' && Music.mode === 'calm') Music.stop(0.3);
+    Music.tick();
     this.render();
     Input.endFrame();
   },

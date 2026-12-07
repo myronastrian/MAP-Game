@@ -27,7 +27,7 @@ const Sfx = {
   },
   now() { return this.ctx ? this.ctx.currentTime : 0; },
   // building blocks
-  nz(t, dur, { type = 'bandpass', f = 1000, q = 1, f2 = null, gain = 0.3, attack = 0.002, pan = 0 } = {}) {
+  nz(t, dur, { type = 'bandpass', f = 1000, q = 1, f2 = null, gain = 0.3, attack = 0.002, pan = 0, out = null } = {}) {
     if (!this.ctx) return; const c = this.ctx;
     const s = c.createBufferSource(); s.buffer = this.noise; s.playbackRate.value = 0.8 + Math.random() * 0.4;
     const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.setValueAtTime(f, t); fl.Q.value = q;
@@ -35,16 +35,16 @@ const Sfx = {
     const gn = c.createGain(); gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(gain, t + attack); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     const p = c.createStereoPanner ? c.createStereoPanner() : null;
     s.connect(fl); fl.connect(gn);
-    if (p) { p.pan.value = pan; gn.connect(p); p.connect(this.bus); } else gn.connect(this.bus);
+    const dst = out || this.bus; if (p) { p.pan.value = pan; gn.connect(p); p.connect(dst); } else gn.connect(dst);
     s.start(t, Math.random()); s.stop(t + dur + 0.05);
   },
-  tone(t, dur, { f = 440, type = 'sine', gain = 0.2, f2 = null, attack = 0.003, pan = 0 } = {}) {
+  tone(t, dur, { f = 440, type = 'sine', gain = 0.2, f2 = null, attack = 0.003, pan = 0, out = null } = {}) {
     if (!this.ctx) return; const c = this.ctx;
     const o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t);
     if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
     const gn = c.createGain(); gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(gain, t + attack); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     const p = c.createStereoPanner ? c.createStereoPanner() : null;
-    o.connect(gn); if (p) { p.pan.value = pan; gn.connect(p); p.connect(this.bus); } else gn.connect(this.bus);
+    const dst = out || this.bus; o.connect(gn); if (p) { p.pan.value = pan; gn.connect(p); p.connect(dst); } else gn.connect(dst);
     o.start(t); o.stop(t + dur + 0.05);
   },
   startAmbient() {
@@ -153,5 +153,39 @@ const Sfx = {
     if (!this.motor) return; const t = this.ctx.currentTime, m = this.motor;
     m.g.gain.setTargetAtTime(0.0001, t, 0.08); m.o1.frequency.setTargetAtTime(20, t, 0.15);
     m.o1.stop(t + 0.6); m.o2.stop(t + 0.6); this.motor = null;
+  },
+};
+
+// ---------- level music: a gentle, swinging jewel-box groove, made up fresh for every room ----------
+// Soft kick and brushes, a walking bass, warm chord pads and a music-box tune. It speeds up a touch and adds a
+// heartbeat-like pulse when the jewels get close to the vault, and ducks under the big moments.
+const Music = {
+  on: false, next: 0, step: 0, seed: 0, heat: 0, gain: null, mode: null, calm: false,
+  PROG: [[0, 4, 7], [9, 12, 16], [5, 9, 12], [7, 11, 14], [2, 5, 9], [4, 7, 11]],
+  play(seed, calm = false) {
+    if (!Sfx.ctx || Sfx.ctx.state !== 'running') return; this.seed = seed; this.step = 0; this.on = true; this.next = Sfx.now() + 0.15; this.calm = calm; this.mode = calm ? 'calm' : 'level'; this.heat = 0;
+    if (!this.gain) { this.gain = Sfx.ctx.createGain(); this.gain.connect(Sfx.bus); }
+    this.gain.gain.cancelScheduledValues(Sfx.now()); this.gain.gain.setTargetAtTime(0.85, Sfx.now(), 0.4);
+    const R = rng(seed * 131 + 7); this.key = [0, 2, 3, 5, 7, -2][Math.floor(R() * 6)];
+    this.prog = [0, [1, 2, 4][Math.floor(R() * 3)], 2, 3]; this.tune = Array.from({ length: 32 }, () => R() < 0.42 ? -1 : Math.floor(R() * 7));
+  },
+  stop(fade = 0.6) { this.on = false; this.mode = null; if (this.gain && Sfx.ctx) this.gain.gain.setTargetAtTime(0.0001, Sfx.now(), fade / 3); },
+  duck(t = 0.8) { if (!this.gain || !this.on) return; const n = Sfx.now(); this.gain.gain.cancelScheduledValues(n); this.gain.gain.setTargetAtTime(0.3, n, 0.03); this.gain.gain.setTargetAtTime(0.85, n + t, 0.3); },
+  tick() {
+    if (!this.on || !Sfx.ctx || Sfx.ctx.state !== 'running') return;
+    const C = this.calm, spb = 60 / (C ? 74 : 92 + this.heat * 22), e = spb / 2, out = this.gain, f0 = 130.81 * Math.pow(2, this.key / 12);
+    const nt = semi => f0 * Math.pow(2, semi / 12), scale = [0, 2, 4, 7, 9, 12, 14];
+    while (this.next < Sfx.now() + 0.25) {
+      const t = this.next, st = this.step, bar = Math.floor(st / 8) % 4, beat = st % 8, ch = this.PROG[this.prog[bar]];
+      const sw = beat % 2 ? e * 0.18 : 0;   // swing the off-beats
+      if (!C && (beat === 0 || beat === 4)) { Sfx.tone(t, 0.18, { f: 95, f2: 45, gain: 0.11, out }); }
+      if (!C && beat % 2 === 1) Sfx.nz(t + sw, 0.05, { type: 'highpass', f: 7000, gain: 0.018 + this.heat * 0.012, out });
+      if (beat === 2 || beat === 6) Sfx.nz(t, 0.12, { type: 'bandpass', f: 2200, q: 0.7, gain: C ? 0.012 : 0.025, out });
+      if (beat % 2 === 0) Sfx.tone(t, e * 1.8, { f: nt(ch[[0, 2, 1, 2][beat / 2]] - 12), type: 'triangle', gain: C ? 0.05 : 0.07, out });
+      if (beat === 0) for (const n of ch) Sfx.tone(t, spb * 3.6, { f: nt(n + 12), gain: C ? 0.016 : 0.012, attack: 0.25, out });
+      const m = this.tune[st % 32]; if (m >= 0) { const f = nt(scale[m] + 24); Sfx.tone(t + sw, 0.9, { f, gain: 0.03, out }); Sfx.tone(t + sw, 0.2, { f: f * 4.2, gain: 0.006, out }); }
+      if (this.heat > 0.5 && beat === 0) Sfx.tone(t, 0.12, { f: 70, f2: 50, gain: 0.08 * this.heat, out });
+      this.step++; this.next += e;
+    }
   },
 };

@@ -10,7 +10,7 @@ canvas#game{display:block;position:fixed;inset:0;touch-action:none}
 <script>
 // Pollack’s Treasure Hunt — core: constants, helpers, input (gamepad + keyboard + touch), save.
 'use strict';
-const BUILD_ID = 'OR-1207-1018';
+const BUILD_ID = 'OR-1207-1615';
 const VW = 960, VH = 540;            // logical view, 16:9 like a 1080p handheld
 const PX = 48;                       // pixels per metre (horizontal)
 const DEPTH = 0.78;                 // floor foreshortening
@@ -356,7 +356,7 @@ const Sfx = {
   },
   now() { return this.ctx ? this.ctx.currentTime : 0; },
   // building blocks
-  nz(t, dur, { type = 'bandpass', f = 1000, q = 1, f2 = null, gain = 0.3, attack = 0.002, pan = 0 } = {}) {
+  nz(t, dur, { type = 'bandpass', f = 1000, q = 1, f2 = null, gain = 0.3, attack = 0.002, pan = 0, out = null } = {}) {
     if (!this.ctx) return; const c = this.ctx;
     const s = c.createBufferSource(); s.buffer = this.noise; s.playbackRate.value = 0.8 + Math.random() * 0.4;
     const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.setValueAtTime(f, t); fl.Q.value = q;
@@ -364,16 +364,16 @@ const Sfx = {
     const gn = c.createGain(); gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(gain, t + attack); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     const p = c.createStereoPanner ? c.createStereoPanner() : null;
     s.connect(fl); fl.connect(gn);
-    if (p) { p.pan.value = pan; gn.connect(p); p.connect(this.bus); } else gn.connect(this.bus);
+    const dst = out || this.bus; if (p) { p.pan.value = pan; gn.connect(p); p.connect(dst); } else gn.connect(dst);
     s.start(t, Math.random()); s.stop(t + dur + 0.05);
   },
-  tone(t, dur, { f = 440, type = 'sine', gain = 0.2, f2 = null, attack = 0.003, pan = 0 } = {}) {
+  tone(t, dur, { f = 440, type = 'sine', gain = 0.2, f2 = null, attack = 0.003, pan = 0, out = null } = {}) {
     if (!this.ctx) return; const c = this.ctx;
     const o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t);
     if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
     const gn = c.createGain(); gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(gain, t + attack); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     const p = c.createStereoPanner ? c.createStereoPanner() : null;
-    o.connect(gn); if (p) { p.pan.value = pan; gn.connect(p); p.connect(this.bus); } else gn.connect(this.bus);
+    const dst = out || this.bus; o.connect(gn); if (p) { p.pan.value = pan; gn.connect(p); p.connect(dst); } else gn.connect(dst);
     o.start(t); o.stop(t + dur + 0.05);
   },
   startAmbient() {
@@ -482,6 +482,40 @@ const Sfx = {
     if (!this.motor) return; const t = this.ctx.currentTime, m = this.motor;
     m.g.gain.setTargetAtTime(0.0001, t, 0.08); m.o1.frequency.setTargetAtTime(20, t, 0.15);
     m.o1.stop(t + 0.6); m.o2.stop(t + 0.6); this.motor = null;
+  },
+};
+
+// ---------- level music: a gentle, swinging jewel-box groove, made up fresh for every room ----------
+// Soft kick and brushes, a walking bass, warm chord pads and a music-box tune. It speeds up a touch and adds a
+// heartbeat-like pulse when the jewels get close to the vault, and ducks under the big moments.
+const Music = {
+  on: false, next: 0, step: 0, seed: 0, heat: 0, gain: null, mode: null, calm: false,
+  PROG: [[0, 4, 7], [9, 12, 16], [5, 9, 12], [7, 11, 14], [2, 5, 9], [4, 7, 11]],
+  play(seed, calm = false) {
+    if (!Sfx.ctx || Sfx.ctx.state !== 'running') return; this.seed = seed; this.step = 0; this.on = true; this.next = Sfx.now() + 0.15; this.calm = calm; this.mode = calm ? 'calm' : 'level'; this.heat = 0;
+    if (!this.gain) { this.gain = Sfx.ctx.createGain(); this.gain.connect(Sfx.bus); }
+    this.gain.gain.cancelScheduledValues(Sfx.now()); this.gain.gain.setTargetAtTime(0.85, Sfx.now(), 0.4);
+    const R = rng(seed * 131 + 7); this.key = [0, 2, 3, 5, 7, -2][Math.floor(R() * 6)];
+    this.prog = [0, [1, 2, 4][Math.floor(R() * 3)], 2, 3]; this.tune = Array.from({ length: 32 }, () => R() < 0.42 ? -1 : Math.floor(R() * 7));
+  },
+  stop(fade = 0.6) { this.on = false; this.mode = null; if (this.gain && Sfx.ctx) this.gain.gain.setTargetAtTime(0.0001, Sfx.now(), fade / 3); },
+  duck(t = 0.8) { if (!this.gain || !this.on) return; const n = Sfx.now(); this.gain.gain.cancelScheduledValues(n); this.gain.gain.setTargetAtTime(0.3, n, 0.03); this.gain.gain.setTargetAtTime(0.85, n + t, 0.3); },
+  tick() {
+    if (!this.on || !Sfx.ctx || Sfx.ctx.state !== 'running') return;
+    const C = this.calm, spb = 60 / (C ? 74 : 92 + this.heat * 22), e = spb / 2, out = this.gain, f0 = 130.81 * Math.pow(2, this.key / 12);
+    const nt = semi => f0 * Math.pow(2, semi / 12), scale = [0, 2, 4, 7, 9, 12, 14];
+    while (this.next < Sfx.now() + 0.25) {
+      const t = this.next, st = this.step, bar = Math.floor(st / 8) % 4, beat = st % 8, ch = this.PROG[this.prog[bar]];
+      const sw = beat % 2 ? e * 0.18 : 0;   // swing the off-beats
+      if (!C && (beat === 0 || beat === 4)) { Sfx.tone(t, 0.18, { f: 95, f2: 45, gain: 0.11, out }); }
+      if (!C && beat % 2 === 1) Sfx.nz(t + sw, 0.05, { type: 'highpass', f: 7000, gain: 0.018 + this.heat * 0.012, out });
+      if (beat === 2 || beat === 6) Sfx.nz(t, 0.12, { type: 'bandpass', f: 2200, q: 0.7, gain: C ? 0.012 : 0.025, out });
+      if (beat % 2 === 0) Sfx.tone(t, e * 1.8, { f: nt(ch[[0, 2, 1, 2][beat / 2]] - 12), type: 'triangle', gain: C ? 0.05 : 0.07, out });
+      if (beat === 0) for (const n of ch) Sfx.tone(t, spb * 3.6, { f: nt(n + 12), gain: C ? 0.016 : 0.012, attack: 0.25, out });
+      const m = this.tune[st % 32]; if (m >= 0) { const f = nt(scale[m] + 24); Sfx.tone(t + sw, 0.9, { f, gain: 0.03, out }); Sfx.tone(t + sw, 0.2, { f: f * 4.2, gain: 0.006, out }); }
+      if (this.heat > 0.5 && beat === 0) Sfx.tone(t, 0.12, { f: 70, f2: 50, gain: 0.08 * this.heat, out });
+      this.step++; this.next += e;
+    }
   },
 };
 
@@ -1636,6 +1670,7 @@ const Puzzle = {
   state: 'play', stateT: 0, aim: { x: 480, y: 120 }, aiming: false, hover: false, cool: 0,
   cur: 0, next: 1, speed: 30, colors: 3, firstShot: true, board: null, sprites: null, gloss: null, center: null, ui: [], reveal: null,
   score: 0, shownScore: 0, shake: 0, flash: 0, flashCol: '255,220,140', zoomP: 0, hitstop: 0, streak: 0, intro: 0, muzzleFx: 0, recoil: 0, slowT: 0, backT: 0, beat: 0, bonus: null, swapHint: 0, swapped: false,
+  meter: 0, starReady: false, ghosts: [], floater: null, floatT: 12, freezeT: 0, scorePulse: 0, swapAnim: 0, meterShow: 0,
 
   // ---------- level setup ----------
   params(n) {
@@ -1667,6 +1702,7 @@ const Puzzle = {
     this.balls = list;
     this.shots = []; this.fx = []; this.rings = []; this.bolts = []; this.words = []; this.conf = []; this.glow = []; this.t = 0; this.state = 'roll'; this.stateT = 0; this.cool = 0.3;
     this.score = 0; this.shownScore = 0; this.shake = 0; this.flash = 0; this.zoomP = 0; this.hitstop = 0; this.streak = 0; this.intro = 2.6; this.muzzleFx = 0; this.slowT = 0; this.backT = 0; this.bonus = null; this.recoil = 0;
+    this.meter = 0; this.meterShow = 0; this.starReady = false; this.ghosts = []; this.floater = null; this.floatT = 9 + Math.random() * 5; this.freezeT = 0; this.scorePulse = 0; this.swapAnim = 0;
     this.cur = this.pickColor(); this.next = this.pickColor();
     this.aim = { x: this.center.x, y: this.center.y - 200 }; this.aiming = false;
     this.prizes = Collection.allDone() ? [] : Collection.offer(); this.ui = [];
@@ -1843,7 +1879,9 @@ const Puzzle = {
     for (const c of this.conf || []) { c.t += dt; c.vy = Math.min(c.vy + 300 * dt, 150); c.vx *= 1 - dt * 1.4; c.x += (c.vx + Math.sin(c.t * c.w + c.p) * 30) * dt; c.y += c.vy * dt; c.r += c.vr * dt; }
     this.conf = (this.conf || []).filter(c => c.y < VH + 20 && c.t < 6);
     for (const q of this.glow || []) q.t += dt; this.glow = (this.glow || []).filter(q => q.t < q.life);
-    for (const s of this.shots) { s.trail.unshift([s.x, s.y]); if (s.trail.length > 7) s.trail.pop(); }
+    for (const s of this.shots) { s.trail.unshift([s.x, s.y]); if (s.trail.length > (s.star ? 12 : 7)) s.trail.pop(); }
+    for (const q of this.ghosts) q.t += dt; this.ghosts = this.ghosts.filter(q => q.t < 0.28);
+    this.scorePulse = Math.max(0, this.scorePulse - dt * 3.5); this.swapAnim = Math.max(0, this.swapAnim - dt * 7); this.meterShow += (this.meter - this.meterShow) * Math.min(1, dt * 6);
     if (this.state === 'reveal') { this.updateReveal(dt); return; }
     if (this.state === 'won') { this.updateBonus(dt); return; }
     if (this.state === 'lost') {
@@ -1854,7 +1892,10 @@ const Puzzle = {
     }
     if (this.state === 'retry') return;
     const B = this.balls;
-    this.slowT = Math.max(0, this.slowT - dt); this.backT = Math.max(0, this.backT - dt);
+    this.slowT = Math.max(0, this.slowT - dt); this.backT = Math.max(0, this.backT - dt); this.freezeT = Math.max(0, this.freezeT - dt);
+    if (!Music.on || Music.mode !== 'level') Music.play(this.lvl);
+    if (B.length) Music.heat = clamp((B[B.length - 1].s / this.L - 0.62) / 0.3, 0, 1);
+    this.updateFloater(dt);
     // keyboard aiming
     if (Input.held('left') || Input.held('right')) { const m = this.muzzle(), a = m.a + (Input.held('left') ? -1 : 1) * dt * 2.2; this.aim = { x: this.center.x + Math.cos(a) * 200, y: this.center.y + Math.sin(a) * 200 }; this.hover = true; }
     if (Input.hit('a')) this.fire();
@@ -1867,9 +1908,10 @@ const Puzzle = {
       if (this.state === 'play') {
         if (k > 0.8) v *= 0.36; else if (k > 0.68) v *= 0.65;   // slow right down near the vault
         if (this.slowT > 0) v *= 0.35;
+        if (this.freezeT > 0) v = 0;   // time stops
         if (k > 0.8) { this.beat -= dt; if (this.beat <= 0) { this.beat = lerp(0.9, 0.45, (k - 0.8) / 0.2); const t = Sfx.now(); Sfx.tone(t, 0.12, { f: 70, f2: 50, gain: 0.12 }); Sfx.tone(t + 0.14, 0.1, { f: 65, f2: 48, gain: 0.08 }); } }
       }
-      if (this.backT > 0 && this.state === 'play') {   // reverse: the back section rolls backwards
+      if (this.backT > 0 && this.freezeT <= 0 && this.state === 'play') {   // reverse: the back section rolls backwards
         let e = 0; while (e + 1 < B.length && B[e + 1].s - B[e].s <= BD + 0.5) e++;
         const m = 120 * dt * Math.min(1, this.backT * 2); for (let j = 0; j <= e; j++) B[j].s -= m;
       } else B[0].s += v * dt;
@@ -1899,7 +1941,8 @@ const Puzzle = {
       for (let step = 0; step < 4 && !sh.done; step++) {
         sh.x += sh.vx * dt / 4; sh.y += sh.vy * dt / 4;
         if (sh.x < -40 || sh.x > VW + 40 || sh.y < -40 || sh.y > VH + 40) { sh.done = true; break; }
-        for (let i = 0; i < B.length; i++) { const b = B[i]; if (b.s < 0) continue; if ((b.x - sh.x) ** 2 + (b.y - sh.y) ** 2 < (BD * 0.9) ** 2) { this.insert(i, sh); sh.done = true; break; } }
+        const F = this.floater; if (F && !F.got && (F.x - sh.x) ** 2 + (F.y - sh.y) ** 2 < 34 ** 2) this.collectTreasure();
+        for (let i = 0; i < B.length; i++) { const b = B[i]; if (b.s < 0) continue; if ((b.x - sh.x) ** 2 + (b.y - sh.y) ** 2 < (BD * 0.9) ** 2) { if (sh.star) this.starBlast(sh.x, sh.y, b.c); else this.insert(i, sh); sh.done = true; break; } }
       }
     }
     this.shots = this.shots.filter(s => !s.done);
@@ -1908,13 +1951,13 @@ const Puzzle = {
     if (this.state === 'play' || this.state === 'roll') {
       if (!this.balls.length) this.win();
       else if (this.balls[this.balls.length - 1].s >= this.L) {
-        this.state = 'lost'; this.stateT = 0; Sfx.tone(Sfx.now(), 0.7, { f: 330, f2: 160, type: 'triangle', gain: 0.07 });
+        this.state = 'lost'; this.stateT = 0; Music.stop(0.3); Sfx.tone(Sfx.now(), 0.7, { f: 330, f2: 160, type: 'triangle', gain: 0.07 });
         Save.data.tries[this.lvl] = (Save.data.tries[this.lvl] || 0) + 1; Save.write();
       }
     }
   },
   win() {
-    this.state = 'won'; this.stateT = 0; Collection.win(this.lvl);
+    this.state = 'won'; this.stateT = 0; Collection.win(this.lvl); Music.stop(0.25); this.floater = null; this.starReady = false;
     this.words.push({ s: 'Magnificent!', x: 480, y: 230, t: 0, big: true });
     this.confetti(120, VH + 10, 70, 0.7); this.confetti(840, VH + 10, 70, 0.7); setTimeout(() => this.state === 'won' && this.confetti(480, VH + 10, 80, 0.9), 450);
     this.glow.push({ x: 480, y: 250, t: 0, life: 2.2, r: 520 }); this.shake = 0.5;
@@ -1956,11 +1999,15 @@ const Puzzle = {
     this.rings.push({ x, y, t: 0, life: 0.45, c: J.hi });
     this.glow.push({ x, y, t: 0, life: 0.5, r: 90, c: J.hi });
   },
-  remove(list, combo) {
+  remove(list, combo, star = false) {
     let mx = 0, my = 0; const fired = [];
-    for (const g of list) { mx += g.x; my += g.y; this.burst(g.x, g.y, g.c); if (g.pw) fired.push(g); }
+    for (const g of list) { mx += g.x; my += g.y; this.burst(g.x, g.y, g.c, star ? 5 : 9); this.ghosts.push({ x: g.x, y: g.y, c: g.c, t: 0 }); if (g.pw) fired.push(g); }
     mx /= list.length; my /= list.length;
-    const pts = list.length * 10 * (combo + 1); this.score += pts;
+    const pts = list.length * 10 * (combo + 1); this.score += pts; this.scorePulse = 1;
+    if (!star && !this.starReady && this.state !== 'won') {   // every match fills the Showtime meter around the launcher
+      this.meter = Math.min(1, this.meter + list.length / (this.lvl < 2 ? 18 : 24) * (1 + combo * 0.5));
+      if (this.meter >= 1) this.showtimeReady();
+    }
     this.words.push({ s: '+' + pts, x: mx, y: my - 4, t: 0, small: true });
     for (const p of fired) this.power(p);
     return [mx, my];
@@ -1991,6 +2038,47 @@ const Puzzle = {
     this.streak++;
     if (this.streak >= 3) { const b = this.streak * 15; this.score += b; this.words.push({ s: `${this.streak} in a row!  +${b}`, x: this.center.x, y: this.center.y - 70, t: 0, small: true }); Sfx.musicBox(Sfx.now() + 0.15, 523.25 * Math.pow(1.122, Math.min(10, this.streak)), true); }
   },
+  showtimeReady() {
+    this.starReady = true; this.meter = 1;
+    this.words.push({ s: 'Showtime ready!', x: this.center.x, y: this.center.y - 72, t: 0, big2: true });
+    this.rings.push({ x: this.center.x, y: this.center.y, t: 0, life: 0.6, c: '#fff1a8', big: true });
+    const t = Sfx.now(); [0, 4, 7, 11, 14].forEach((k, i) => Sfx.musicBox(t + 0.1 + i * 0.07, 659.25 * Math.pow(2, k / 12), i === 4));
+  },
+  // the Showtime star lands: everything close by goes, and so does every jewel of that colour a little further out
+  starBlast(x, y, c) {
+    const hit = this.balls.filter(b => b.s >= 0 && (Math.hypot(b.x - x, b.y - y) < 115 || (b.c === c && Math.hypot(b.x - x, b.y - y) < 240)));
+    for (const h of hit) this.bolts.push({ x0: x, y0: y, x1: h.x, y1: h.y, t: 0 });
+    this.balls = this.balls.filter(b => !hit.includes(b));
+    if (hit.length) this.remove(hit, 1, true);
+    this.rings.push({ x, y, t: 0, life: 0.7, c: '#fff1a8', big: true }); this.rings.push({ x, y, t: 0, life: 0.9, c: '#ff9fd0', big: true });
+    this.glow.push({ x, y, t: 0, life: 1.2, r: 320 }); this.confetti(x, y + 20, 40, 1.6);
+    this.shake = 0.9; this.hitstop = 0.25; this.zoomP = 1; this.flash = 0.5; this.flashCol = '255,236,170';
+    this.words.push({ s: 'SHOWTIME!', x: clamp(x, 250, 710), y: clamp(y - 60, 110, 460), t: 0, big: true });
+    const t = Sfx.now(); Music.duck(1.4);
+    Sfx.nz(t, 0.7, { type: 'lowpass', f: 1400, f2: 120, gain: 0.3 }); Sfx.tone(t, 0.5, { f: 110, f2: 38, gain: 0.2 });
+    [0, 4, 7, 12, 16, 19, 24].forEach((k, i) => Sfx.musicBox(t + 0.08 + i * 0.055, 523.25 * Math.pow(2, k / 12), i % 3 === 0));
+    this.fixHand();
+  },
+  // a treasure drifts across the room every so often; hit it with a jewel and time stands still
+  updateFloater(dt) {
+    if (this.state !== 'play' || this.lvl < 1) return;
+    const F = this.floater;
+    if (!F) { this.floatT -= dt; if (this.floatT <= 0 && this.freezeT <= 0) { const l = Math.random() < 0.5; this.floater = { x: l ? -40 : VW + 40, y0: 140 + Math.random() * 250, y: 0, vx: (l ? 1 : -1) * (62 + Math.random() * 18), t: 0, got: false }; Sfx.tone(Sfx.now(), 0.5, { f: 1568, f2: 2093, gain: 0.02 }); } return; }
+    F.t += dt;
+    if (F.got) { if (F.t > 0.5) { this.floater = null; this.floatT = 12 + Math.random() * 6; } return; }
+    F.x += F.vx * dt; F.y = F.y0 + Math.sin(F.t * 2.1) * 30;
+    if (Math.random() < dt * 14) this.fx.push({ x: F.x + (Math.random() - 0.5) * 16, y: F.y + 8, vx: -F.vx * 0.2, vy: 20, t: 0, life: 0.6, g: 40 });
+    if (F.x < -60 || F.x > VW + 60) { this.floater = null; this.floatT = 10 + Math.random() * 6; }
+  },
+  collectTreasure() {
+    const F = this.floater; F.got = true; F.t = 0; this.freezeT = 3.2; this.score += 250; this.scorePulse = 1;
+    this.words.push({ s: 'Time stops!', x: clamp(F.x, 140, 820), y: clamp(F.y - 40, 100, 470), t: 0, big2: true });
+    this.words.push({ s: '+250', x: F.x, y: F.y + 6, t: 0, small: true });
+    for (let k = 0; k < 26; k++) { const a = Math.random() * TAU, sp = 90 + Math.random() * 240; this.fx.push({ x: F.x, y: F.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 120, t: 0, life: 0.7 + Math.random() * 0.5, shard: k % 2 === 0, col: '#ffd56e', vr: (Math.random() - 0.5) * 18 }); }
+    this.rings.push({ x: F.x, y: F.y, t: 0, life: 0.5, c: '#ffe08a', big: true }); this.glow.push({ x: F.x, y: F.y, t: 0, life: 0.8, r: 160, c: '#ffe08a' });
+    if (!Save.data.tipTreasure) { Save.data.tipTreasure = 1; Save.write(); }
+    const t = Sfx.now(); Music.duck(3); Sfx.bell(0, 0.9); [2093, 2637, 3136].forEach((f, i) => Sfx.musicBox(t + i * 0.05, f, i === 0)); Sfx.tone(t, 1.2, { f: 880, f2: 220, type: 'triangle', gain: 0.03 });
+  },
   fixHand() { const has = c => this.balls.some(b => b.c === c); if (!has(this.cur)) this.cur = this.pickColor(); if (!has(this.next)) this.next = this.pickColor(); },
   power(p) {
     const P = POWERS[p.pw]; this.words.push({ s: P.word, x: clamp(p.x, 120, 840), y: clamp(p.y - 50, 90, 480), t: 0, big2: true });
@@ -2014,11 +2102,18 @@ const Puzzle = {
     if (this.state !== 'play' && this.state !== 'roll') return;
     if (this.cool > 0 || this.shots.length > 1) return;
     const m = this.muzzle(), sp = 1050;
+    if (this.starReady) {   // the Showtime star: flies straight and blows a hole in the string
+      this.shots.push({ x: m.x, y: m.y, vx: Math.cos(m.a) * sp * 0.9, vy: Math.sin(m.a) * sp * 0.9, c: this.cur, trail: [], star: true });
+      this.starReady = false; this.meter = 0; this.meterShow = 0; this.cool = 0.3; this.firstShot = false; this.recoil = 1.4; this.muzzleFx = 1.4; this.shake = Math.max(this.shake, 0.3);
+      if (!Save.data.tipStar) { Save.data.tipStar = 1; Save.write(); }
+      const t = Sfx.now(); Sfx.nz(t, 0.35, { type: 'bandpass', f: 600, f2: 3200, q: 1.2, gain: 0.12 }); [0, 4, 7, 12].forEach((k, i) => Sfx.tone(t + i * 0.035, 0.3, { f: 523.25 * Math.pow(2, k / 12), type: 'triangle', gain: 0.04 }));
+      return;
+    }
     this.shots.push({ x: m.x, y: m.y, vx: Math.cos(m.a) * sp, vy: Math.sin(m.a) * sp, c: this.cur, trail: [] });
-    this.cur = this.next; this.next = this.pickColor(); this.cool = 0.15; this.firstShot = false; this.recoil = 1; this.muzzleFx = 1;
-    const t = Sfx.now(); Sfx.nz(t, 0.08, { type: 'bandpass', f: 1800, f2: 600, gain: 0.09 }); Sfx.tone(t, 0.06, { f: 220, f2: 140, gain: 0.06 });
+    this.cur = this.next; this.next = this.pickColor(); this.cool = 0.15; this.firstShot = false; this.recoil = 1; this.muzzleFx = 1; this.swapAnim = 1;
+    const t = Sfx.now(); Sfx.nz(t, 0.13, { type: 'bandpass', f: 2600, f2: 500, q: 1.4, gain: 0.1 }); Sfx.tone(t, 0.07, { f: 260, f2: 120, gain: 0.07 }); Sfx.tone(t + 0.005, 0.05, { f: 1900, f2: 1200, gain: 0.015 });
   },
-  swap() { if (this.state !== 'play' && this.state !== 'roll') return; [this.cur, this.next] = [this.next, this.cur]; this.swapHint = 1; this.swapped = true; Sfx.select(); },
+  swap() { if (this.state !== 'play' && this.state !== 'roll') return; [this.cur, this.next] = [this.next, this.cur]; this.swapHint = 1; this.swapped = true; this.swapAnim = 1; Sfx.tone(Sfx.now(), 0.08, { f: 660, f2: 990, type: 'triangle', gain: 0.04 }); },
   // the guide: where a jewel fired now would land
   guide() {
     const m = this.muzzle(), dx = Math.cos(m.a), dy = Math.sin(m.a), pts = []; let x = m.x, y = m.y, hit = null;
@@ -2089,6 +2184,8 @@ const Puzzle = {
     }
     // a twinkle that travels over the jewels now and then
     if (B.length) { g.save(); g.globalCompositeOperation = 'lighter'; for (let q = 0; q < 3; q++) { const ph = t * 1.3 + q / 3, k = Math.floor(ph), u = ph - k, b = B[Math.floor(rng(k * 31 + q * 7)() * B.length)]; if (b && b.s > 0) glint(g, b.x - BR * 0.35, b.y - BR * 0.4, 3 + 3 * Math.sin(u * Math.PI), Math.sin(u * Math.PI) * 0.9); } g.restore(); }
+    // popped jewels swell and fade as they burst
+    if (this.ghosts.length) { g.save(); g.globalCompositeOperation = 'lighter'; for (const q of this.ghosts) { const k = q.t / 0.28; g.globalAlpha = (1 - k) * 0.8; this.jewel(g, q.c, q.x, q.y, BR * (1 + Theme.ease.out(k) * 0.75)); } g.restore(); }
     // the jewel box the string rolls out of
     const s0 = this.at(0), t0 = this.tangent(4), a0 = Math.atan2(t0[1], t0[0]);
     g.save(); g.translate(s0[0], s0[1]); g.rotate(a0);
@@ -2097,9 +2194,14 @@ const Puzzle = {
     g.fillStyle = goldFill(g, -6, 6); g.fillRect(-26, -5, 10, 10); g.restore();
     // shots, with a sparkling trail
     for (const s of this.shots) {
+      if (s.star) {
+        g.save(); g.globalCompositeOperation = 'lighter'; s.trail.forEach((p, i) => { g.globalAlpha = 0.5 * (1 - i / 12); g.fillStyle = `hsl(${(t * 400 + i * 30) % 360},95%,65%)`; g.beginPath(); g.arc(p[0], p[1], BR * 1.2 * (1 - i / 14), 0, TAU); g.fill(); }); g.restore();
+        this.starGem(g, s.x, s.y, BR * 1.2, t); continue;
+      }
       g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = JEWELS[s.c].hi; s.trail.forEach((p, i) => { g.globalAlpha = 0.35 * (1 - i / 7); g.beginPath(); g.arc(p[0], p[1], BR * (1 - i / 9), 0, TAU); g.fill(); }); g.restore();
       this.jewel(g, s.c, s.x, s.y, BR, t * 12);
     }
+    if (this.floater) this.drawFloater(g, this.floater, t);
     // launcher: a brass jeweller's turret
     const c = this.center, m = this.muzzle();
     g.save(); g.translate(c.x, c.y); g.rotate(m.a); g.translate(-this.recoil * 6, 0);
@@ -2112,9 +2214,14 @@ const Puzzle = {
     if (this.muzzleFx > 0) { g.save(); g.globalCompositeOperation = 'lighter'; const mf = g.createRadialGradient(m.x, m.y, 2, m.x, m.y, 40); mf.addColorStop(0, `rgba(255,240,200,${0.8 * this.muzzleFx})`); mf.addColorStop(1, 'rgba(255,200,120,0)'); g.fillStyle = mf; g.fillRect(m.x - 40, m.y - 40, 80, 80); g.restore(); }
     g.fillStyle = goldFill(g, c.y - 30, c.y + 30); g.beginPath(); g.arc(c.x, c.y, 30, 0, TAU); g.fill();
     g.fillStyle = '#0b0806'; g.beginPath(); g.arc(c.x, c.y, 22, 0, TAU); g.fill();
-    if (this.state === 'play' || this.state === 'roll') {
+    if (this.state === 'play' || this.state === 'roll') {   // the Showtime meter: a gold ring that fills as you match
+      g.lineCap = 'round'; g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 6; g.beginPath(); g.arc(c.x, c.y, 36, 0, TAU); g.stroke();
+      if (this.starReady) { g.save(); g.globalCompositeOperation = 'lighter'; for (let k = 0; k < 12; k++) { g.strokeStyle = `hsl(${(t * 220 + k * 30) % 360},95%,62%)`; g.lineWidth = 5; g.beginPath(); g.arc(c.x, c.y, 36, k / 12 * TAU, (k + 1) / 12 * TAU + 0.02); g.stroke(); } g.globalAlpha = 0.35 + 0.25 * Math.sin(t * 6); const sg = g.createRadialGradient(c.x, c.y, 20, c.x, c.y, 70); sg.addColorStop(0, 'rgba(255,240,180,.7)'); sg.addColorStop(1, 'rgba(255,240,180,0)'); g.fillStyle = sg; g.fillRect(c.x - 70, c.y - 70, 140, 140); g.restore(); }
+      else if (this.meterShow > 0.01) { g.save(); g.shadowColor = 'rgba(255,190,80,.9)'; g.shadowBlur = 10; g.strokeStyle = '#ffe39a'; g.lineWidth = 5; g.beginPath(); g.arc(c.x, c.y, 36, -Math.PI / 2, -Math.PI / 2 + TAU * this.meterShow); g.stroke(); g.restore(); const ea = -Math.PI / 2 + TAU * this.meterShow; g.save(); g.globalCompositeOperation = 'lighter'; glint(g, c.x + Math.cos(ea) * 36, c.y + Math.sin(ea) * 36, 5 + Math.sin(t * 8), 0.9); g.restore(); }
       this.jewel(g, this.next, c.x, c.y, 11);
-      this.jewel(g, this.cur, m.x, m.y + Math.sin(t * 5) * 0.8, BR);
+      const sk = Theme.ease.out(1 - this.swapAnim), cx2 = lerp(c.x, m.x, sk), cy2 = lerp(c.y, m.y, sk);
+      if (this.starReady) this.starGem(g, m.x, m.y + Math.sin(t * 5) * 0.8, BR * 1.15, t);
+      else this.jewel(g, this.cur, cx2, cy2 + Math.sin(t * 5) * 0.8, BR * lerp(0.7, 1, sk));
       if (this.lvl < 3 || this.swapHint > 0) {   // swap hint arrows for the first few levels
         this.swapHint = Math.max(0, this.swapHint - dt);
         g.strokeStyle = `rgba(255,236,190,${0.35 + 0.2 * Math.sin(t * 3)})`; g.lineWidth = 2; g.lineCap = 'round';
@@ -2164,16 +2271,44 @@ const Puzzle = {
       Theme.foil(g, `Level ${this.lvl + 1}`, 480, y - 2, 40, FONT.display, 700);
       text(g, ROOM_NAMES[this.lvl % ROOM_NAMES.length] || '', 480, y + 34, 15, UI.dim, 'center', 600); g.restore();
     }
-    if (this.slowT > 0 || this.backT > 0) {
-      const lbl = this.backT > 0 ? 'Reversing' : 'Slowed down', frac = this.backT > 0 ? this.backT / 2.6 : this.slowT / 7;
-      g.fillStyle = 'rgba(18,14,11,.86)'; Theme.rr(g, 400, 76, 160, 26, 13); g.fill(); g.strokeStyle = UI.line; g.lineWidth = 1; g.stroke(); g.fillStyle = POWERS[this.backT > 0 ? 'back' : 'slow'].col; roundRect(g, 412, 96, 136 * frac, 2.5, 1.25); g.fill();
+    if (this.freezeT > 0) {   // time stopped: a warm hush over the room
+      g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(255,214,140,${0.05 + 0.03 * Math.sin(t * 4)})`; g.fillRect(0, 0, VW, VH); g.restore();
+    }
+    if (this.slowT > 0 || this.backT > 0 || this.freezeT > 0) {
+      const fr = this.freezeT > 0, lbl = fr ? 'Time stopped' : this.backT > 0 ? 'Reversing' : 'Slowed down', frac = fr ? this.freezeT / 3.2 : this.backT > 0 ? this.backT / 2.6 : this.slowT / 7;
+      g.fillStyle = 'rgba(18,14,11,.86)'; Theme.rr(g, 400, 76, 160, 26, 13); g.fill(); g.strokeStyle = UI.line; g.lineWidth = 1; g.stroke(); g.fillStyle = fr ? '#ffd56e' : POWERS[this.backT > 0 ? 'back' : 'slow'].col; roundRect(g, 412, 96, 136 * frac, 2.5, 1.25); g.fill();
       text(g, lbl, 480, 87, 12.5, UI.text, 'center', 600);
     }
     if (this.firstShot && this.lvl === 0 && this.state !== 'lost') this.banner(g, IS_TOUCH || Input.lastDevice === 'touch' ? 'Tap where you want the jewel to go.  Match 3 of a kind!' : 'Click where you want the jewel to go.  Match 3 of a kind!', 500);
+    else if (this.starReady && !Save.data.tipStar && this.state === 'play') this.banner(g, 'Showtime! Your next shot is a magic star. Fire it into the jewels!', 580)
+    else if (this.floater && !this.floater.got && !Save.data.tipTreasure && this.state === 'play') this.banner(g, 'Hit the floating treasure with a jewel to stop time!', 480)
     else if (this.stateT < 3 && this.state === 'play' && this.tries > 0) this.banner(g, 'A little slower this time. You’ve got this!', 360);
     else if (this.lvl === 1 && this.stateT < 5 && this.state === 'play' && !this.swapped) this.banner(g, 'Tip: tap the middle to swap jewels. Gold-ringed jewels are magic!', 560);
     if (this.state === 'lost' && !this.balls.length) { this.state = 'retry'; this.stateT = 0; }
     if (this.state === 'retry') this.drawRetry(g);
+  },
+  starGem(g, x, y, r, t) {   // a rainbow jewel with a white star in it
+    g.save(); g.globalCompositeOperation = 'lighter'; const hg = g.createRadialGradient(x, y, r * 0.4, x, y, r * 2.4); hg.addColorStop(0, 'rgba(255,240,200,.55)'); hg.addColorStop(1, 'rgba(255,240,200,0)'); g.fillStyle = hg; g.fillRect(x - r * 2.4, y - r * 2.4, r * 4.8, r * 4.8); g.restore();
+    const gr = g.createLinearGradient(x - r, y - r, x + r, y + r), h = (t * 160) % 360;
+    for (let k = 0; k <= 4; k++) gr.addColorStop(k / 4, `hsl(${(h + k * 72) % 360},90%,60%)`);
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 1.5; g.stroke();
+    g.save(); g.translate(x, y); g.rotate(t * 2); g.fillStyle = '#fff'; g.shadowColor = 'rgba(255,255,255,.9)'; g.shadowBlur = 8; g.beginPath();
+    for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.28 : r * 0.68; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.closePath(); g.fill(); g.restore();
+    g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.ellipse(x - r * 0.3, y - r * 0.45, r * 0.4, r * 0.2, -0.5, 0, TAU); g.fill();
+  },
+  drawFloater(g, F, t) {   // a cut gold diamond drifting on its own little glow
+    const a = F.got ? 1 - F.t / 0.5 : Math.min(1, F.t / 0.4), sc = F.got ? 1 + F.t * 2.5 : 1 + 0.06 * Math.sin(t * 5);
+    g.save(); g.globalAlpha = clamp(a, 0, 1); g.translate(F.x, F.y); g.scale(sc, sc);
+    g.save(); g.globalCompositeOperation = 'lighter'; const hg = g.createRadialGradient(0, 0, 4, 0, 0, 48); hg.addColorStop(0, 'rgba(255,220,130,.6)'); hg.addColorStop(1, 'rgba(255,220,130,0)'); g.fillStyle = hg; g.fillRect(-48, -48, 96, 96);
+    g.rotate(t * 0.8); g.fillStyle = 'rgba(255,230,160,.18)'; for (let i = 0; i < 8; i++) { g.rotate(TAU / 8); g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 44, -0.08, 0.08); g.fill(); } g.restore();
+    const w = 20, top = -16, mid = -6, bot = 20;
+    g.fillStyle = goldFill(g, top, bot); g.beginPath(); g.moveTo(-w, mid); g.lineTo(-w * 0.5, top); g.lineTo(w * 0.5, top); g.lineTo(w, mid); g.lineTo(0, bot); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(90,50,8,.7)'; g.lineWidth = 1.2; g.stroke();
+    g.beginPath(); g.moveTo(-w, mid); g.lineTo(w, mid); g.moveTo(-w * 0.5, top); g.lineTo(-w * 0.2, mid); g.lineTo(0, bot); g.lineTo(w * 0.2, mid); g.lineTo(w * 0.5, top); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.moveTo(-w * 0.45, top + 1.5); g.lineTo(-w * 0.15, top + 1.5); g.lineTo(-w * 0.32, mid - 1); g.closePath(); g.fill();
+    g.globalCompositeOperation = 'lighter'; glint(g, w * 0.35, top + 2, 4 + 3 * Math.sin(t * 6), 0.9);
+    g.restore();
   },
   banner(g, msg, w) { const y = this.center.y > 400 ? 106 : 514; g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 16; g.shadowOffsetY = 4; g.fillStyle = 'rgba(18,14,11,.9)'; Theme.rr(g, 480 - w / 2, y - 18, w, 36, 18); g.fill(); g.restore(); g.strokeStyle = 'rgba(242,196,90,.45)'; g.lineWidth = 1; Theme.rr(g, 480 - w / 2 + 0.5, y - 17.5, w - 1, 35, 17.5); g.stroke(); text(g, msg, 480, y + 0.5, 14.5, UI.text, 'center', 600); },
   drawHeader(g) {
@@ -2185,7 +2320,7 @@ const Puzzle = {
     text(g, String(this.lvl + 1), x0 + 44, y0 + 35, 21, UI.text, 'center', 700, 'display');
     g.fillStyle = UI.line; g.fillRect(x0 + 84, y0 + 11, 1, h - 22);
     Theme.kicker(g, 'SCORE', x0 + 136, y0 + 16, 9, UI.gold, 'center', 2.4);
-    text(g, Math.round(this.shownScore).toLocaleString(), x0 + 136, y0 + 35, 18, UI.text, 'center', 700, 'display');
+    text(g, Math.round(this.shownScore).toLocaleString(), x0 + 136, y0 + 35, 18 * (1 + 0.28 * Theme.ease.out(this.scorePulse)), this.scorePulse > 0.3 ? UI.goldHi : UI.text, 'center', 700, 'display');
     g.fillStyle = UI.line; if (n) g.fillRect(x0 + 188, y0 + 11, 1, h - 22);
     this.prizes.forEach((e, k) => {
       const cx = x0 + 222 + k * 46;
@@ -3367,6 +3502,12 @@ const Game = {
     else if (s === 'puzzle') { Puzzle.update(dt); if (Input.hit('b') && Puzzle.state !== 'reveal') this.toMenu(); }
     else if (s === 'show') { Show.update(dt); if (Input.hit('b') || Input.hit('y')) this.backFromShow(); }
     else this.updateCasey(dt);
+    if (s !== 'puzzle' && !this.fadeTo) {   // soft lounge music in the menu and collection; silence in the story and workshop
+      const want = s === 'menu' || s === 'hub' || s === 'show';
+      if (want && Music.mode !== 'calm') Music.play(7, true); else if (!want && Music.on) Music.stop();
+    }
+    if (s === 'puzzle' && Music.mode === 'calm') Music.stop(0.3);
+    Music.tick();
     this.render();
     Input.endFrame();
   },
