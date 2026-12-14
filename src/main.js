@@ -12,7 +12,7 @@ const Game = {
     Hub.list = []; Hub.enter(EXHIBITS.find(e => e.b.id === Save.data.hubId));
     // first time: straight into the first puzzle. After that: open on the collection.
     Assets.preload(['assets/m/suit.webp', 'assets/m/face.webp']); Photo.preload();
-    this.scene = 'menu'; Menu.enter();   // always opens on the main menu
+    if (!Save.data.xmasSeen) { this.scene = 'xmas'; Xmas.enter(); } else { this.scene = 'menu'; Menu.enter(); }   // a Christmas card the very first time, then always the main menu
     addEventListener('resize', () => this.resize()); this.resize();
     const c = this.canvas;
     const pos = e => {
@@ -27,14 +27,17 @@ const Game = {
     c.addEventListener('wheel', e => { e.preventDefault(); if (this.scene === 'inspect') { const [x, y] = pos(e); Inspect.zoomAt(x, y, Math.exp(-e.deltaY * 0.0022)); } }, { passive: false });
     addEventListener('keydown', () => Sfx.start());
     document.addEventListener('gesturestart', e => e.preventDefault());
-    document.addEventListener('visibilitychange', () => { if (document.hidden) Save.write(); });
+    document.addEventListener('visibilitychange', () => {   // save, and let the phone rest, while the game is out of sight
+      if (document.hidden) { Save.write(); if (Sfx.ctx && Sfx.ctx.state === 'running') Sfx.ctx.suspend(); }
+      else if (Sfx.ctx && Sfx.ctx.state === 'suspended') Sfx.ctx.resume();
+    });
     addEventListener('pagehide', () => Save.write());
     let last = performance.now();
     const loop = now => { const dt = Math.min(0.05, (now - last) / 1000); last = now; this.frame(dt); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   },
   resize() {
-    const w = innerWidth, h = innerHeight; this.dpr = Math.min(3, devicePixelRatio || 1);
+    const w = innerWidth, h = innerHeight; this.dpr = Math.min(2, devicePixelRatio || 1);   // 2x is sharp on every iPhone and saves battery over 3x
     this.canvas.width = Math.round(w * this.dpr); this.canvas.height = Math.round(h * this.dpr);
     this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px';
     // On a phone held upright (or an app view that won't rotate) draw the game sideways so it fills the screen.
@@ -57,6 +60,12 @@ const Game = {
     else if (!Save.data.storySeen && Collection.count() === 0) this.playStory(true);
     else this.playNext();
   },
+  playDaily() {
+    Sfx.select(); Show.leave();
+    if (Save.data.dailyDay !== Daily.key()) { Save.data.dailyDay = Daily.key(); delete Save.data.tries.daily; }
+    this.go('puzzle', () => Puzzle.start(Daily.level(), true));
+  },
+  goExtra(s) { Sfx.select(); Menu.panel = null; Show.leave(); this.go(s, () => XS[s].enter()); },
   playStory(thenPlay) { Sfx.select(); this.go('story', () => Story.enter(thenPlay)); },
   openInspect(ex) { Sfx.select(); this.go('inspect', () => Inspect.enter(ex)); },
   closeInspect() { this.go('show'); },
@@ -65,7 +74,7 @@ const Game = {
   openShow(ex, from) { this.showFrom = from; Sfx.select(); this.go('show', () => Show.enter(Hub.list.indexOf(ex))); },
   backFromShow() {
     Show.leave(); const ex = Show.ex();
-    if (this.showFrom === 'reveal') this.go('puzzle'); else this.go('hub', () => Hub.enter(ex));
+    if (this.showFrom === 'reveal') this.go('puzzle'); else if (this.showFrom === 'shelves') this.go('shelves'); else this.go('hub', () => Hub.enter(ex));
   },
   openCasey() { Show.leave(); this.go('casey', () => CaseyFix.enter()); },
   backToGallery() { CaseyFix.leave(); this.go('show'); },   // Casey's "back" returns to its close-up
@@ -83,9 +92,11 @@ const Game = {
     else if (s === 'hub') { Hub.update(dt); if (Input.hit('b')) this.toMenu(); }
     else if (s === 'puzzle') { Puzzle.update(dt); if (Input.hit('b') && Puzzle.state !== 'reveal') this.toMenu(); }
     else if (s === 'show') { Show.update(dt); if (Input.hit('b') || Input.hit('y')) this.backFromShow(); }
+    else if (XS[s]) XS[s].update(dt);
     else this.updateCasey(dt);
+    if (!this.fadeTo) Stats.add('time', dt);
     if (s !== 'puzzle' && !this.fadeTo) {   // soft lounge music in the menu and collection; silence in the story and workshop
-      const want = s === 'menu' || s === 'hub' || s === 'show';
+      const want = s === 'menu' || s === 'hub' || s === 'show' || s === 'slides' || s === 'shelves' || s === 'quiz';
       if (want && Music.mode !== 'calm') Music.play(7, true); else if (!want && Music.on) Music.stop();
     }
     if (s === 'puzzle' && Music.mode === 'calm') Music.stop(0.3);
@@ -112,6 +123,7 @@ const Game = {
     else if (s === 'hub') Hub.pointer(type, x, y);
     else if (s === 'puzzle') Puzzle.pointer(type, x, y);
     else if (s === 'show') { if (type === 'down') Show.pointer(x, y); }
+    else if (XS[s]) XS[s].pointer(type, x, y);
     else {
       if (type === 'down') CaseyFix.pointerDown(x, y);
       else if (type === 'move') CaseyFix.pointerMove(x, y); else CaseyFix.pointerUp(x, y);
@@ -130,18 +142,18 @@ const Game = {
       g.save(); if (pr) { g.translate(x + w / 2, y + h / 2); g.scale(0.94, 0.94); g.translate(-x - w / 2, -y - h / 2); }
       g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 14; g.shadowOffsetY = 4; g.fillStyle = hv ? 'rgba(66,54,38,.92)' : 'rgba(20,16,13,.78)'; Theme.rr(g, x, y, w, h, h / 2); g.fill(); g.restore();
       g.strokeStyle = hv ? 'rgba(242,196,90,.7)' : UI.lineHi; g.lineWidth = 1; Theme.rr(g, x + 0.5, y + 0.5, w - 1, h - 1, h / 2); g.stroke();
-      Theme.icon(g, icon, x + 22, y + h / 2, 17, UI.text);
-      text(g, label, x + 40, y + h / 2 + 0.5, 16, UI.text, 'left', 600);
+      Theme.icon(g, icon, x + 24, y + h / 2, 19, UI.text);
+      text(g, label, x + 44, y + h / 2 + 0.5, 18, UI.text, 'left', 700);
       g.restore();
     };
     const muted = Save.data.muted;
     const s = this.scene;
-    if (s === 'story' || s === 'inspect') return;   // these draw their own buttons
-    if (s === 'puzzle' && Puzzle.state !== 'reveal') chip(16, 16, 112, 40, 'Menu', () => this.toMenu(), 'back');
-    else if (s === 'hub') chip(16, 16, 112, 40, 'Menu', () => this.toMenu(), 'back');
-    else if (s === 'show') chip(16, 16, this.showFrom === 'reveal' ? 104 : 148, 40, this.showFrom === 'reveal' ? 'Back' : 'Collection', () => this.backFromShow(), 'back');
-    else if (s === 'casey') chip(16, 16, 104, 40, 'Back', () => this.backToGallery(), 'back');
-    chip(VW - 128, 16, 112, 40, muted ? 'Muted' : 'Sound', () => this.toggleSound(), muted ? 'mute' : 'sound');
+    if (s === 'story' || s === 'inspect' || s === 'xmas') return;   // these draw their own buttons
+    if (s === 'puzzle' && Puzzle.state !== 'reveal') chip(16, 14, 124, 48, 'Menu', () => this.toMenu(), 'back');
+    else if (s === 'hub' || s === 'slides' || s === 'shelves' || s === 'quiz') chip(16, 14, 124, 48, 'Menu', () => this.toMenu(), 'back');
+    else if (s === 'show') chip(16, 14, this.showFrom === 'reveal' ? 116 : 164, 48, this.showFrom === 'reveal' ? 'Back' : 'Collection', () => this.backFromShow(), 'back');
+    else if (s === 'casey') chip(16, 14, 116, 48, 'Back', () => this.backToGallery(), 'back');
+    chip(VW - 140, 14, 124, 48, muted ? 'Muted' : 'Sound', () => this.toggleSound(), muted ? 'mute' : 'sound');
   },
 
   // ---------- render ----------
@@ -153,10 +165,11 @@ const Game = {
     g.translate(this.ox, this.oy); g.scale(this.scale, this.scale);
     g.save(); g.beginPath(); g.rect(0, 0, VW, VH); g.clip();
     const s = this.scene;
-    if (s === 'inspect') Inspect.draw(g); else if (s === 'menu') Menu.draw(g); else if (s === 'story') Story.draw(g); else if (s === 'hub') Hub.draw(g); else if (s === 'puzzle') Puzzle.draw(g); else if (s === 'show') Show.draw(g); else CaseyFix.draw(g);
+    if (s === 'inspect') Inspect.draw(g); else if (s === 'menu') Menu.draw(g); else if (s === 'story') Story.draw(g); else if (s === 'hub') Hub.draw(g); else if (s === 'puzzle') Puzzle.draw(g); else if (s === 'show') Show.draw(g); else if (XS[s]) XS[s].draw(g); else CaseyFix.draw(g);
     this.drawHud(g);
     if (this.fade > 0) Theme.wipe(g, this.fade);
     g.restore();
   },
 };
+const XS = { xmas: Xmas, slides: Slides, shelves: Shelves, quiz: Quiz };
 addEventListener('load', () => Game.init());

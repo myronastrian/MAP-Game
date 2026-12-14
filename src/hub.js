@@ -81,7 +81,7 @@ const Hub = {
     // sort control: one pill that steps through the orders
     const sk = Collection.SORTS.find(s => s[0] === Collection.sortKey())[1];
     g.font = `600 15px ${FONT.ui}`; const sw = g.measureText('Sort: ' + sk).width + 62;
-    Theme.button(this.ui, g, VW - 140 - sw / 2, 36, sw, 40, 'Sort: ' + sk, () => this.cycleSort(), { t, size: 15, icon: 'sort', r: 20 });
+    Theme.button(this.ui, g, VW - 156 - sw / 2, 38, sw, 44, 'Sort: ' + sk, () => this.cycleSort(), { t, size: 15, icon: 'sort', r: 20 });
     const ex = this.ex(), have = Collection.has(ex), done = Collection.allDone();
     const playLbl = done ? 'Play a round' : `Play level ${Collection.nextLevel() + 1}`;
     if (have) {

@@ -15,7 +15,20 @@ const POWERS = {
   back: { word: 'Reverse!', col: '#b6ff9f' },
   bomb: { word: 'Boom!', col: '#ffb46b' },
   sparkle: { word: 'Sparkle!', col: '#fff1a8' },
+  paint: { word: 'Colour splash!', col: '#ffb3e0' },
+  magnet: { word: 'Magnet!', col: '#ff8f8f' },
 };
+// each level belongs to one of the six sets in Michael's Baranger album: its prizes come from that set,
+// and the room takes on that set's colour and its own little tune
+const SET_STYLE = [
+  { tint: 'rgba(255,120,150,.16)', bpm: 84, lead: 'sine', key: 5 },      // Weddings & Romance
+  { tint: 'rgba(170,220,255,.12)', bpm: 96, lead: 'triangle', key: 2 },  // Diamonds & Jewelers
+  { tint: 'rgba(190,130,255,.15)', bpm: 88, lead: 'sine', key: 7 },      // Storybook & Fantasy
+  { tint: 'rgba(255,190,90,.14)', bpm: 104, lead: 'triangle', key: 0 },  // Music & Merriment
+  { tint: 'rgba(255,150,80,.13)', bpm: 100, lead: 'square', key: -2 },   // Trains, Coaches & Rockets
+  { tint: 'rgba(255,110,90,.13)', bpm: 92, lead: 'triangle', key: 3 },   // Americana & Old Times
+];
+const setOf = n => n % SET_STYLE.length;
 const BR = 16, BD = 32;   // jewel radius / diameter (px)
 const SHAPES = ['oval', 'arch', 'heart', 'zigzag', 'square'];
 // every level is played in a real room of the museum (assets/mus/room0..7); odd rooms get a neon-sign track
@@ -27,32 +40,33 @@ const Puzzle = {
   state: 'play', stateT: 0, aim: { x: 480, y: 120 }, aiming: false, hover: false, cool: 0,
   cur: 0, next: 1, speed: 30, colors: 3, firstShot: true, board: null, sprites: null, gloss: null, center: null, ui: [], reveal: null,
   score: 0, shownScore: 0, shake: 0, flash: 0, flashCol: '255,220,140', zoomP: 0, hitstop: 0, streak: 0, intro: 0, muzzleFx: 0, recoil: 0, slowT: 0, backT: 0, beat: 0, bonus: null, swapHint: 0, swapped: false,
-  meter: 0, starReady: false, ghosts: [], floater: null, floatT: 12, freezeT: 0, scorePulse: 0, swapAnim: 0, meterShow: 0,
+  daily: false, boss: false, undo: null, undos: 3, meter: 0, starReady: false, ghosts: [], floater: null, floatT: 12, freezeT: 0, scorePulse: 0, swapAnim: 0, meterShow: 0,
 
   // ---------- level setup ----------
+  tkey() { return this.daily ? 'daily' : this.lvl; },
   params(n) {
-    const tries = Save.data.tries[n] || 0;
+    const tries = Save.data.tries[this.tkey()] || 0, boss = this.boss;
     return {
-      count: Math.min(84, 40 + Math.round(n * 1.6)),
+      count: Math.min(84, 40 + Math.round(n * 1.6)) + (boss ? 12 : 0),
       colors: n < 2 ? 3 : n < 10 ? 4 : 5,
       speed: Math.min(54, 34 + n * 0.8) * Math.max(0.45, Math.pow(0.85, tries)),
       powers: n < 1 ? 0.05 : 0.07,
       tries,
     };
   },
-  start(n) {
-    this.lvl = n; const P = this.params(n);
+  start(n, daily = false) {
+    this.lvl = n; this.daily = daily; this.boss = !daily && (n + 1) % 10 === 0; const P = this.params(n);
     this.speed = P.speed; this.colors = P.colors; this.tries = P.tries;
     this.shape = SHAPES[n % SHAPES.length]; this.mirror = Math.floor(n / SHAPES.length) % 2 === 1;
     this.buildPath(); this.makeBoard(); this.makeSprites();
-    const R = rng(n * 977 + 13 + P.tries * 31);
+    const R = rng((daily ? Daily.day() * 7919 : n * 977) + 13 + P.tries * 31);
     const list = []; let c = Math.floor(R() * P.colors), run = 0, lastPw = -9;
     for (let i = 0; i < P.count; i++) {
       // short runs of the same jewel, so there's always something easy to aim at
       if (run <= 0) { let nc; do nc = Math.floor(R() * P.colors); while (nc === c && P.colors > 1); c = nc; run = 1 + Math.floor(R() * (n < 6 ? 3 : 2.4)); }
       run--;
       const b = { s: 0, c, x: 0, y: 0 };
-      if (i > 4 && i - lastPw > 7 && R() < P.powers) { b.pw = ['slow', 'back', 'bomb', 'sparkle'][Math.floor(R() * 4)]; lastPw = i; }
+      if (i > 4 && i - lastPw > 7 && R() < P.powers) { b.pw = ['slow', 'back', 'bomb', 'sparkle', 'paint', 'magnet'][Math.floor(R() * (n < 3 ? 4 : 6))]; lastPw = i; }
       list.push(b);
     }
     list.forEach((b, i) => b.s = (i - P.count) * BD);   // index 0 = the back of the string
@@ -62,7 +76,7 @@ const Puzzle = {
     this.meter = 0; this.meterShow = 0; this.starReady = false; this.ghosts = []; this.floater = null; this.floatT = 9 + Math.random() * 5; this.freezeT = 0; this.scorePulse = 0; this.swapAnim = 0;
     this.cur = this.pickColor(); this.next = this.pickColor();
     this.aim = { x: this.center.x, y: this.center.y - 200 }; this.aiming = false;
-    this.prizes = Collection.allDone() ? [] : Collection.offer(); this.ui = [];
+    this.prizes = Collection.allDone() || (daily && Daily.done()) ? [] : Collection.offer(setOf(n)); this.ui = []; this.undo = null; this.undos = 3;
     for (const e of this.prizes) Assets.img('assets/b/' + e.b.id + '.webp');
     this.positions();
     Sfx.tone(Sfx.now(), 0.4, { f: 196, f2: 392, type: 'triangle', gain: 0.04 });
@@ -142,6 +156,7 @@ const Puzzle = {
       const dk = g.createRadialGradient(this.center.x, VH / 2, 80, VW / 2, VH / 2, 560); dk.addColorStop(0, 'rgba(4,3,2,.42)'); dk.addColorStop(1, 'rgba(4,3,2,.12)'); g.fillStyle = dk; g.fillRect(0, 0, VW, VH); }
     else if (stage) g.drawImage(Photo.backdrop(this.lvl % 6, 0.5, 2.5), 0, 0, VW, VH);
     else { const bg = g.createLinearGradient(0, 0, VW, VH); bg.addColorStop(0, '#2a2014'); bg.addColorStop(1, '#070504'); g.fillStyle = bg; g.fillRect(0, 0, VW, VH); }
+    if (art) { g.save(); g.globalCompositeOperation = 'soft-light'; g.fillStyle = SET_STYLE[setOf(this.lvl)].tint.replace(/[\d.]+\)$/, '.55)'); g.fillRect(0, 0, VW, VH); g.restore(); }
     const lamp = g.createRadialGradient(this.center.x, this.center.y - 80, 40, this.center.x, this.center.y, 640); lamp.addColorStop(0, 'rgba(255,210,150,.12)'); lamp.addColorStop(0.5, 'rgba(0,0,0,0)'); lamp.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = lamp; g.fillRect(0, 0, VW, VH);
     // the groove: brass rails with a velvet channel
     const P = this.path, line = (w, s) => { g.lineWidth = w; g.strokeStyle = s; g.lineJoin = g.lineCap = 'round'; g.beginPath(); P.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); };
@@ -250,7 +265,7 @@ const Puzzle = {
     if (this.state === 'retry') return;
     const B = this.balls;
     this.slowT = Math.max(0, this.slowT - dt); this.backT = Math.max(0, this.backT - dt); this.freezeT = Math.max(0, this.freezeT - dt);
-    if (!Music.on || Music.mode !== 'level') Music.play(this.lvl);
+    if (!Music.on || Music.mode !== 'level') Music.play(this.lvl, false, SET_STYLE[setOf(this.lvl)]);
     if (B.length) Music.heat = clamp((B[B.length - 1].s / this.L - 0.62) / 0.3, 0, 1);
     this.updateFloater(dt);
     // keyboard aiming
@@ -309,13 +324,13 @@ const Puzzle = {
       if (!this.balls.length) this.win();
       else if (this.balls[this.balls.length - 1].s >= this.L) {
         this.state = 'lost'; this.stateT = 0; Music.stop(0.3); Sfx.tone(Sfx.now(), 0.7, { f: 330, f2: 160, type: 'triangle', gain: 0.07 });
-        Save.data.tries[this.lvl] = (Save.data.tries[this.lvl] || 0) + 1; Save.write();
+        Save.data.tries[this.tkey()] = (Save.data.tries[this.tkey()] || 0) + 1; Stats.add('losses'); Save.write();
       }
     }
   },
   win() {
-    this.state = 'won'; this.stateT = 0; Collection.win(this.lvl); Music.stop(0.25); this.floater = null; this.starReady = false;
-    this.words.push({ s: 'Magnificent!', x: 480, y: 230, t: 0, big: true });
+    this.state = 'won'; this.stateT = 0; this.claim(); Stats.add('wins'); const st = Stats.d(); st.best = Math.max(st.best || 0, this.score); Music.stop(0.25); Haptic.tap(true); this.floater = null; this.starReady = false;
+    this.words.push({ s: this.boss ? 'Grand prize!' : this.daily ? 'Daily puzzle done!' : 'Magnificent!', x: 480, y: 230, t: 0, big: true });
     this.confetti(120, VH + 10, 70, 0.7); this.confetti(840, VH + 10, 70, 0.7); setTimeout(() => this.state === 'won' && this.confetti(480, VH + 10, 80, 0.9), 450);
     this.glow.push({ x: 480, y: 250, t: 0, life: 2.2, r: 520 }); this.shake = 0.5;
     this.bonus = { s: 0, next: 0, n: 0 };
@@ -360,10 +375,10 @@ const Puzzle = {
     let mx = 0, my = 0; const fired = [];
     for (const g of list) { mx += g.x; my += g.y; this.burst(g.x, g.y, g.c, star ? 5 : 9); this.ghosts.push({ x: g.x, y: g.y, c: g.c, t: 0 }); if (g.pw) fired.push(g); }
     mx /= list.length; my /= list.length;
-    const pts = list.length * 10 * (combo + 1); this.score += pts; this.scorePulse = 1;
+    const pts = list.length * 10 * (combo + 1); this.score += pts; this.scorePulse = 1; Stats.add('popped', list.length);
     if (!star && !this.starReady && this.state !== 'won') {   // every match fills the Showtime meter around the launcher
       this.meter = Math.min(1, this.meter + list.length / (this.lvl < 2 ? 18 : 24) * (1 + combo * 0.5));
-      if (this.meter >= 1) this.showtimeReady();
+      if (this.meter >= 1) { this.showtimeReady(); Stats.add('showtimes'); }
     }
     this.words.push({ s: '+' + pts, x: mx, y: my - 4, t: 0, small: true });
     for (const p of fired) this.power(p);
@@ -386,7 +401,7 @@ const Puzzle = {
     Sfx.nz(t, 0.25, { type: 'highpass', f: 5000, gain: 0.05 });
     if (combo >= 1) { this.words.push({ s: combo >= 3 ? 'Spectacular!' : combo === 2 ? 'Wonderful!' : 'Chain!', x: mx, y: my - 34, t: 0 }); Sfx.bell(0, 0.5 + combo * 0.2); }
     else if (gone.length >= 5) this.words.push({ s: 'Splendid!', x: mx, y: my - 34, t: 0 });
-    this.fixHand();
+    this.fixHand(); Haptic.tap(combo >= 1);
     return true;
   },
   // shots in a row that make a match build a streak (bonus points and a rising chime); a miss just resets it
@@ -394,6 +409,23 @@ const Puzzle = {
     if (!hit) { this.streak = 0; return; }
     this.streak++;
     if (this.streak >= 3) { const b = this.streak * 15; this.score += b; this.words.push({ s: `${this.streak} in a row!  +${b}`, x: this.center.x, y: this.center.y - 70, t: 0, small: true }); Sfx.musicBox(Sfx.now() + 0.15, 523.25 * Math.pow(1.122, Math.min(10, this.streak)), true); }
+  },
+  // a won level: the next level opens up (or today's daily puzzle is marked done) and a piece is chosen
+  claim() {
+    if (this.daily) { if (this.prizes.length) { Daily.mark(); Save.data.choosing = 1; } Stats.add('daily'); Save.write(); }
+    else Collection.win(this.lvl);
+    this.floater = null; this.starReady = false; this.undo = null;
+  },
+  canUndo() { const U = this.undo; return U && this.undos > 0 && this.state === 'play' && !this.shots.length && this.t - U.at < 8 && !this.balls.some(b => b.check !== undefined); },
+  doUndo() {
+    if (!this.canUndo()) return; const U = this.undo;
+    this.balls = U.balls.map(b => Object.assign({ x: 0, y: 0, pop: 1 }, b)); this.score = U.score; this.cur = U.cur; this.next = U.next; this.meter = U.meter;
+    this.undo = null; this.undos--; this.streak = 0; this.positions();
+    this.words.push({ s: 'Undone!', x: this.center.x, y: this.center.y - 70, t: 0, small: true });
+    Sfx.tone(Sfx.now(), 0.3, { f: 700, f2: 350, type: 'triangle', gain: 0.05 }); Haptic.tap();
+  },
+  skip() {   // stuck after a few tries: skip the level and still choose a piece
+    Stats.add('skips'); this.balls = []; this.claim(); Music.stop(0.2); this.beginReveal();
   },
   showtimeReady() {
     this.starReady = true; this.meter = 1;
@@ -428,7 +460,7 @@ const Puzzle = {
     if (F.x < -60 || F.x > VW + 60) { this.floater = null; this.floatT = 10 + Math.random() * 6; }
   },
   collectTreasure() {
-    const F = this.floater; F.got = true; F.t = 0; this.freezeT = 3.2; this.score += 250; this.scorePulse = 1;
+    Stats.add('treasures'); const F = this.floater; F.got = true; F.t = 0; this.freezeT = 3.2; this.score += 250; this.scorePulse = 1;
     this.words.push({ s: 'Time stops!', x: clamp(F.x, 140, 820), y: clamp(F.y - 40, 100, 470), t: 0, big2: true });
     this.words.push({ s: '+250', x: F.x, y: F.y + 6, t: 0, small: true });
     for (let k = 0; k < 26; k++) { const a = Math.random() * TAU, sp = 90 + Math.random() * 240; this.fx.push({ x: F.x, y: F.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 120, t: 0, life: 0.7 + Math.random() * 0.5, shard: k % 2 === 0, col: '#ffd56e', vr: (Math.random() - 0.5) * 18 }); }
@@ -447,6 +479,16 @@ const Puzzle = {
       this.rings.push({ x: p.x, y: p.y, t: 0, life: 0.6, c: '#ffcf8a', big: true });
       const hit = this.balls.filter(b => b.s >= 0 && Math.hypot(b.x - p.x, b.y - p.y) < 90);
       if (hit.length) { this.balls = this.balls.filter(b => !hit.includes(b)); this.remove(hit, 0); }
+    } else if (p.pw === 'paint') {   // the jewels either side take on its colour, which usually makes a match
+      const near = this.balls.filter(b => b.s >= 0 && b.c !== p.c && Math.hypot(b.x - p.x, b.y - p.y) < 130).slice(0, 8);
+      for (const b of near) { b.c = p.c; b.pop = 1; this.bolts.push({ x0: p.x, y0: p.y, x1: b.x, y1: b.y, t: 0 }); }
+      near.forEach((b, k) => Sfx.musicBox(t + k * 0.05, 783.99 * Math.pow(1.06, k), false));
+      const i = this.balls.findIndex(b => near.includes(b)); if (i >= 0) this.balls[i].check = 0.25;
+    } else if (p.pw === 'magnet') {   // the jewels nearest the end are pulled back out of danger
+      const B = this.balls, take = B.filter(b => b.s >= 0).slice(-6);
+      for (const h of take) this.bolts.push({ x0: this.center.x, y0: this.center.y, x1: h.x, y1: h.y, t: 0 });
+      Sfx.tone(t, 0.5, { f: 200, f2: 600, type: 'triangle', gain: 0.06 });
+      if (take.length) { this.balls = B.filter(b => !take.includes(b)); this.remove(take, 0); }
     } else if (p.pw === 'sparkle') {   // nearby jewels of the same colour sparkle away
       const hit = this.balls.filter(b => b.s >= 0 && b.c === p.c).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)).slice(0, 10);
       for (const h of hit) this.bolts.push({ x0: p.x, y0: p.y, x1: h.x, y1: h.y, t: 0 });
@@ -458,7 +500,9 @@ const Puzzle = {
   fire() {
     if (this.state !== 'play' && this.state !== 'roll') return;
     if (this.cool > 0 || this.shots.length > 1) return;
-    const m = this.muzzle(), sp = 1050;
+    const m = this.muzzle(), sp = 1050; Stats.add('shots'); Haptic.tap();
+    if (!this.starReady) this.undo = { at: this.t, balls: this.balls.map(b => ({ s: b.s, c: b.c, pw: b.pw })), score: this.score, cur: this.cur, next: this.next, meter: this.meter };
+    else this.undo = null;
     if (this.starReady) {   // the Showtime star: flies straight and blows a hole in the string
       this.shots.push({ x: m.x, y: m.y, vx: Math.cos(m.a) * sp * 0.9, vy: Math.sin(m.a) * sp * 0.9, c: this.cur, trail: [], star: true });
       this.starReady = false; this.meter = 0; this.meterShow = 0; this.cool = 0.3; this.firstShot = false; this.recoil = 1.4; this.muzzleFx = 1.4; this.shake = Math.max(this.shake, 0.3);
@@ -507,6 +551,7 @@ const Puzzle = {
     if (!this.boardPhoto && Assets.img(LEVEL_ART(this.lvl))) this.makeBoard();
     g.drawImage(this.board, -10, -10, VW + 20, VH + 20);
     Theme.motes(g, t, 22);
+    if (this.boss && this.state !== 'reveal') { g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.16 + 0.08 * Math.sin(t * 2); g.strokeStyle = '#ffd56e'; g.lineWidth = 50; g.lineJoin = g.lineCap = 'round'; g.beginPath(); this.path.forEach((p, i) => i % 6 ? 0 : i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); g.restore(); }
     const e = this.at(this.L);
     if (B.length) {   // the vault glows red as the string gets close
       const k = B[B.length - 1].s / this.L;
@@ -624,9 +669,9 @@ const Puzzle = {
       const a = Math.min(1, this.intro / 0.4, (2.6 - this.intro) / 0.3), y = 270 - (1 - a) * 20;
       g.save(); g.globalAlpha = a; const sw = 300 + 140 * Theme.ease.expo(1 - (this.intro - 1.8) / 0.8);
       Theme.panel(g, 480 - sw / 2, y - 58, sw, 116, { r: 20 });
-      Theme.kicker(g, 'NOW PLAYING', 480, y - 34, 11, UI.gold, 'center', 3);
-      Theme.foil(g, `Level ${this.lvl + 1}`, 480, y - 2, 40, FONT.display, 700);
-      text(g, ROOM_NAMES[this.lvl % ROOM_NAMES.length] || '', 480, y + 34, 15, UI.dim, 'center', 600); g.restore();
+      text(g, this.daily ? 'Today’s puzzle' : this.boss ? 'Grand prize level!' : 'Now playing', 480, y - 36, 16, UI.goldHi, 'center', 700);
+      Theme.foil(g, this.daily ? Daily.label() : `Level ${this.lvl + 1}`, 480, y - 4, 40, FONT.display, 700);
+      text(g, this.boss ? 'Win it and choose TWO pieces' : this.daily && !this.prizes.length ? 'Already won today. Just for fun!' : THEMES[setOf(this.lvl)] + ' set', 480, y + 34, 17, UI.text, 'center', 600); g.restore();
     }
     if (this.freezeT > 0) {   // time stopped: a warm hush over the room
       g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(255,214,140,${0.05 + 0.03 * Math.sin(t * 4)})`; g.fillRect(0, 0, VW, VH); g.restore();
@@ -636,6 +681,7 @@ const Puzzle = {
       g.fillStyle = 'rgba(18,14,11,.86)'; Theme.rr(g, 400, 76, 160, 26, 13); g.fill(); g.strokeStyle = UI.line; g.lineWidth = 1; g.stroke(); g.fillStyle = fr ? '#ffd56e' : POWERS[this.backT > 0 ? 'back' : 'slow'].col; roundRect(g, 412, 96, 136 * frac, 2.5, 1.25); g.fill();
       text(g, lbl, 480, 87, 12.5, UI.text, 'center', 600);
     }
+    if (this.state === 'play' && this.undos > 0 && this.undo) { const ok = this.canUndo(); Theme.button(this.ui, g, 78, 500, 128, 52, `Undo (${this.undos})`, () => this.doUndo(), { icon: 'restart', size: 18, alpha: ok ? 1 : 0.35, t: this.t }); if (!ok) this.ui.pop(); }
     if (this.firstShot && this.lvl === 0 && this.state !== 'lost') this.banner(g, IS_TOUCH || Input.lastDevice === 'touch' ? 'Tap where you want the jewel to go.  Match 3 of a kind!' : 'Click where you want the jewel to go.  Match 3 of a kind!', 500);
     else if (this.starReady && !Save.data.tipStar && this.state === 'play') this.banner(g, 'Showtime! Your next shot is a magic star. Fire it into the jewels!', 580)
     else if (this.floater && !this.floater.got && !Save.data.tipTreasure && this.state === 'play') this.banner(g, 'Hit the floating treasure with a jewel to stop time!', 480)
@@ -673,8 +719,8 @@ const Puzzle = {
     const n = this.prizes.length, w = 214 + n * 46, x0 = 480 - w / 2, y0 = 12, h = 52;
     g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 18; g.shadowOffsetY = 5; g.fillStyle = 'rgba(18,14,11,.84)'; Theme.rr(g, x0, y0, w, h, 16); g.fill(); g.restore();
     g.strokeStyle = UI.lineHi; g.lineWidth = 1; Theme.rr(g, x0 + 0.5, y0 + 0.5, w - 1, h - 1, 16); g.stroke();
-    Theme.kicker(g, 'LEVEL', x0 + 44, y0 + 16, 9, UI.gold, 'center', 2.4);
-    text(g, String(this.lvl + 1), x0 + 44, y0 + 35, 21, UI.text, 'center', 700, 'display');
+    Theme.kicker(g, this.daily ? 'DAILY' : this.boss ? 'GRAND' : 'LEVEL', x0 + 44, y0 + 16, 9, UI.gold, 'center', 2.4);
+    if (this.daily || this.boss) { g.fillStyle = UI.goldHi; star(g, x0 + 44, y0 + 35, 10); } else text(g, String(this.lvl + 1), x0 + 44, y0 + 35, 21, UI.text, 'center', 700, 'display');
     g.fillStyle = UI.line; g.fillRect(x0 + 84, y0 + 11, 1, h - 22);
     Theme.kicker(g, 'SCORE', x0 + 136, y0 + 16, 9, UI.gold, 'center', 2.4);
     text(g, Math.round(this.shownScore).toLocaleString(), x0 + 136, y0 + 35, 18 * (1 + 0.28 * Theme.ease.out(this.scorePulse)), this.scorePulse > 0.3 ? UI.goldHi : UI.text, 'center', 700, 'display');
@@ -689,11 +735,13 @@ const Puzzle = {
   drawRetry(g) {
     const a = Theme.ease.out(this.stateT / 0.35); g.fillStyle = `rgba(4,6,12,${0.62 * a})`; g.fillRect(0, 0, VW, VH);
     g.save(); g.globalAlpha = a; g.translate(480, 268); const z = 0.94 + 0.06 * Theme.ease.back(this.stateT / 0.4); g.scale(z, z); g.translate(-480, -268);
-    Theme.panel(g, 290, 160, 380, 216, { r: 22 });
-    Theme.kicker(g, 'LEVEL ' + (this.lvl + 1), 480, 194, 11, UI.gold, 'center', 3);
+    const stuck = (Save.data.tries[this.tkey()] || 0) >= 2, ph = stuck ? 280 : 216;
+    Theme.panel(g, 280, 160, 400, ph, { r: 22 });
+    text(g, this.daily ? 'Daily puzzle' : 'Level ' + (this.lvl + 1), 480, 192, 16, UI.goldHi, 'center', 700);
     Theme.foil(g, 'So close!', 480, 228, 38, FONT.display, 700);
-    text(g, 'Let’s try again. It’ll go a little slower.', 480, 268, 15, UI.dim, 'center', 500);
-    Theme.button(this.ui, g, 480, 324, 240, 54, 'Try again', () => { Sfx.select(); this.start(this.lvl); }, { main: true, t: this.t, icon: 'restart', size: 18 });
+    text(g, 'Let’s try again. It’ll go a little slower.', 480, 268, 16, UI.text, 'center', 500);
+    Theme.button(this.ui, g, 480, 324, 280, 58, 'Try again', () => { Sfx.select(); this.start(this.lvl, this.daily); }, { main: true, t: this.t, icon: 'restart', size: 20 });
+    if (stuck) Theme.button(this.ui, g, 480, 392, 280, 54, 'Skip this level', () => { Sfx.select(); this.skip(); }, { icon: 'right', iconAfter: true, size: 19 });
     g.restore();
   },
 
@@ -705,11 +753,22 @@ const Puzzle = {
   },
   choose(ex) {
     const R = this.reveal; if (R.chosen) return;
-    R.chosen = ex; R.ct = 0; Collection.pick(ex); this.confetti(480, 300, 120, 1.4); this.glow.push({ x: 480, y: 240, t: 0, life: 2.4, r: 460 });
+    R.chosen = ex; R.ct = 0; Collection.pick(ex); Haptic.tap(true); this.celebrate(ex); this.confetti(480, 300, 120, 1.4); this.glow.push({ x: 480, y: 240, t: 0, life: 2.4, r: 460 });
     const t = Sfx.now(); [1, 1.25, 1.5, 2, 2.5].forEach((m, k) => Sfx.musicBox(t + k * 0.09, 523.25 * m, k === 0)); Sfx.lightSwitch(); Sfx.success();
+  },
+  // a finished set, or a round number of pieces, gets its own fanfare
+  celebrate(ex) {
+    const th = ex.b.th, n = Collection.count(), R = this.reveal; Save.data.sets = Save.data.sets || {};
+    if (!Save.data.sets[th] && EXHIBITS.filter(e => e.b.th === th).every(e => Collection.has(e))) { Save.data.sets[th] = 1; Save.write(); R.msg = `You finished the whole ${THEMES[th]} set!`; }
+    else if ([10, 25, 50, 75, 100, 125, 147].includes(n)) R.msg = `That’s ${n} pieces in your collection!`;
+    if (R.msg) { setTimeout(() => { if (this.reveal === R) { this.confetti(200, VH + 10, 80, 0.8); this.confetti(760, VH + 10, 80, 0.8); const t = Sfx.now(); [0, 4, 7, 12, 16, 19, 24].forEach((k, i) => Sfx.musicBox(t + i * 0.08, 392 * Math.pow(2, k / 12), i % 3 === 0)); } }, 900); }
   },
   updateReveal(dt) {
     const R = this.reveal; R.t += dt; if (R.chosen) R.ct += dt;
+    if (this.boss && !R.second && R.chosen && R.ct > 2.6 && !Collection.allDone()) {   // grand prize: a second choice
+      this.prizes = Collection.offer(setOf(this.lvl)); Save.data.choosing = 1; Save.write();
+      this.reveal = { t: 0, chosen: null, ct: 0, hi: -1, second: true }; for (const e of this.prizes) Assets.img('assets/b/' + e.b.id + '.webp'); Sfx.bell(0, 0.8); return;
+    }
     const n = this.prizes.length;
     if (!R.chosen && n) {
       if (Input.hit('left')) R.hi = (R.hi + n - 1) % n;
@@ -735,11 +794,12 @@ const Puzzle = {
     }
   },
   drawReveal(g) {
-    const R = this.reveal, t = this.t, done = !!R.chosen && R.ct > 0.9, none = !this.prizes.length;
+    const R = this.reveal, t = this.t, done = !!R.chosen && R.ct > 0.9 && !(this.boss && !R.second && !Collection.allDone()), none = !this.prizes.length;
     g.drawImage(Photo.backdrop(2, 0.6), 0, 0, VW, VH);
     { const ta = Theme.ease.out(R.t / 0.5); g.save(); g.globalAlpha = ta; g.translate(0, (1 - ta) * -10);
-      Theme.pill(g, 480, 36, none ? 'COMPLETE' : R.chosen ? 'UNLOCKED' : 'LEVEL ' + (this.lvl + 1) + ' COMPLETE', { size: 10.5, track: 2.4 });
-      Theme.foil(g, none ? 'Every piece is in your collection!' : R.chosen ? 'New in your collection!' : 'Choose one for your collection', 480, 74, none ? 32 : 36, FONT.display, 700);
+      Theme.pill(g, 480, 36, none ? 'COMPLETE' : R.chosen ? 'UNLOCKED' : this.daily ? 'DAILY PUZZLE COMPLETE' : 'LEVEL ' + (this.lvl + 1) + ' COMPLETE', { size: 12, track: 1.6 });
+      const dn = this.daily && !Collection.allDone();
+      Theme.foil(g, none ? (dn ? 'Well played! New piece tomorrow.' : 'Every piece is in your collection!') : R.chosen ? (R.msg || 'New in your collection!') : R.second ? 'Grand prize: choose one more!' : 'Choose one for your collection', 480, 74, none || (R.chosen && R.msg) ? 30 : 36, FONT.display, 700);
       if (!R.chosen && !none) text(g, 'Tap the one you want', 480, 108, 17, UI.text, 'center', 600);
       g.restore(); }
     const L = this.revealLayout(), f = R.chosen ? Math.max(0, 1 - R.ct / 1.2) : 0;

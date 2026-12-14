@@ -41,7 +41,7 @@ const Collection = {
   },
   allDone() { return this.count() >= EXHIBITS.length; },
   // the four choices for the current level (kept in the save, so closing the app doesn't reshuffle them)
-  offer() {
+  offer(th = -1) {
     const left = EXHIBITS.filter(e => !this.has(e));
     let ids = (Save.data.offer || []).filter(id => !Save.data.got[id]);
     if (ids.length < Math.min(4, left.length)) {
@@ -49,7 +49,8 @@ const Collection = {
       const casey = EXHIBITS.find(e => e.playable);
       if (this.count() === 0 && casey) ids.push(casey.b.id);   // the very first choice always includes Casey Jones
       const pool = left.filter(e => !ids.includes(e.b.id)).sort(() => Math.random() - 0.5);
-      for (const e of pool) { if (ids.length >= 4) break; const themes = ids.map(id => EXHIBITS.find(x => x.b.id === id).b.th); if (!themes.includes(e.b.th) || pool.length - ids.length < 8) ids.push(e.b.id); }
+      for (const e of pool) { if (ids.length >= 4) break; if (e.b.th === th) ids.push(e.b.id); }   // this level's set first
+      for (const e of pool) { if (ids.length >= 4) break; if (ids.includes(e.b.id)) continue; const themes = ids.map(id => EXHIBITS.find(x => x.b.id === id).b.th); if (!themes.includes(e.b.th) || pool.length - ids.length < 8) ids.push(e.b.id); }
       for (const e of pool) { if (ids.length >= 4) break; if (!ids.includes(e.b.id)) ids.push(e.b.id); }
       ids.sort(() => Math.random() - 0.5);
       Save.data.offer = ids; Save.write();

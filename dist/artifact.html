@@ -10,7 +10,7 @@ canvas#game{display:block;position:fixed;inset:0;touch-action:none}
 <script>
 // Pollack’s Treasure Hunt — core: constants, helpers, input (gamepad + keyboard + touch), save.
 'use strict';
-const BUILD_ID = 'OR-1207-1615';
+const BUILD_ID = 'OR-1214-0608';
 const VW = 960, VH = 540;            // logical view, 16:9 like a 1080p handheld
 const PX = 48;                       // pixels per metre (horizontal)
 const DEPTH = 0.78;                 // floor foreshortening
@@ -491,18 +491,18 @@ const Sfx = {
 const Music = {
   on: false, next: 0, step: 0, seed: 0, heat: 0, gain: null, mode: null, calm: false,
   PROG: [[0, 4, 7], [9, 12, 16], [5, 9, 12], [7, 11, 14], [2, 5, 9], [4, 7, 11]],
-  play(seed, calm = false) {
+  play(seed, calm = false, style = null) {
     if (!Sfx.ctx || Sfx.ctx.state !== 'running') return; this.seed = seed; this.step = 0; this.on = true; this.next = Sfx.now() + 0.15; this.calm = calm; this.mode = calm ? 'calm' : 'level'; this.heat = 0;
     if (!this.gain) { this.gain = Sfx.ctx.createGain(); this.gain.connect(Sfx.bus); }
     this.gain.gain.cancelScheduledValues(Sfx.now()); this.gain.gain.setTargetAtTime(0.85, Sfx.now(), 0.4);
-    const R = rng(seed * 131 + 7); this.key = [0, 2, 3, 5, 7, -2][Math.floor(R() * 6)];
+    const R = rng(seed * 131 + 7); this.key = style ? style.key : [0, 2, 3, 5, 7, -2][Math.floor(R() * 6)]; this.bpm = style ? style.bpm : 92; this.lead = style ? style.lead : 'sine';
     this.prog = [0, [1, 2, 4][Math.floor(R() * 3)], 2, 3]; this.tune = Array.from({ length: 32 }, () => R() < 0.42 ? -1 : Math.floor(R() * 7));
   },
   stop(fade = 0.6) { this.on = false; this.mode = null; if (this.gain && Sfx.ctx) this.gain.gain.setTargetAtTime(0.0001, Sfx.now(), fade / 3); },
   duck(t = 0.8) { if (!this.gain || !this.on) return; const n = Sfx.now(); this.gain.gain.cancelScheduledValues(n); this.gain.gain.setTargetAtTime(0.3, n, 0.03); this.gain.gain.setTargetAtTime(0.85, n + t, 0.3); },
   tick() {
     if (!this.on || !Sfx.ctx || Sfx.ctx.state !== 'running') return;
-    const C = this.calm, spb = 60 / (C ? 74 : 92 + this.heat * 22), e = spb / 2, out = this.gain, f0 = 130.81 * Math.pow(2, this.key / 12);
+    const C = this.calm, spb = 60 / (C ? 74 : (this.bpm || 92) + this.heat * 22), e = spb / 2, out = this.gain, f0 = 130.81 * Math.pow(2, this.key / 12);
     const nt = semi => f0 * Math.pow(2, semi / 12), scale = [0, 2, 4, 7, 9, 12, 14];
     while (this.next < Sfx.now() + 0.25) {
       const t = this.next, st = this.step, bar = Math.floor(st / 8) % 4, beat = st % 8, ch = this.PROG[this.prog[bar]];
@@ -512,7 +512,7 @@ const Music = {
       if (beat === 2 || beat === 6) Sfx.nz(t, 0.12, { type: 'bandpass', f: 2200, q: 0.7, gain: C ? 0.012 : 0.025, out });
       if (beat % 2 === 0) Sfx.tone(t, e * 1.8, { f: nt(ch[[0, 2, 1, 2][beat / 2]] - 12), type: 'triangle', gain: C ? 0.05 : 0.07, out });
       if (beat === 0) for (const n of ch) Sfx.tone(t, spb * 3.6, { f: nt(n + 12), gain: C ? 0.016 : 0.012, attack: 0.25, out });
-      const m = this.tune[st % 32]; if (m >= 0) { const f = nt(scale[m] + 24); Sfx.tone(t + sw, 0.9, { f, gain: 0.03, out }); Sfx.tone(t + sw, 0.2, { f: f * 4.2, gain: 0.006, out }); }
+      const m = this.tune[st % 32]; if (m >= 0) { const f = nt(scale[m] + 24); Sfx.tone(t + sw, 0.9, { f, gain: this.lead === 'square' ? 0.012 : this.lead === 'triangle' ? 0.026 : 0.03, type: C ? 'sine' : this.lead || 'sine', out }); Sfx.tone(t + sw, 0.2, { f: f * 4.2, gain: 0.006, out }); }
       if (this.heat > 0.5 && beat === 0) Sfx.tone(t, 0.12, { f: 70, f2: 50, gain: 0.08 * this.heat, out });
       this.step++; this.next += e;
     }
@@ -1186,7 +1186,7 @@ const Collection = {
   },
   allDone() { return this.count() >= EXHIBITS.length; },
   // the four choices for the current level (kept in the save, so closing the app doesn't reshuffle them)
-  offer() {
+  offer(th = -1) {
     const left = EXHIBITS.filter(e => !this.has(e));
     let ids = (Save.data.offer || []).filter(id => !Save.data.got[id]);
     if (ids.length < Math.min(4, left.length)) {
@@ -1194,7 +1194,8 @@ const Collection = {
       const casey = EXHIBITS.find(e => e.playable);
       if (this.count() === 0 && casey) ids.push(casey.b.id);   // the very first choice always includes Casey Jones
       const pool = left.filter(e => !ids.includes(e.b.id)).sort(() => Math.random() - 0.5);
-      for (const e of pool) { if (ids.length >= 4) break; const themes = ids.map(id => EXHIBITS.find(x => x.b.id === id).b.th); if (!themes.includes(e.b.th) || pool.length - ids.length < 8) ids.push(e.b.id); }
+      for (const e of pool) { if (ids.length >= 4) break; if (e.b.th === th) ids.push(e.b.id); }   // this level's set first
+      for (const e of pool) { if (ids.length >= 4) break; if (ids.includes(e.b.id)) continue; const themes = ids.map(id => EXHIBITS.find(x => x.b.id === id).b.th); if (!themes.includes(e.b.th) || pool.length - ids.length < 8) ids.push(e.b.id); }
       for (const e of pool) { if (ids.length >= 4) break; if (!ids.includes(e.b.id)) ids.push(e.b.id); }
       ids.sort(() => Math.random() - 0.5);
       Save.data.offer = ids; Save.write();
@@ -1658,7 +1659,20 @@ const POWERS = {
   back: { word: 'Reverse!', col: '#b6ff9f' },
   bomb: { word: 'Boom!', col: '#ffb46b' },
   sparkle: { word: 'Sparkle!', col: '#fff1a8' },
+  paint: { word: 'Colour splash!', col: '#ffb3e0' },
+  magnet: { word: 'Magnet!', col: '#ff8f8f' },
 };
+// each level belongs to one of the six sets in Michael's Baranger album: its prizes come from that set,
+// and the room takes on that set's colour and its own little tune
+const SET_STYLE = [
+  { tint: 'rgba(255,120,150,.16)', bpm: 84, lead: 'sine', key: 5 },      // Weddings & Romance
+  { tint: 'rgba(170,220,255,.12)', bpm: 96, lead: 'triangle', key: 2 },  // Diamonds & Jewelers
+  { tint: 'rgba(190,130,255,.15)', bpm: 88, lead: 'sine', key: 7 },      // Storybook & Fantasy
+  { tint: 'rgba(255,190,90,.14)', bpm: 104, lead: 'triangle', key: 0 },  // Music & Merriment
+  { tint: 'rgba(255,150,80,.13)', bpm: 100, lead: 'square', key: -2 },   // Trains, Coaches & Rockets
+  { tint: 'rgba(255,110,90,.13)', bpm: 92, lead: 'triangle', key: 3 },   // Americana & Old Times
+];
+const setOf = n => n % SET_STYLE.length;
 const BR = 16, BD = 32;   // jewel radius / diameter (px)
 const SHAPES = ['oval', 'arch', 'heart', 'zigzag', 'square'];
 // every level is played in a real room of the museum (assets/mus/room0..7); odd rooms get a neon-sign track
@@ -1670,32 +1684,33 @@ const Puzzle = {
   state: 'play', stateT: 0, aim: { x: 480, y: 120 }, aiming: false, hover: false, cool: 0,
   cur: 0, next: 1, speed: 30, colors: 3, firstShot: true, board: null, sprites: null, gloss: null, center: null, ui: [], reveal: null,
   score: 0, shownScore: 0, shake: 0, flash: 0, flashCol: '255,220,140', zoomP: 0, hitstop: 0, streak: 0, intro: 0, muzzleFx: 0, recoil: 0, slowT: 0, backT: 0, beat: 0, bonus: null, swapHint: 0, swapped: false,
-  meter: 0, starReady: false, ghosts: [], floater: null, floatT: 12, freezeT: 0, scorePulse: 0, swapAnim: 0, meterShow: 0,
+  daily: false, boss: false, undo: null, undos: 3, meter: 0, starReady: false, ghosts: [], floater: null, floatT: 12, freezeT: 0, scorePulse: 0, swapAnim: 0, meterShow: 0,
 
   // ---------- level setup ----------
+  tkey() { return this.daily ? 'daily' : this.lvl; },
   params(n) {
-    const tries = Save.data.tries[n] || 0;
+    const tries = Save.data.tries[this.tkey()] || 0, boss = this.boss;
     return {
-      count: Math.min(84, 40 + Math.round(n * 1.6)),
+      count: Math.min(84, 40 + Math.round(n * 1.6)) + (boss ? 12 : 0),
       colors: n < 2 ? 3 : n < 10 ? 4 : 5,
       speed: Math.min(54, 34 + n * 0.8) * Math.max(0.45, Math.pow(0.85, tries)),
       powers: n < 1 ? 0.05 : 0.07,
       tries,
     };
   },
-  start(n) {
-    this.lvl = n; const P = this.params(n);
+  start(n, daily = false) {
+    this.lvl = n; this.daily = daily; this.boss = !daily && (n + 1) % 10 === 0; const P = this.params(n);
     this.speed = P.speed; this.colors = P.colors; this.tries = P.tries;
     this.shape = SHAPES[n % SHAPES.length]; this.mirror = Math.floor(n / SHAPES.length) % 2 === 1;
     this.buildPath(); this.makeBoard(); this.makeSprites();
-    const R = rng(n * 977 + 13 + P.tries * 31);
+    const R = rng((daily ? Daily.day() * 7919 : n * 977) + 13 + P.tries * 31);
     const list = []; let c = Math.floor(R() * P.colors), run = 0, lastPw = -9;
     for (let i = 0; i < P.count; i++) {
       // short runs of the same jewel, so there's always something easy to aim at
       if (run <= 0) { let nc; do nc = Math.floor(R() * P.colors); while (nc === c && P.colors > 1); c = nc; run = 1 + Math.floor(R() * (n < 6 ? 3 : 2.4)); }
       run--;
       const b = { s: 0, c, x: 0, y: 0 };
-      if (i > 4 && i - lastPw > 7 && R() < P.powers) { b.pw = ['slow', 'back', 'bomb', 'sparkle'][Math.floor(R() * 4)]; lastPw = i; }
+      if (i > 4 && i - lastPw > 7 && R() < P.powers) { b.pw = ['slow', 'back', 'bomb', 'sparkle', 'paint', 'magnet'][Math.floor(R() * (n < 3 ? 4 : 6))]; lastPw = i; }
       list.push(b);
     }
     list.forEach((b, i) => b.s = (i - P.count) * BD);   // index 0 = the back of the string
@@ -1705,7 +1720,7 @@ const Puzzle = {
     this.meter = 0; this.meterShow = 0; this.starReady = false; this.ghosts = []; this.floater = null; this.floatT = 9 + Math.random() * 5; this.freezeT = 0; this.scorePulse = 0; this.swapAnim = 0;
     this.cur = this.pickColor(); this.next = this.pickColor();
     this.aim = { x: this.center.x, y: this.center.y - 200 }; this.aiming = false;
-    this.prizes = Collection.allDone() ? [] : Collection.offer(); this.ui = [];
+    this.prizes = Collection.allDone() || (daily && Daily.done()) ? [] : Collection.offer(setOf(n)); this.ui = []; this.undo = null; this.undos = 3;
     for (const e of this.prizes) Assets.img('assets/b/' + e.b.id + '.webp');
     this.positions();
     Sfx.tone(Sfx.now(), 0.4, { f: 196, f2: 392, type: 'triangle', gain: 0.04 });
@@ -1785,6 +1800,7 @@ const Puzzle = {
       const dk = g.createRadialGradient(this.center.x, VH / 2, 80, VW / 2, VH / 2, 560); dk.addColorStop(0, 'rgba(4,3,2,.42)'); dk.addColorStop(1, 'rgba(4,3,2,.12)'); g.fillStyle = dk; g.fillRect(0, 0, VW, VH); }
     else if (stage) g.drawImage(Photo.backdrop(this.lvl % 6, 0.5, 2.5), 0, 0, VW, VH);
     else { const bg = g.createLinearGradient(0, 0, VW, VH); bg.addColorStop(0, '#2a2014'); bg.addColorStop(1, '#070504'); g.fillStyle = bg; g.fillRect(0, 0, VW, VH); }
+    if (art) { g.save(); g.globalCompositeOperation = 'soft-light'; g.fillStyle = SET_STYLE[setOf(this.lvl)].tint.replace(/[\d.]+\)$/, '.55)'); g.fillRect(0, 0, VW, VH); g.restore(); }
     const lamp = g.createRadialGradient(this.center.x, this.center.y - 80, 40, this.center.x, this.center.y, 640); lamp.addColorStop(0, 'rgba(255,210,150,.12)'); lamp.addColorStop(0.5, 'rgba(0,0,0,0)'); lamp.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = lamp; g.fillRect(0, 0, VW, VH);
     // the groove: brass rails with a velvet channel
     const P = this.path, line = (w, s) => { g.lineWidth = w; g.strokeStyle = s; g.lineJoin = g.lineCap = 'round'; g.beginPath(); P.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); };
@@ -1893,7 +1909,7 @@ const Puzzle = {
     if (this.state === 'retry') return;
     const B = this.balls;
     this.slowT = Math.max(0, this.slowT - dt); this.backT = Math.max(0, this.backT - dt); this.freezeT = Math.max(0, this.freezeT - dt);
-    if (!Music.on || Music.mode !== 'level') Music.play(this.lvl);
+    if (!Music.on || Music.mode !== 'level') Music.play(this.lvl, false, SET_STYLE[setOf(this.lvl)]);
     if (B.length) Music.heat = clamp((B[B.length - 1].s / this.L - 0.62) / 0.3, 0, 1);
     this.updateFloater(dt);
     // keyboard aiming
@@ -1952,13 +1968,13 @@ const Puzzle = {
       if (!this.balls.length) this.win();
       else if (this.balls[this.balls.length - 1].s >= this.L) {
         this.state = 'lost'; this.stateT = 0; Music.stop(0.3); Sfx.tone(Sfx.now(), 0.7, { f: 330, f2: 160, type: 'triangle', gain: 0.07 });
-        Save.data.tries[this.lvl] = (Save.data.tries[this.lvl] || 0) + 1; Save.write();
+        Save.data.tries[this.tkey()] = (Save.data.tries[this.tkey()] || 0) + 1; Stats.add('losses'); Save.write();
       }
     }
   },
   win() {
-    this.state = 'won'; this.stateT = 0; Collection.win(this.lvl); Music.stop(0.25); this.floater = null; this.starReady = false;
-    this.words.push({ s: 'Magnificent!', x: 480, y: 230, t: 0, big: true });
+    this.state = 'won'; this.stateT = 0; this.claim(); Stats.add('wins'); const st = Stats.d(); st.best = Math.max(st.best || 0, this.score); Music.stop(0.25); Haptic.tap(true); this.floater = null; this.starReady = false;
+    this.words.push({ s: this.boss ? 'Grand prize!' : this.daily ? 'Daily puzzle done!' : 'Magnificent!', x: 480, y: 230, t: 0, big: true });
     this.confetti(120, VH + 10, 70, 0.7); this.confetti(840, VH + 10, 70, 0.7); setTimeout(() => this.state === 'won' && this.confetti(480, VH + 10, 80, 0.9), 450);
     this.glow.push({ x: 480, y: 250, t: 0, life: 2.2, r: 520 }); this.shake = 0.5;
     this.bonus = { s: 0, next: 0, n: 0 };
@@ -2003,10 +2019,10 @@ const Puzzle = {
     let mx = 0, my = 0; const fired = [];
     for (const g of list) { mx += g.x; my += g.y; this.burst(g.x, g.y, g.c, star ? 5 : 9); this.ghosts.push({ x: g.x, y: g.y, c: g.c, t: 0 }); if (g.pw) fired.push(g); }
     mx /= list.length; my /= list.length;
-    const pts = list.length * 10 * (combo + 1); this.score += pts; this.scorePulse = 1;
+    const pts = list.length * 10 * (combo + 1); this.score += pts; this.scorePulse = 1; Stats.add('popped', list.length);
     if (!star && !this.starReady && this.state !== 'won') {   // every match fills the Showtime meter around the launcher
       this.meter = Math.min(1, this.meter + list.length / (this.lvl < 2 ? 18 : 24) * (1 + combo * 0.5));
-      if (this.meter >= 1) this.showtimeReady();
+      if (this.meter >= 1) { this.showtimeReady(); Stats.add('showtimes'); }
     }
     this.words.push({ s: '+' + pts, x: mx, y: my - 4, t: 0, small: true });
     for (const p of fired) this.power(p);
@@ -2029,7 +2045,7 @@ const Puzzle = {
     Sfx.nz(t, 0.25, { type: 'highpass', f: 5000, gain: 0.05 });
     if (combo >= 1) { this.words.push({ s: combo >= 3 ? 'Spectacular!' : combo === 2 ? 'Wonderful!' : 'Chain!', x: mx, y: my - 34, t: 0 }); Sfx.bell(0, 0.5 + combo * 0.2); }
     else if (gone.length >= 5) this.words.push({ s: 'Splendid!', x: mx, y: my - 34, t: 0 });
-    this.fixHand();
+    this.fixHand(); Haptic.tap(combo >= 1);
     return true;
   },
   // shots in a row that make a match build a streak (bonus points and a rising chime); a miss just resets it
@@ -2037,6 +2053,23 @@ const Puzzle = {
     if (!hit) { this.streak = 0; return; }
     this.streak++;
     if (this.streak >= 3) { const b = this.streak * 15; this.score += b; this.words.push({ s: `${this.streak} in a row!  +${b}`, x: this.center.x, y: this.center.y - 70, t: 0, small: true }); Sfx.musicBox(Sfx.now() + 0.15, 523.25 * Math.pow(1.122, Math.min(10, this.streak)), true); }
+  },
+  // a won level: the next level opens up (or today's daily puzzle is marked done) and a piece is chosen
+  claim() {
+    if (this.daily) { if (this.prizes.length) { Daily.mark(); Save.data.choosing = 1; } Stats.add('daily'); Save.write(); }
+    else Collection.win(this.lvl);
+    this.floater = null; this.starReady = false; this.undo = null;
+  },
+  canUndo() { const U = this.undo; return U && this.undos > 0 && this.state === 'play' && !this.shots.length && this.t - U.at < 8 && !this.balls.some(b => b.check !== undefined); },
+  doUndo() {
+    if (!this.canUndo()) return; const U = this.undo;
+    this.balls = U.balls.map(b => Object.assign({ x: 0, y: 0, pop: 1 }, b)); this.score = U.score; this.cur = U.cur; this.next = U.next; this.meter = U.meter;
+    this.undo = null; this.undos--; this.streak = 0; this.positions();
+    this.words.push({ s: 'Undone!', x: this.center.x, y: this.center.y - 70, t: 0, small: true });
+    Sfx.tone(Sfx.now(), 0.3, { f: 700, f2: 350, type: 'triangle', gain: 0.05 }); Haptic.tap();
+  },
+  skip() {   // stuck after a few tries: skip the level and still choose a piece
+    Stats.add('skips'); this.balls = []; this.claim(); Music.stop(0.2); this.beginReveal();
   },
   showtimeReady() {
     this.starReady = true; this.meter = 1;
@@ -2071,7 +2104,7 @@ const Puzzle = {
     if (F.x < -60 || F.x > VW + 60) { this.floater = null; this.floatT = 10 + Math.random() * 6; }
   },
   collectTreasure() {
-    const F = this.floater; F.got = true; F.t = 0; this.freezeT = 3.2; this.score += 250; this.scorePulse = 1;
+    Stats.add('treasures'); const F = this.floater; F.got = true; F.t = 0; this.freezeT = 3.2; this.score += 250; this.scorePulse = 1;
     this.words.push({ s: 'Time stops!', x: clamp(F.x, 140, 820), y: clamp(F.y - 40, 100, 470), t: 0, big2: true });
     this.words.push({ s: '+250', x: F.x, y: F.y + 6, t: 0, small: true });
     for (let k = 0; k < 26; k++) { const a = Math.random() * TAU, sp = 90 + Math.random() * 240; this.fx.push({ x: F.x, y: F.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 120, t: 0, life: 0.7 + Math.random() * 0.5, shard: k % 2 === 0, col: '#ffd56e', vr: (Math.random() - 0.5) * 18 }); }
@@ -2090,6 +2123,16 @@ const Puzzle = {
       this.rings.push({ x: p.x, y: p.y, t: 0, life: 0.6, c: '#ffcf8a', big: true });
       const hit = this.balls.filter(b => b.s >= 0 && Math.hypot(b.x - p.x, b.y - p.y) < 90);
       if (hit.length) { this.balls = this.balls.filter(b => !hit.includes(b)); this.remove(hit, 0); }
+    } else if (p.pw === 'paint') {   // the jewels either side take on its colour, which usually makes a match
+      const near = this.balls.filter(b => b.s >= 0 && b.c !== p.c && Math.hypot(b.x - p.x, b.y - p.y) < 130).slice(0, 8);
+      for (const b of near) { b.c = p.c; b.pop = 1; this.bolts.push({ x0: p.x, y0: p.y, x1: b.x, y1: b.y, t: 0 }); }
+      near.forEach((b, k) => Sfx.musicBox(t + k * 0.05, 783.99 * Math.pow(1.06, k), false));
+      const i = this.balls.findIndex(b => near.includes(b)); if (i >= 0) this.balls[i].check = 0.25;
+    } else if (p.pw === 'magnet') {   // the jewels nearest the end are pulled back out of danger
+      const B = this.balls, take = B.filter(b => b.s >= 0).slice(-6);
+      for (const h of take) this.bolts.push({ x0: this.center.x, y0: this.center.y, x1: h.x, y1: h.y, t: 0 });
+      Sfx.tone(t, 0.5, { f: 200, f2: 600, type: 'triangle', gain: 0.06 });
+      if (take.length) { this.balls = B.filter(b => !take.includes(b)); this.remove(take, 0); }
     } else if (p.pw === 'sparkle') {   // nearby jewels of the same colour sparkle away
       const hit = this.balls.filter(b => b.s >= 0 && b.c === p.c).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)).slice(0, 10);
       for (const h of hit) this.bolts.push({ x0: p.x, y0: p.y, x1: h.x, y1: h.y, t: 0 });
@@ -2101,7 +2144,9 @@ const Puzzle = {
   fire() {
     if (this.state !== 'play' && this.state !== 'roll') return;
     if (this.cool > 0 || this.shots.length > 1) return;
-    const m = this.muzzle(), sp = 1050;
+    const m = this.muzzle(), sp = 1050; Stats.add('shots'); Haptic.tap();
+    if (!this.starReady) this.undo = { at: this.t, balls: this.balls.map(b => ({ s: b.s, c: b.c, pw: b.pw })), score: this.score, cur: this.cur, next: this.next, meter: this.meter };
+    else this.undo = null;
     if (this.starReady) {   // the Showtime star: flies straight and blows a hole in the string
       this.shots.push({ x: m.x, y: m.y, vx: Math.cos(m.a) * sp * 0.9, vy: Math.sin(m.a) * sp * 0.9, c: this.cur, trail: [], star: true });
       this.starReady = false; this.meter = 0; this.meterShow = 0; this.cool = 0.3; this.firstShot = false; this.recoil = 1.4; this.muzzleFx = 1.4; this.shake = Math.max(this.shake, 0.3);
@@ -2150,6 +2195,7 @@ const Puzzle = {
     if (!this.boardPhoto && Assets.img(LEVEL_ART(this.lvl))) this.makeBoard();
     g.drawImage(this.board, -10, -10, VW + 20, VH + 20);
     Theme.motes(g, t, 22);
+    if (this.boss && this.state !== 'reveal') { g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.16 + 0.08 * Math.sin(t * 2); g.strokeStyle = '#ffd56e'; g.lineWidth = 50; g.lineJoin = g.lineCap = 'round'; g.beginPath(); this.path.forEach((p, i) => i % 6 ? 0 : i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); g.restore(); }
     const e = this.at(this.L);
     if (B.length) {   // the vault glows red as the string gets close
       const k = B[B.length - 1].s / this.L;
@@ -2267,9 +2313,9 @@ const Puzzle = {
       const a = Math.min(1, this.intro / 0.4, (2.6 - this.intro) / 0.3), y = 270 - (1 - a) * 20;
       g.save(); g.globalAlpha = a; const sw = 300 + 140 * Theme.ease.expo(1 - (this.intro - 1.8) / 0.8);
       Theme.panel(g, 480 - sw / 2, y - 58, sw, 116, { r: 20 });
-      Theme.kicker(g, 'NOW PLAYING', 480, y - 34, 11, UI.gold, 'center', 3);
-      Theme.foil(g, `Level ${this.lvl + 1}`, 480, y - 2, 40, FONT.display, 700);
-      text(g, ROOM_NAMES[this.lvl % ROOM_NAMES.length] || '', 480, y + 34, 15, UI.dim, 'center', 600); g.restore();
+      text(g, this.daily ? 'Today’s puzzle' : this.boss ? 'Grand prize level!' : 'Now playing', 480, y - 36, 16, UI.goldHi, 'center', 700);
+      Theme.foil(g, this.daily ? Daily.label() : `Level ${this.lvl + 1}`, 480, y - 4, 40, FONT.display, 700);
+      text(g, this.boss ? 'Win it and choose TWO pieces' : this.daily && !this.prizes.length ? 'Already won today. Just for fun!' : THEMES[setOf(this.lvl)] + ' set', 480, y + 34, 17, UI.text, 'center', 600); g.restore();
     }
     if (this.freezeT > 0) {   // time stopped: a warm hush over the room
       g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(255,214,140,${0.05 + 0.03 * Math.sin(t * 4)})`; g.fillRect(0, 0, VW, VH); g.restore();
@@ -2279,6 +2325,7 @@ const Puzzle = {
       g.fillStyle = 'rgba(18,14,11,.86)'; Theme.rr(g, 400, 76, 160, 26, 13); g.fill(); g.strokeStyle = UI.line; g.lineWidth = 1; g.stroke(); g.fillStyle = fr ? '#ffd56e' : POWERS[this.backT > 0 ? 'back' : 'slow'].col; roundRect(g, 412, 96, 136 * frac, 2.5, 1.25); g.fill();
       text(g, lbl, 480, 87, 12.5, UI.text, 'center', 600);
     }
+    if (this.state === 'play' && this.undos > 0 && this.undo) { const ok = this.canUndo(); Theme.button(this.ui, g, 78, 500, 128, 52, `Undo (${this.undos})`, () => this.doUndo(), { icon: 'restart', size: 18, alpha: ok ? 1 : 0.35, t: this.t }); if (!ok) this.ui.pop(); }
     if (this.firstShot && this.lvl === 0 && this.state !== 'lost') this.banner(g, IS_TOUCH || Input.lastDevice === 'touch' ? 'Tap where you want the jewel to go.  Match 3 of a kind!' : 'Click where you want the jewel to go.  Match 3 of a kind!', 500);
     else if (this.starReady && !Save.data.tipStar && this.state === 'play') this.banner(g, 'Showtime! Your next shot is a magic star. Fire it into the jewels!', 580)
     else if (this.floater && !this.floater.got && !Save.data.tipTreasure && this.state === 'play') this.banner(g, 'Hit the floating treasure with a jewel to stop time!', 480)
@@ -2316,8 +2363,8 @@ const Puzzle = {
     const n = this.prizes.length, w = 214 + n * 46, x0 = 480 - w / 2, y0 = 12, h = 52;
     g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 18; g.shadowOffsetY = 5; g.fillStyle = 'rgba(18,14,11,.84)'; Theme.rr(g, x0, y0, w, h, 16); g.fill(); g.restore();
     g.strokeStyle = UI.lineHi; g.lineWidth = 1; Theme.rr(g, x0 + 0.5, y0 + 0.5, w - 1, h - 1, 16); g.stroke();
-    Theme.kicker(g, 'LEVEL', x0 + 44, y0 + 16, 9, UI.gold, 'center', 2.4);
-    text(g, String(this.lvl + 1), x0 + 44, y0 + 35, 21, UI.text, 'center', 700, 'display');
+    Theme.kicker(g, this.daily ? 'DAILY' : this.boss ? 'GRAND' : 'LEVEL', x0 + 44, y0 + 16, 9, UI.gold, 'center', 2.4);
+    if (this.daily || this.boss) { g.fillStyle = UI.goldHi; star(g, x0 + 44, y0 + 35, 10); } else text(g, String(this.lvl + 1), x0 + 44, y0 + 35, 21, UI.text, 'center', 700, 'display');
     g.fillStyle = UI.line; g.fillRect(x0 + 84, y0 + 11, 1, h - 22);
     Theme.kicker(g, 'SCORE', x0 + 136, y0 + 16, 9, UI.gold, 'center', 2.4);
     text(g, Math.round(this.shownScore).toLocaleString(), x0 + 136, y0 + 35, 18 * (1 + 0.28 * Theme.ease.out(this.scorePulse)), this.scorePulse > 0.3 ? UI.goldHi : UI.text, 'center', 700, 'display');
@@ -2332,11 +2379,13 @@ const Puzzle = {
   drawRetry(g) {
     const a = Theme.ease.out(this.stateT / 0.35); g.fillStyle = `rgba(4,6,12,${0.62 * a})`; g.fillRect(0, 0, VW, VH);
     g.save(); g.globalAlpha = a; g.translate(480, 268); const z = 0.94 + 0.06 * Theme.ease.back(this.stateT / 0.4); g.scale(z, z); g.translate(-480, -268);
-    Theme.panel(g, 290, 160, 380, 216, { r: 22 });
-    Theme.kicker(g, 'LEVEL ' + (this.lvl + 1), 480, 194, 11, UI.gold, 'center', 3);
+    const stuck = (Save.data.tries[this.tkey()] || 0) >= 2, ph = stuck ? 280 : 216;
+    Theme.panel(g, 280, 160, 400, ph, { r: 22 });
+    text(g, this.daily ? 'Daily puzzle' : 'Level ' + (this.lvl + 1), 480, 192, 16, UI.goldHi, 'center', 700);
     Theme.foil(g, 'So close!', 480, 228, 38, FONT.display, 700);
-    text(g, 'Let’s try again. It’ll go a little slower.', 480, 268, 15, UI.dim, 'center', 500);
-    Theme.button(this.ui, g, 480, 324, 240, 54, 'Try again', () => { Sfx.select(); this.start(this.lvl); }, { main: true, t: this.t, icon: 'restart', size: 18 });
+    text(g, 'Let’s try again. It’ll go a little slower.', 480, 268, 16, UI.text, 'center', 500);
+    Theme.button(this.ui, g, 480, 324, 280, 58, 'Try again', () => { Sfx.select(); this.start(this.lvl, this.daily); }, { main: true, t: this.t, icon: 'restart', size: 20 });
+    if (stuck) Theme.button(this.ui, g, 480, 392, 280, 54, 'Skip this level', () => { Sfx.select(); this.skip(); }, { icon: 'right', iconAfter: true, size: 19 });
     g.restore();
   },
 
@@ -2348,11 +2397,22 @@ const Puzzle = {
   },
   choose(ex) {
     const R = this.reveal; if (R.chosen) return;
-    R.chosen = ex; R.ct = 0; Collection.pick(ex); this.confetti(480, 300, 120, 1.4); this.glow.push({ x: 480, y: 240, t: 0, life: 2.4, r: 460 });
+    R.chosen = ex; R.ct = 0; Collection.pick(ex); Haptic.tap(true); this.celebrate(ex); this.confetti(480, 300, 120, 1.4); this.glow.push({ x: 480, y: 240, t: 0, life: 2.4, r: 460 });
     const t = Sfx.now(); [1, 1.25, 1.5, 2, 2.5].forEach((m, k) => Sfx.musicBox(t + k * 0.09, 523.25 * m, k === 0)); Sfx.lightSwitch(); Sfx.success();
+  },
+  // a finished set, or a round number of pieces, gets its own fanfare
+  celebrate(ex) {
+    const th = ex.b.th, n = Collection.count(), R = this.reveal; Save.data.sets = Save.data.sets || {};
+    if (!Save.data.sets[th] && EXHIBITS.filter(e => e.b.th === th).every(e => Collection.has(e))) { Save.data.sets[th] = 1; Save.write(); R.msg = `You finished the whole ${THEMES[th]} set!`; }
+    else if ([10, 25, 50, 75, 100, 125, 147].includes(n)) R.msg = `That’s ${n} pieces in your collection!`;
+    if (R.msg) { setTimeout(() => { if (this.reveal === R) { this.confetti(200, VH + 10, 80, 0.8); this.confetti(760, VH + 10, 80, 0.8); const t = Sfx.now(); [0, 4, 7, 12, 16, 19, 24].forEach((k, i) => Sfx.musicBox(t + i * 0.08, 392 * Math.pow(2, k / 12), i % 3 === 0)); } }, 900); }
   },
   updateReveal(dt) {
     const R = this.reveal; R.t += dt; if (R.chosen) R.ct += dt;
+    if (this.boss && !R.second && R.chosen && R.ct > 2.6 && !Collection.allDone()) {   // grand prize: a second choice
+      this.prizes = Collection.offer(setOf(this.lvl)); Save.data.choosing = 1; Save.write();
+      this.reveal = { t: 0, chosen: null, ct: 0, hi: -1, second: true }; for (const e of this.prizes) Assets.img('assets/b/' + e.b.id + '.webp'); Sfx.bell(0, 0.8); return;
+    }
     const n = this.prizes.length;
     if (!R.chosen && n) {
       if (Input.hit('left')) R.hi = (R.hi + n - 1) % n;
@@ -2378,11 +2438,12 @@ const Puzzle = {
     }
   },
   drawReveal(g) {
-    const R = this.reveal, t = this.t, done = !!R.chosen && R.ct > 0.9, none = !this.prizes.length;
+    const R = this.reveal, t = this.t, done = !!R.chosen && R.ct > 0.9 && !(this.boss && !R.second && !Collection.allDone()), none = !this.prizes.length;
     g.drawImage(Photo.backdrop(2, 0.6), 0, 0, VW, VH);
     { const ta = Theme.ease.out(R.t / 0.5); g.save(); g.globalAlpha = ta; g.translate(0, (1 - ta) * -10);
-      Theme.pill(g, 480, 36, none ? 'COMPLETE' : R.chosen ? 'UNLOCKED' : 'LEVEL ' + (this.lvl + 1) + ' COMPLETE', { size: 10.5, track: 2.4 });
-      Theme.foil(g, none ? 'Every piece is in your collection!' : R.chosen ? 'New in your collection!' : 'Choose one for your collection', 480, 74, none ? 32 : 36, FONT.display, 700);
+      Theme.pill(g, 480, 36, none ? 'COMPLETE' : R.chosen ? 'UNLOCKED' : this.daily ? 'DAILY PUZZLE COMPLETE' : 'LEVEL ' + (this.lvl + 1) + ' COMPLETE', { size: 12, track: 1.6 });
+      const dn = this.daily && !Collection.allDone();
+      Theme.foil(g, none ? (dn ? 'Well played! New piece tomorrow.' : 'Every piece is in your collection!') : R.chosen ? (R.msg || 'New in your collection!') : R.second ? 'Grand prize: choose one more!' : 'Choose one for your collection', 480, 74, none || (R.chosen && R.msg) ? 30 : 36, FONT.display, 700);
       if (!R.chosen && !none) text(g, 'Tap the one you want', 480, 108, 17, UI.text, 'center', 600);
       g.restore(); }
     const L = this.revealLayout(), f = R.chosen ? Math.max(0, 1 - R.ct / 1.2) : 0;
@@ -2504,7 +2565,7 @@ const Hub = {
     // sort control: one pill that steps through the orders
     const sk = Collection.SORTS.find(s => s[0] === Collection.sortKey())[1];
     g.font = `600 15px ${FONT.ui}`; const sw = g.measureText('Sort: ' + sk).width + 62;
-    Theme.button(this.ui, g, VW - 140 - sw / 2, 36, sw, 40, 'Sort: ' + sk, () => this.cycleSort(), { t, size: 15, icon: 'sort', r: 20 });
+    Theme.button(this.ui, g, VW - 156 - sw / 2, 38, sw, 44, 'Sort: ' + sk, () => this.cycleSort(), { t, size: 15, icon: 'sort', r: 20 });
     const ex = this.ex(), have = Collection.has(ex), done = Collection.allDone();
     const playLbl = done ? 'Play a round' : `Play level ${Collection.nextLevel() + 1}`;
     if (have) {
@@ -2963,6 +3024,7 @@ const Menu = {
   t: 0, ui: [], feat: null, panel: null, code: '', codeMsg: '', codeT: 0, codeShake: 0, keysOn: false,
   enter() {
     this.t = 0; this.panel = null; this.code = ''; this.codeMsg = '';
+    if (!this.askedInstall && Panels.installNeeded()) { this.askedInstall = true; this.panel = 'install'; }
     if (!this.keysOn) { this.keysOn = true; addEventListener('keydown', e => { if (Game.scene === 'menu' && this.panel === 'settings' && /^[0-9]$/.test(e.key)) this.digit(e.key); if (Game.scene === 'menu' && this.panel && e.key === 'Backspace') this.code = this.code.slice(0, -1); }); }
     const have = EXHIBITS.filter(e => Collection.has(e));
     this.feat = have.length ? have[Math.floor(Math.random() * have.length)] : EXHIBITS.find(e => e.playable);
@@ -3062,8 +3124,9 @@ const Menu = {
     const bt = (k, x, y, w, h, label, fn, opt) => { const a = bIn(k); Theme.button(this.ui, g, x, y, w, h, label, fn, Object.assign({ t, alpha: clamp(a, 0, 1), dy: (1 - a) * 30 }, opt)); };
     bt(0, 480, 256, 300, 84, 'Play', () => Game.resume(), { main: true, sub, size: 32, pulse: true, icon: 'play', r: 22 });
     bt(1, 480, 334, 300, 56, `My Collection  ·  ${n} of ${EXHIBITS.length}`, () => Game.toCollection(), { size: 20, icon: 'grid' });
-    bt(2, 405, 402, 146, 54, 'The Story', () => Game.playStory(false), { size: 19, icon: 'film' });
-    bt(3, 555, 402, 146, 54, 'Settings', () => this.openSettings(), { size: 19, icon: 'gear' });
+    bt(2, 326, 404, 158, 58, Daily.done() ? 'Daily: done!' : 'Daily Puzzle', () => Game.playDaily(), { size: 18, icon: 'star' });
+    bt(3, 480, 404, 140, 58, 'Extras', () => { Sfx.select(); this.panel = 'extras'; }, { size: 19, icon: 'book' });
+    bt(4, 634, 404, 158, 58, 'Settings', () => this.openSettings(), { size: 19, icon: 'gear' });
     // one of Michael's own sayings, changing every few seconds
     { const qi = Math.floor(t / 7), u = t / 7 - qi, qa = Math.min(1, u * 6, (1 - u) * 6) * clamp((t - 1.6) / 0.6, 0, 1), q = '“' + Michael.quote(qi) + '”';
       const qf = `italic 700 25px ${FONT.book}`, ql = wrap(g, q, 440, qf).slice(0, 2), y0 = 470 - (ql.length - 1) * 14;
@@ -3071,6 +3134,7 @@ const Menu = {
       text(g, '— Michael Pollack', 480, y0 + ql.length * 28 + 2, 15, UI.goldHi, 'center', 700); g.globalAlpha = 1; }
     text(g, BUILD_ID, 12, VH - 10, 9, 'rgba(235,230,220,.28)', 'left', 500);
     if (this.panel === 'settings') this.drawSettings(g);
+    else if (this.panel && Panels[this.panel]) Panels[this.panel](this, g);
   },
 };
 
@@ -3416,6 +3480,291 @@ const Story = {
 };
 const MUSI = n => Assets.img(MUS(n));
 
+// Pollack’s Treasure Hunt — the extras: a Christmas card, today's puzzle, a slideshow for showing friends,
+// the shelves (every set filling up), a quiz built only from the real catalogue facts, stats, the home-screen check, haptics.
+'use strict';
+function uiTap(ui, x, y) { for (let k = ui.length - 1; k >= 0; k--) { const u = ui[k]; if (x > u.x && x < u.x + u.w && y > u.y && y < u.y + u.h) { u.fn(); return true; } } return false; }
+
+// ---------- a little buzz in the hand (Android vibrates; iPhone uses the system switch tick) ----------
+const Haptic = {
+  el: null,
+  tap(strong) {
+    try {
+      if (navigator.vibrate) { navigator.vibrate(strong ? 22 : 8); return; }
+      if (!/iP(hone|ad|od)/.test(navigator.userAgent)) return;
+      if (!this.el) { const l = document.createElement('label'), i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); l.appendChild(i); l.style.cssText = 'position:fixed;left:-200px;top:0;opacity:0'; l.setAttribute('aria-hidden', 'true'); document.body.appendChild(l); this.el = l; }
+      this.el.click();
+    } catch (e) { /* no haptics here */ }
+  },
+};
+
+// ---------- numbers worth bragging about ----------
+const Stats = {
+  d() { return Save.data.stats || (Save.data.stats = {}); },
+  add(k, n = 1) { const d = this.d(); d[k] = (d[k] || 0) + n; },
+};
+
+// ---------- today's puzzle: one new layout a day, and a bonus piece the first time it's won ----------
+const Daily = {
+  key() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); },
+  day() { const d = new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); },
+  done() { return Save.data.daily === this.key(); },
+  mark() { Save.data.daily = this.key(); },
+  label() { return new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric' }); },
+  level() { return 2 + this.day() % 9; },
+};
+
+// ---------- the Christmas card: shown once, the very first time the game opens ----------
+const Xmas = {
+  t: 0, ui: [], snow: [],
+  enter() {
+    this.t = 0; this.rang = false;
+    this.snow = Array.from({ length: 110 }, () => ({ x: Math.random() * VW, y: Math.random() * VH, r: 0.8 + Math.random() * 2.6, v: 18 + Math.random() * 40, p: Math.random() * TAU }));
+  },
+  update(dt) {
+    this.t += dt;
+    for (const f of this.snow) { f.y += f.v * dt; f.x += Math.sin(this.t * 0.8 + f.p) * 14 * dt; if (f.y > VH + 6) { f.y = -6; f.x = Math.random() * VW; } }
+    if (!this.rang && Sfx.ctx && this.t > 0.3) { this.rang = true; const t = Sfx.now(); [0, 4, 7, 12, 7, 9, 16].forEach((k, i) => Sfx.musicBox(t + i * 0.16, 523.25 * Math.pow(2, k / 12), i % 3 === 0)); Sfx.bell(0, 0.6); }
+    if (Input.hit('a') || Input.hit('start')) this.done();
+  },
+  done() { Save.data.xmasSeen = 1; Save.write(); Sfx.select(); Game.toMenu(); },
+  pointer(type, x, y) { if (type === 'down') uiTap(this.ui, x, y); },
+  draw(g) {
+    this.ui = []; const t = this.t, E = Theme.ease;
+    const art = Assets.img('assets/art/menu.webp');
+    if (art) Photo.cover(g, art, 0, 0, VW, VH, 1.04 + Math.sin(t * 0.1) * 0.01, 0.5, 0.55); else { g.fillStyle = '#0b0806'; g.fillRect(0, 0, VW, VH); }
+    g.fillStyle = 'rgba(5,4,3,.62)'; g.fillRect(0, 0, VW, VH);
+    Theme.rays(g, 600, 60, t, 0.45); Theme.vignette(g, 0.7);
+    // his photo on a card
+    const a1 = E.out((t - 0.2) / 0.9), cx = 190 - (1 - a1) * 40;
+    g.save(); g.globalAlpha = a1; g.translate(cx, 290); g.rotate(-0.035);
+    Theme.panel(g, -130, -170, 260, 340, { r: 22, accent: true });
+    const ph = Assets.img(MUS('michael_bosch2'));
+    if (ph) { g.save(); Theme.rr(g, -120, -160, 240, 262, 16); g.clip(); Photo.cover(g, ph, -120, -160, 240, 262, 1.02, 0.66, 0.2); g.restore(); }
+    text(g, 'Michael Pollack', 0, 132, 22, '#ffffff', 'center', 700, 'display');
+    g.restore();
+    // the message
+    const a2 = E.out((t - 0.6) / 0.9); g.save(); g.globalAlpha = a2; g.translate(0, (1 - a2) * 16);
+    Theme.foil(g, 'Merry Christmas, Dad!', 620, 108, 50, FONT.display, 700);
+    const lines = ['This game is all about you and', 'the amazing museum you built.', '', 'Win a level, then choose one of', 'your Barangers to add to your', 'collection. Can you collect all 147?'];
+    lines.forEach((ln, k) => { if (ln) text(g, ln, 620, 176 + k * 31, 22, '#ffffff', 'center', 600); });
+    g.font = `italic 700 26px ${FONT.book}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = UI.goldHi; g.fillText('With love, Nick', 620, 380);
+    g.restore();
+    const a3 = E.back((t - 1.4) / 0.6);
+    Theme.button(this.ui, g, 620, 452, 280, 72, 'Let’s play!', () => this.done(), { main: true, size: 28, pulse: true, t, icon: 'play', alpha: clamp(a3, 0, 1), dy: (1 - clamp(a3, 0, 1)) * 24 });
+    // falling snow, catching the light
+    g.save(); g.globalCompositeOperation = 'lighter';
+    for (const f of this.snow) { g.globalAlpha = 0.35 + 0.4 * (f.r / 3.4); g.fillStyle = '#fff6e0'; g.beginPath(); g.arc(f.x, f.y, f.r, 0, TAU); g.fill(); }
+    g.restore();
+  },
+};
+
+// ---------- Show a Friend: a big, hands-off slideshow of everything he's collected ----------
+const Slides = {
+  t: 0, k: 0, i: 0, list: [], ui: [], auto: true, prev: -1,
+  enter() { this.list = Collection.sorted('got').filter(e => Collection.has(e)); this.i = 0; this.t = 0; this.k = 0; this.auto = true; this.prev = -1; this.load(); },
+  ex() { return this.list[this.i]; },
+  load() { const n = this.list.length; for (const d of [0, 1, 2]) { if (!n) return; const e = this.list[(this.i + d) % n]; Assets.img('assets/b/' + e.b.id + '.webp'); if (Anim.has(e.b)) Anim.preload(e.b); } },
+  go(d) { const n = this.list.length; if (n < 2) return; this.prev = this.i; this.i = (this.i + d + n) % n; this.k = 0; Sfx.page(); this.load(); },
+  update(dt) {
+    this.t += dt; this.k += dt;
+    if (this.auto && this.k > 7) this.go(1);
+    if (Input.hit('left')) this.go(-1); if (Input.hit('right')) this.go(1); if (Input.hit('b')) Game.toMenu();
+    const e = this.ex(); if (e && Anim.has(e.b)) Anim.sound(e.b, this.k, this.k - dt);
+  },
+  pointer(type, x, y) { if (type !== 'down') return; if (uiTap(this.ui, x, y)) return; this.go(x < 320 ? -1 : 1); },
+  piece(g, e, a, k) {
+    const b = e.b, asp = b.w / b.h; let w = 720, h = w / asp; if (h > 330) { h = 330; w = h * asp; }
+    const z = 1 + k * 0.012, dw = w * z, dh = h * z, x0 = 480 - dw / 2, y0 = 404 - dh;
+    g.save(); g.globalAlpha = a;
+    Decor.spot(g, 480, 404, Math.max(dw, 320) + 60, 0.9);
+    g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.ellipse(480, 406, dw * 0.5, 9, 0, 0, TAU); g.fill();
+    const im = Assets.img('assets/b/' + b.id + '.webp');
+    if (!(Anim.has(b) && Anim.draw(g, b, x0, y0, dw, dh, k)) && im) g.drawImage(im, x0, y0, dw, dh);
+    g.restore();
+  },
+  draw(g) {
+    this.ui = []; const n = this.list.length, t = this.t;
+    const e = this.ex();
+    g.drawImage(Photo.backdrop(e ? e.b.id % 6 : 0, 0.55, 1), 0, 0, VW, VH);
+    if (!n) {
+      Theme.panel(g, 250, 180, 460, 180, { r: 22 });
+      Theme.foil(g, 'Nothing to show yet', 480, 236, 34, FONT.display, 700);
+      text(g, 'Win a level to add your first piece!', 480, 290, 19, UI.text, 'center', 600); return;
+    }
+    const fade = clamp(this.k / 0.7, 0, 1);
+    if (this.prev >= 0 && fade < 1) this.piece(g, this.list[this.prev], 1 - fade, 7 + this.k);
+    this.piece(g, e, fade, this.k);
+    // the caption, big enough to read across a room
+    const b = e.b; g.save(); g.globalAlpha = fade;
+    const T = Decor.fitTitle(g, b.t, 760, 40); T.lines.slice(0, 1).forEach(ln => Theme.foil(g, ln, 480, 448, T.size, FONT.display, 700));
+    text(g, `${b.m}  ·  ${b.y}  ·  ${THEMES[b.th]}`, 480, 486, 19, '#ffffff', 'center', 600);
+    g.restore();
+    text(g, `${this.i + 1} of ${n}`, 480, 40, 18, UI.text, 'center', 700);
+    Theme.roundButton(this.ui, g, 44, 270, 28, 'left', () => { this.auto = false; this.go(-1); });
+    Theme.roundButton(this.ui, g, VW - 44, 270, 28, 'right', () => { this.auto = false; this.go(1); });
+    Theme.button(this.ui, g, VW - 96, 508, 152, 48, this.auto ? 'Pause' : 'Play', () => { this.auto = !this.auto; this.k = Math.min(this.k, 6); Sfx.select(); }, { size: 18, icon: this.auto ? 'close' : 'play', t });
+    if (this.auto) { g.fillStyle = UI.gold; Theme.rr(g, 400, 524, 160 * clamp(this.k / 7, 0, 1), 4, 2); g.fill(); }
+  },
+};
+
+// ---------- My Shelves: the six sets from his Baranger album, filling up piece by piece ----------
+const Shelves = {
+  t: 0, ui: [],
+  enter() { this.t = 0; },
+  update(dt) { this.t += dt; if (Input.hit('b')) Game.toMenu(); },
+  pointer(type, x, y) { if (type === 'down') uiTap(this.ui, x, y); },
+  draw(g) {
+    this.ui = []; const t = this.t, atlas = Assets.img('assets/atlas.webp'), sil = Silhouette.ofAtlas();
+    g.drawImage(Photo.backdrop(3, 0.55, 1.4), 0, 0, VW, VH);
+    Theme.foil(g, 'My Shelves', 480, 40, 32, FONT.display, 700);
+    THEMES.forEach((name, th) => {
+      const list = EXHIBITS.filter(e => e.b.th === th).sort((a, b) => a.b.y - b.b.y), have = list.filter(e => Collection.has(e)).length, full = have === list.length;
+      const y = 78 + th * 74, a = Theme.ease.out((t - th * 0.07) / 0.5); if (a <= 0) return;
+      g.save(); g.globalAlpha = a; g.translate((1 - a) * 30, 0);
+      Theme.panel(g, 20, y, 920, 66, { r: 14, accent: full });
+      text(g, name, 36, y + 21, 17, '#ffffff', 'left', 700);
+      text(g, full ? 'Set complete!' : `${have} of ${list.length}`, 36, y + 44, 15, UI.goldHi, 'left', 700);
+      if (full) { g.fillStyle = UI.goldHi; star(g, 170, y + 44, 8); }
+      g.fillStyle = 'rgba(255,255,255,.1)'; Theme.rr(g, 36, y + 55, 170, 4, 2); g.fill(); g.fillStyle = UI.gold; Theme.rr(g, 36, y + 55, 170 * have / list.length, 4, 2); g.fill();
+      // the shelf itself
+      const x0 = 224, W = 704, tw = W / list.length, base = y + 58;
+      g.fillStyle = 'rgba(242,196,90,.5)'; g.fillRect(x0, base + 1, W, 1.5);
+      list.forEach((e, k) => {
+        const got = Collection.has(e), r = atlasRect(e.b), sc = Math.min((tw - 1.5) / r[2], 48 / r[3]), w = r[2] * sc, h = r[3] * sc, cx = x0 + tw * (k + 0.5);
+        const img = got ? atlas : sil; if (img) g.drawImage(img, r[0], r[1], r[2], r[3], cx - w / 2, base - h, w, h);
+        if (got) this.ui.push({ x: cx - tw / 2, y: base - 52, w: tw, h: 56, fn: () => Game.openShow(e, 'shelves') });
+      });
+      g.restore();
+    });
+  },
+};
+
+// ---------- the quiz: five questions, every answer straight from the museum's catalogue ----------
+const Quiz = {
+  t: 0, ui: [], qs: [], i: 0, right: 0, ans: -1, at: 0,
+  enter() { this.t = 0; this.i = 0; this.right = 0; this.ans = -1; const kinds = ['year', 'name', 'pick', 'set', 'year'].sort(() => Math.random() - 0.5); const used = new Set(); this.qs = kinds.map(k => this.make(k, used)); for (const q of this.qs) for (const e of q.show) Assets.img('assets/b/' + e.b.id + '.webp'); Stats.add('quiz'); },
+  pool() { const got = EXHIBITS.filter(e => Collection.has(e)); return got.length >= 8 ? got : EXHIBITS; },
+  shuffle(a) { return a.sort(() => Math.random() - 0.5); },
+  make(kind, used) {
+    const P = this.pool().filter(e => !used.has(e.b.id)), e = P[Math.floor(Math.random() * P.length)], b = e.b; used.add(b.id);
+    const others = (f, n) => { const out = [], seen = new Set([f(e)]); for (const x of this.shuffle(EXHIBITS.slice())) { const v = f(x); if (!seen.has(v)) { seen.add(v); out.push(x); } if (out.length >= n) break; } return out; };
+    if (kind === 'year') { const near = [...new Set(EXHIBITS.map(x => x.b.y))].filter(y => y !== b.y).sort((p, q) => Math.abs(p - b.y) - Math.abs(q - b.y)).slice(0, 6), ys = new Set([b.y, ...this.shuffle(near).slice(0, 3)]); const ch = this.shuffle([...ys]); return { kind, e, show: [e], q: 'What year was this piece made?', ch: ch.map(String), ok: ch.indexOf(b.y), tell: `It’s from ${b.y}.` }; }
+    if (kind === 'set') { const ch = this.shuffle([b.th, ...this.shuffle([0, 1, 2, 3, 4, 5].filter(x => x !== b.th)).slice(0, 3)]); return { kind, e, show: [e], q: 'Which set is this piece from?', ch: ch.map(x => THEMES[x]), ok: ch.indexOf(b.th), tell: `It’s in ${THEMES[b.th]}.` }; }
+    if (kind === 'name') { const ch = this.shuffle([e, ...others(x => x.b.t, 3)]); return { kind, e, show: [e], q: 'What is this piece called?', ch: ch.map(x => x.b.t), ok: ch.indexOf(e), tell: `It’s “${b.t}.”` }; }
+    const ch = this.shuffle([e, ...others(x => x.b.t, 3)]); return { kind, e, show: ch, q: `Which one is “${b.t}”?`, ch, ok: ch.indexOf(e), tell: 'There it is!' };
+  },
+  answer(k) {
+    if (this.ans >= 0) return; this.ans = k; this.at = this.t; const q = this.qs[this.i], ok = k === q.ok;
+    if (ok) { this.right++; Stats.add('quizRight'); const t = Sfx.now(); [1, 1.26, 1.5].forEach((m, j) => Sfx.musicBox(t + j * 0.07, 659.25 * m, j === 0)); Haptic.tap(true); }
+    else Sfx.tone(Sfx.now(), 0.25, { f: 330, f2: 260, type: 'triangle', gain: 0.05 });
+  },
+  update(dt) {
+    this.t += dt; if (Input.hit('b')) Game.toMenu();
+    if (this.ans >= 0 && this.t - this.at > 2.2 && this.i < this.qs.length) { this.i++; this.ans = -1; this.at = this.t; if (this.i === this.qs.length) { Sfx.success(); Save.write(); } }
+  },
+  pointer(type, x, y) { if (type === 'down') uiTap(this.ui, x, y); },
+  draw(g) {
+    this.ui = []; const t = this.t;
+    g.drawImage(Photo.backdrop(5, 0.55, 1.4), 0, 0, VW, VH);
+    if (this.i >= this.qs.length) {   // the result
+      const a = Theme.ease.back((t - this.at) / 0.5); g.save(); g.globalAlpha = clamp(a, 0, 1);
+      Theme.panel(g, 250, 120, 460, 320, { r: 24, accent: true });
+      text(g, 'Quiz complete', 480, 160, 18, UI.goldHi, 'center', 700);
+      Theme.foil(g, `You got ${this.right} of ${this.qs.length}!`, 480, 210, 42, FONT.display, 700);
+      for (let k = 0; k < this.qs.length; k++) { g.fillStyle = k < this.right ? UI.goldHi : 'rgba(255,255,255,.15)'; star(g, 400 + k * 40, 262, 14); }
+      text(g, this.right === this.qs.length ? 'A perfect score. Spoken like a true collector!' : this.right >= 3 ? 'You really know your Barangers!' : 'Try another round!', 480, 308, 18, '#ffffff', 'center', 600);
+      Theme.button(this.ui, g, 370, 380, 190, 58, 'Play again', () => { Sfx.select(); this.enter(); }, { main: true, size: 20, icon: 'restart', t });
+      Theme.button(this.ui, g, 590, 380, 190, 58, 'Menu', () => Game.toMenu(), { size: 20, icon: 'back', t });
+      g.restore(); return;
+    }
+    const q = this.qs[this.i], A = this.ans, qa = Theme.ease.out((t - this.at) / 0.4);
+    text(g, `Question ${this.i + 1} of ${this.qs.length}`, 480, 36, 17, UI.goldHi, 'center', 700);
+    g.save(); g.globalAlpha = qa;
+    Theme.foil(g, q.q, 480, 86, q.q.length > 34 ? 28 : 34, FONT.display, 700);
+    if (q.kind === 'pick') {
+      q.ch.forEach((e, k) => {
+        const cx = 135 + k * 230, on = A >= 0 && k === q.ok, off = A >= 0 && k === A && k !== q.ok;
+        Theme.panel(g, cx - 104, 130, 208, 270, { r: 18, accent: on });
+        drawPiece(g, e, cx, 380, 180, 230, false, off ? 0.35 : 1); g.globalAlpha = qa;
+        if (on) { g.save(); g.shadowColor = 'rgba(242,196,90,.9)'; g.shadowBlur = 16; g.strokeStyle = UI.goldHi; g.lineWidth = 3; Theme.rr(g, cx - 104, 130, 208, 270, 18); g.stroke(); g.restore(); }
+        this.ui.push({ x: cx - 104, y: 130, w: 208, h: 270, fn: () => this.answer(k) });
+      });
+    } else {
+      const e = q.e; Theme.panel(g, 40, 128, 420, 330, { r: 20 }); Decor.spot(g, 250, 440, 380, 0.6);
+      drawPiece(g, e, 250, 440, 380, 290, false, 1); g.globalAlpha = qa;
+      q.ch.forEach((c, k) => {
+        const y = 164 + k * 80, on = A >= 0 && k === q.ok, off = A >= 0 && k !== q.ok;
+        Theme.button(this.ui, g, 710, y, 420, 64, c, () => this.answer(k), { size: 21, main: on, alpha: off ? 0.4 : 1, t });
+      });
+    }
+    g.restore();
+    if (A >= 0) { const ok = A === q.ok; text(g, (ok ? 'Yes! ' : 'Not quite. ') + q.tell, 480, 500, 22, ok ? UI.goldHi : '#ffffff', 'center', 700); }
+  },
+};
+
+// ---------- menu panels: Extras, Stats, and the home-screen check ----------
+const Panels = {
+  installNeeded() {
+    if (/[?&]install=1/.test(location.search)) return true;
+    const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    let top = true; try { top = window.top === window.self; } catch (e) { top = false; }
+    return ios && !navigator.standalone && top && location.protocol === 'https:' && !Save.data.noInstall;
+  },
+  frame(M, g, title, w = 600, h = 436) {
+    g.fillStyle = 'rgba(4,6,12,.72)'; g.fillRect(0, 0, VW, VH);
+    M.ui = [{ x: 0, y: 0, w: VW, h: VH, fn: () => {} }];
+    const x = 480 - w / 2, y = 270 - h / 2; Theme.panel(g, x, y, w, h, { r: 24 });
+    text(g, title, x + 42, y + 44, 28, UI.text, 'left', 700, 'display');
+    Theme.roundButton(M.ui, g, x + w - 42, y + 42, 22, 'close', () => M.closePanel());
+    g.fillStyle = UI.line; g.fillRect(x + 24, y + 74, w - 48, 1);
+    return { x, y };
+  },
+  extras(M, g) {
+    const { x, y } = this.frame(M, g, 'Extras'), t = M.t;
+    const items = [
+      ['Show a Friend', 'A big slideshow of your pieces', 'play', () => Game.goExtra('slides')],
+      ['My Shelves', 'Watch every set fill up', 'grid', () => Game.goExtra('shelves')],
+      ['Baranger Quiz', 'How well do you know them?', 'star', () => Game.goExtra('quiz')],
+      ['My Stats', 'All your numbers', 'book', () => { Sfx.select(); M.panel = 'stats'; }],
+      ['Christmas Card', 'See the card again', 'star', () => Game.goExtra('xmas')],
+      ['The Story', 'Watch the story again', 'film', () => { M.panel = null; Game.playStory(false); }],
+    ];
+    items.forEach(([lbl, sub, icon, fn], k) => {
+      const cx = x + 160 + (k % 2) * 280, cy = y + 130 + Math.floor(k / 2) * 108;
+      Theme.button(M.ui, g, cx, cy, 250, 62, lbl, fn, { size: 20, icon, main: k === 0, t });
+      text(g, sub, cx, cy + 46, 15, UI.text, 'center', 500);
+    });
+  },
+  stats(M, g) {
+    const { x, y } = this.frame(M, g, 'My Stats', 680), S = Stats.d(), sets = THEMES.filter((_, th) => EXHIBITS.filter(e => e.b.th === th).every(e => Collection.has(e))).length;
+    const mins = Math.round((S.time || 0) / 60), time = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins} min`;
+    const tiles = [
+      [`${Collection.count()}`, `of ${EXHIBITS.length} pieces`], [`${S.wins || 0}`, 'levels won'], [`${sets} of 6`, 'sets complete'], [`${(S.best || 0).toLocaleString()}`, 'best score'],
+      [`${(S.popped || 0).toLocaleString()}`, 'jewels popped'], [`${S.showtimes || 0}`, 'Showtime stars'], [`${S.treasures || 0}`, 'treasures caught'], [`${S.daily || 0}`, 'daily puzzles'],
+      [`${S.quizRight || 0}`, 'quiz answers right'], [`${(S.shots || 0).toLocaleString()}`, 'jewels fired'], [`Level ${Collection.nextLevel() + 1}`, 'up next'], [time, 'time played'],
+    ];
+    tiles.forEach(([v, l], k) => {
+      const tx = x + 28 + (k % 4) * 158, ty = y + 92 + Math.floor(k / 4) * 110;
+      g.fillStyle = 'rgba(255,255,255,.06)'; Theme.rr(g, tx, ty, 146, 96, 14); g.fill(); g.strokeStyle = UI.line; g.lineWidth = 1; Theme.rr(g, tx + 0.5, ty + 0.5, 145, 95, 14); g.stroke();
+      g.font = `700 30px ${FONT.display}`; const fs = Math.min(30, 30 * 128 / Math.max(1, g.measureText(v).width));
+      text(g, v, tx + 73, ty + 40, fs, '#ffffff', 'center', 700, 'display');
+      text(g, l, tx + 73, ty + 74, 15, UI.goldHi, 'center', 600);
+    });
+  },
+  install(M, g) {
+    const { x, y } = this.frame(M, g, 'Put it on your Home Screen', 620, 420), t = M.t;
+    const step = (n, s, yy) => { g.fillStyle = UI.gold; g.beginPath(); g.arc(x + 60, yy, 17, 0, TAU); g.fill(); text(g, String(n), x + 60, yy + 1, 18, '#241505', 'center', 800); text(g, s, x + 92, yy, 20, '#ffffff', 'left', 600); };
+    step(1, 'Tap the Share button at the bottom', y + 120);
+    { const sx = x + 470, sy = y + 120; g.strokeStyle = UI.goldHi; g.lineWidth = 2.2; g.lineJoin = g.lineCap = 'round'; g.beginPath(); g.moveTo(sx - 8, sy - 3); g.lineTo(sx - 12, sy - 3); g.lineTo(sx - 12, sy + 14); g.lineTo(sx + 12, sy + 14); g.lineTo(sx + 12, sy - 3); g.lineTo(sx + 8, sy - 3); g.moveTo(sx, sy + 5); g.lineTo(sx, sy - 16); g.moveTo(sx - 6, sy - 10); g.lineTo(sx, sy - 16); g.lineTo(sx + 6, sy - 10); g.stroke(); }
+    step(2, 'Choose “Add to Home Screen”', y + 180);
+    step(3, 'Open the game from its new icon', y + 240);
+    text(g, 'Playing from the icon keeps your collection safe.', 480, y + 296, 17, UI.goldHi, 'center', 600);
+    Theme.button(M.ui, g, 480 - 120, y + 358, 210, 56, 'Got it', () => M.closePanel(), { main: true, size: 20, t });
+    Theme.button(M.ui, g, 480 + 120, y + 358, 210, 56, 'Don’t show again', () => { Save.data.noInstall = 1; Save.write(); M.closePanel(); }, { size: 17 });
+  },
+};
+
 // Pollack’s Treasure Hunt — game loop, scenes, touch/mouse/keyboard, HUD.
 // Scenes: 'hub' (the collection), 'puzzle' (play a level), 'show' (close-up of one piece), 'casey' (fix Casey Jones).
 'use strict';
@@ -3430,7 +3779,7 @@ const Game = {
     Hub.list = []; Hub.enter(EXHIBITS.find(e => e.b.id === Save.data.hubId));
     // first time: straight into the first puzzle. After that: open on the collection.
     Assets.preload(['assets/m/suit.webp', 'assets/m/face.webp']); Photo.preload();
-    this.scene = 'menu'; Menu.enter();   // always opens on the main menu
+    if (!Save.data.xmasSeen) { this.scene = 'xmas'; Xmas.enter(); } else { this.scene = 'menu'; Menu.enter(); }   // a Christmas card the very first time, then always the main menu
     addEventListener('resize', () => this.resize()); this.resize();
     const c = this.canvas;
     const pos = e => {
@@ -3445,14 +3794,17 @@ const Game = {
     c.addEventListener('wheel', e => { e.preventDefault(); if (this.scene === 'inspect') { const [x, y] = pos(e); Inspect.zoomAt(x, y, Math.exp(-e.deltaY * 0.0022)); } }, { passive: false });
     addEventListener('keydown', () => Sfx.start());
     document.addEventListener('gesturestart', e => e.preventDefault());
-    document.addEventListener('visibilitychange', () => { if (document.hidden) Save.write(); });
+    document.addEventListener('visibilitychange', () => {   // save, and let the phone rest, while the game is out of sight
+      if (document.hidden) { Save.write(); if (Sfx.ctx && Sfx.ctx.state === 'running') Sfx.ctx.suspend(); }
+      else if (Sfx.ctx && Sfx.ctx.state === 'suspended') Sfx.ctx.resume();
+    });
     addEventListener('pagehide', () => Save.write());
     let last = performance.now();
     const loop = now => { const dt = Math.min(0.05, (now - last) / 1000); last = now; this.frame(dt); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   },
   resize() {
-    const w = innerWidth, h = innerHeight; this.dpr = Math.min(3, devicePixelRatio || 1);
+    const w = innerWidth, h = innerHeight; this.dpr = Math.min(2, devicePixelRatio || 1);   // 2x is sharp on every iPhone and saves battery over 3x
     this.canvas.width = Math.round(w * this.dpr); this.canvas.height = Math.round(h * this.dpr);
     this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px';
     // On a phone held upright (or an app view that won't rotate) draw the game sideways so it fills the screen.
@@ -3475,6 +3827,12 @@ const Game = {
     else if (!Save.data.storySeen && Collection.count() === 0) this.playStory(true);
     else this.playNext();
   },
+  playDaily() {
+    Sfx.select(); Show.leave();
+    if (Save.data.dailyDay !== Daily.key()) { Save.data.dailyDay = Daily.key(); delete Save.data.tries.daily; }
+    this.go('puzzle', () => Puzzle.start(Daily.level(), true));
+  },
+  goExtra(s) { Sfx.select(); Menu.panel = null; Show.leave(); this.go(s, () => XS[s].enter()); },
   playStory(thenPlay) { Sfx.select(); this.go('story', () => Story.enter(thenPlay)); },
   openInspect(ex) { Sfx.select(); this.go('inspect', () => Inspect.enter(ex)); },
   closeInspect() { this.go('show'); },
@@ -3483,7 +3841,7 @@ const Game = {
   openShow(ex, from) { this.showFrom = from; Sfx.select(); this.go('show', () => Show.enter(Hub.list.indexOf(ex))); },
   backFromShow() {
     Show.leave(); const ex = Show.ex();
-    if (this.showFrom === 'reveal') this.go('puzzle'); else this.go('hub', () => Hub.enter(ex));
+    if (this.showFrom === 'reveal') this.go('puzzle'); else if (this.showFrom === 'shelves') this.go('shelves'); else this.go('hub', () => Hub.enter(ex));
   },
   openCasey() { Show.leave(); this.go('casey', () => CaseyFix.enter()); },
   backToGallery() { CaseyFix.leave(); this.go('show'); },   // Casey's "back" returns to its close-up
@@ -3501,9 +3859,11 @@ const Game = {
     else if (s === 'hub') { Hub.update(dt); if (Input.hit('b')) this.toMenu(); }
     else if (s === 'puzzle') { Puzzle.update(dt); if (Input.hit('b') && Puzzle.state !== 'reveal') this.toMenu(); }
     else if (s === 'show') { Show.update(dt); if (Input.hit('b') || Input.hit('y')) this.backFromShow(); }
+    else if (XS[s]) XS[s].update(dt);
     else this.updateCasey(dt);
+    if (!this.fadeTo) Stats.add('time', dt);
     if (s !== 'puzzle' && !this.fadeTo) {   // soft lounge music in the menu and collection; silence in the story and workshop
-      const want = s === 'menu' || s === 'hub' || s === 'show';
+      const want = s === 'menu' || s === 'hub' || s === 'show' || s === 'slides' || s === 'shelves' || s === 'quiz';
       if (want && Music.mode !== 'calm') Music.play(7, true); else if (!want && Music.on) Music.stop();
     }
     if (s === 'puzzle' && Music.mode === 'calm') Music.stop(0.3);
@@ -3530,6 +3890,7 @@ const Game = {
     else if (s === 'hub') Hub.pointer(type, x, y);
     else if (s === 'puzzle') Puzzle.pointer(type, x, y);
     else if (s === 'show') { if (type === 'down') Show.pointer(x, y); }
+    else if (XS[s]) XS[s].pointer(type, x, y);
     else {
       if (type === 'down') CaseyFix.pointerDown(x, y);
       else if (type === 'move') CaseyFix.pointerMove(x, y); else CaseyFix.pointerUp(x, y);
@@ -3548,18 +3909,18 @@ const Game = {
       g.save(); if (pr) { g.translate(x + w / 2, y + h / 2); g.scale(0.94, 0.94); g.translate(-x - w / 2, -y - h / 2); }
       g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 14; g.shadowOffsetY = 4; g.fillStyle = hv ? 'rgba(66,54,38,.92)' : 'rgba(20,16,13,.78)'; Theme.rr(g, x, y, w, h, h / 2); g.fill(); g.restore();
       g.strokeStyle = hv ? 'rgba(242,196,90,.7)' : UI.lineHi; g.lineWidth = 1; Theme.rr(g, x + 0.5, y + 0.5, w - 1, h - 1, h / 2); g.stroke();
-      Theme.icon(g, icon, x + 22, y + h / 2, 17, UI.text);
-      text(g, label, x + 40, y + h / 2 + 0.5, 16, UI.text, 'left', 600);
+      Theme.icon(g, icon, x + 24, y + h / 2, 19, UI.text);
+      text(g, label, x + 44, y + h / 2 + 0.5, 18, UI.text, 'left', 700);
       g.restore();
     };
     const muted = Save.data.muted;
     const s = this.scene;
-    if (s === 'story' || s === 'inspect') return;   // these draw their own buttons
-    if (s === 'puzzle' && Puzzle.state !== 'reveal') chip(16, 16, 112, 40, 'Menu', () => this.toMenu(), 'back');
-    else if (s === 'hub') chip(16, 16, 112, 40, 'Menu', () => this.toMenu(), 'back');
-    else if (s === 'show') chip(16, 16, this.showFrom === 'reveal' ? 104 : 148, 40, this.showFrom === 'reveal' ? 'Back' : 'Collection', () => this.backFromShow(), 'back');
-    else if (s === 'casey') chip(16, 16, 104, 40, 'Back', () => this.backToGallery(), 'back');
-    chip(VW - 128, 16, 112, 40, muted ? 'Muted' : 'Sound', () => this.toggleSound(), muted ? 'mute' : 'sound');
+    if (s === 'story' || s === 'inspect' || s === 'xmas') return;   // these draw their own buttons
+    if (s === 'puzzle' && Puzzle.state !== 'reveal') chip(16, 14, 124, 48, 'Menu', () => this.toMenu(), 'back');
+    else if (s === 'hub' || s === 'slides' || s === 'shelves' || s === 'quiz') chip(16, 14, 124, 48, 'Menu', () => this.toMenu(), 'back');
+    else if (s === 'show') chip(16, 14, this.showFrom === 'reveal' ? 116 : 164, 48, this.showFrom === 'reveal' ? 'Back' : 'Collection', () => this.backFromShow(), 'back');
+    else if (s === 'casey') chip(16, 14, 116, 48, 'Back', () => this.backToGallery(), 'back');
+    chip(VW - 140, 14, 124, 48, muted ? 'Muted' : 'Sound', () => this.toggleSound(), muted ? 'mute' : 'sound');
   },
 
   // ---------- render ----------
@@ -3571,12 +3932,13 @@ const Game = {
     g.translate(this.ox, this.oy); g.scale(this.scale, this.scale);
     g.save(); g.beginPath(); g.rect(0, 0, VW, VH); g.clip();
     const s = this.scene;
-    if (s === 'inspect') Inspect.draw(g); else if (s === 'menu') Menu.draw(g); else if (s === 'story') Story.draw(g); else if (s === 'hub') Hub.draw(g); else if (s === 'puzzle') Puzzle.draw(g); else if (s === 'show') Show.draw(g); else CaseyFix.draw(g);
+    if (s === 'inspect') Inspect.draw(g); else if (s === 'menu') Menu.draw(g); else if (s === 'story') Story.draw(g); else if (s === 'hub') Hub.draw(g); else if (s === 'puzzle') Puzzle.draw(g); else if (s === 'show') Show.draw(g); else if (XS[s]) XS[s].draw(g); else CaseyFix.draw(g);
     this.drawHud(g);
     if (this.fade > 0) Theme.wipe(g, this.fade);
     g.restore();
   },
 };
+const XS = { xmas: Xmas, slides: Slides, shelves: Shelves, quiz: Quiz };
 addEventListener('load', () => Game.init());
 
 </script>

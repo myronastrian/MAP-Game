@@ -16,6 +16,7 @@ const Menu = {
   t: 0, ui: [], feat: null, panel: null, code: '', codeMsg: '', codeT: 0, codeShake: 0, keysOn: false,
   enter() {
     this.t = 0; this.panel = null; this.code = ''; this.codeMsg = '';
+    if (!this.askedInstall && Panels.installNeeded()) { this.askedInstall = true; this.panel = 'install'; }
     if (!this.keysOn) { this.keysOn = true; addEventListener('keydown', e => { if (Game.scene === 'menu' && this.panel === 'settings' && /^[0-9]$/.test(e.key)) this.digit(e.key); if (Game.scene === 'menu' && this.panel && e.key === 'Backspace') this.code = this.code.slice(0, -1); }); }
     const have = EXHIBITS.filter(e => Collection.has(e));
     this.feat = have.length ? have[Math.floor(Math.random() * have.length)] : EXHIBITS.find(e => e.playable);
@@ -115,8 +116,9 @@ const Menu = {
     const bt = (k, x, y, w, h, label, fn, opt) => { const a = bIn(k); Theme.button(this.ui, g, x, y, w, h, label, fn, Object.assign({ t, alpha: clamp(a, 0, 1), dy: (1 - a) * 30 }, opt)); };
     bt(0, 480, 256, 300, 84, 'Play', () => Game.resume(), { main: true, sub, size: 32, pulse: true, icon: 'play', r: 22 });
     bt(1, 480, 334, 300, 56, `My Collection  ·  ${n} of ${EXHIBITS.length}`, () => Game.toCollection(), { size: 20, icon: 'grid' });
-    bt(2, 405, 402, 146, 54, 'The Story', () => Game.playStory(false), { size: 19, icon: 'film' });
-    bt(3, 555, 402, 146, 54, 'Settings', () => this.openSettings(), { size: 19, icon: 'gear' });
+    bt(2, 326, 404, 158, 58, Daily.done() ? 'Daily: done!' : 'Daily Puzzle', () => Game.playDaily(), { size: 18, icon: 'star' });
+    bt(3, 480, 404, 140, 58, 'Extras', () => { Sfx.select(); this.panel = 'extras'; }, { size: 19, icon: 'book' });
+    bt(4, 634, 404, 158, 58, 'Settings', () => this.openSettings(), { size: 19, icon: 'gear' });
     // one of Michael's own sayings, changing every few seconds
     { const qi = Math.floor(t / 7), u = t / 7 - qi, qa = Math.min(1, u * 6, (1 - u) * 6) * clamp((t - 1.6) / 0.6, 0, 1), q = '“' + Michael.quote(qi) + '”';
       const qf = `italic 700 25px ${FONT.book}`, ql = wrap(g, q, 440, qf).slice(0, 2), y0 = 470 - (ql.length - 1) * 14;
@@ -124,6 +126,7 @@ const Menu = {
       text(g, '— Michael Pollack', 480, y0 + ql.length * 28 + 2, 15, UI.goldHi, 'center', 700); g.globalAlpha = 1; }
     text(g, BUILD_ID, 12, VH - 10, 9, 'rgba(235,230,220,.28)', 'left', 500);
     if (this.panel === 'settings') this.drawSettings(g);
+    else if (this.panel && Panels[this.panel]) Panels[this.panel](this, g);
   },
 };
 

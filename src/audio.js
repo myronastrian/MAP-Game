@@ -162,18 +162,18 @@ const Sfx = {
 const Music = {
   on: false, next: 0, step: 0, seed: 0, heat: 0, gain: null, mode: null, calm: false,
   PROG: [[0, 4, 7], [9, 12, 16], [5, 9, 12], [7, 11, 14], [2, 5, 9], [4, 7, 11]],
-  play(seed, calm = false) {
+  play(seed, calm = false, style = null) {
     if (!Sfx.ctx || Sfx.ctx.state !== 'running') return; this.seed = seed; this.step = 0; this.on = true; this.next = Sfx.now() + 0.15; this.calm = calm; this.mode = calm ? 'calm' : 'level'; this.heat = 0;
     if (!this.gain) { this.gain = Sfx.ctx.createGain(); this.gain.connect(Sfx.bus); }
     this.gain.gain.cancelScheduledValues(Sfx.now()); this.gain.gain.setTargetAtTime(0.85, Sfx.now(), 0.4);
-    const R = rng(seed * 131 + 7); this.key = [0, 2, 3, 5, 7, -2][Math.floor(R() * 6)];
+    const R = rng(seed * 131 + 7); this.key = style ? style.key : [0, 2, 3, 5, 7, -2][Math.floor(R() * 6)]; this.bpm = style ? style.bpm : 92; this.lead = style ? style.lead : 'sine';
     this.prog = [0, [1, 2, 4][Math.floor(R() * 3)], 2, 3]; this.tune = Array.from({ length: 32 }, () => R() < 0.42 ? -1 : Math.floor(R() * 7));
   },
   stop(fade = 0.6) { this.on = false; this.mode = null; if (this.gain && Sfx.ctx) this.gain.gain.setTargetAtTime(0.0001, Sfx.now(), fade / 3); },
   duck(t = 0.8) { if (!this.gain || !this.on) return; const n = Sfx.now(); this.gain.gain.cancelScheduledValues(n); this.gain.gain.setTargetAtTime(0.3, n, 0.03); this.gain.gain.setTargetAtTime(0.85, n + t, 0.3); },
   tick() {
     if (!this.on || !Sfx.ctx || Sfx.ctx.state !== 'running') return;
-    const C = this.calm, spb = 60 / (C ? 74 : 92 + this.heat * 22), e = spb / 2, out = this.gain, f0 = 130.81 * Math.pow(2, this.key / 12);
+    const C = this.calm, spb = 60 / (C ? 74 : (this.bpm || 92) + this.heat * 22), e = spb / 2, out = this.gain, f0 = 130.81 * Math.pow(2, this.key / 12);
     const nt = semi => f0 * Math.pow(2, semi / 12), scale = [0, 2, 4, 7, 9, 12, 14];
     while (this.next < Sfx.now() + 0.25) {
       const t = this.next, st = this.step, bar = Math.floor(st / 8) % 4, beat = st % 8, ch = this.PROG[this.prog[bar]];
@@ -183,7 +183,7 @@ const Music = {
       if (beat === 2 || beat === 6) Sfx.nz(t, 0.12, { type: 'bandpass', f: 2200, q: 0.7, gain: C ? 0.012 : 0.025, out });
       if (beat % 2 === 0) Sfx.tone(t, e * 1.8, { f: nt(ch[[0, 2, 1, 2][beat / 2]] - 12), type: 'triangle', gain: C ? 0.05 : 0.07, out });
       if (beat === 0) for (const n of ch) Sfx.tone(t, spb * 3.6, { f: nt(n + 12), gain: C ? 0.016 : 0.012, attack: 0.25, out });
-      const m = this.tune[st % 32]; if (m >= 0) { const f = nt(scale[m] + 24); Sfx.tone(t + sw, 0.9, { f, gain: 0.03, out }); Sfx.tone(t + sw, 0.2, { f: f * 4.2, gain: 0.006, out }); }
+      const m = this.tune[st % 32]; if (m >= 0) { const f = nt(scale[m] + 24); Sfx.tone(t + sw, 0.9, { f, gain: this.lead === 'square' ? 0.012 : this.lead === 'triangle' ? 0.026 : 0.03, type: C ? 'sine' : this.lead || 'sine', out }); Sfx.tone(t + sw, 0.2, { f: f * 4.2, gain: 0.006, out }); }
       if (this.heat > 0.5 && beat === 0) Sfx.tone(t, 0.12, { f: 70, f2: 50, gain: 0.08 * this.heat, out });
       this.step++; this.next += e;
     }
