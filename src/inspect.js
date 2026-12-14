@@ -66,8 +66,8 @@ const Inspect = {
   draw(g) {
     this.ui = []; const b = this.ex.b, F = this.fit(), w = F.w * this.z, h = F.h * this.z, x0 = this.cx - w / 2, y0 = this.cy - h / 2;
     // deep velvet behind, a soft pool of light
-    g.fillStyle = '#060914'; g.fillRect(-400, -400, VW + 800, VH + 800);
-    const bg = g.createRadialGradient(480, 290, 40, 480, 290, 620); bg.addColorStop(0, '#1c2a55'); bg.addColorStop(0.6, '#0e1530'); bg.addColorStop(1, '#05070f'); g.fillStyle = bg; g.fillRect(0, 0, VW, VH);
+    g.fillStyle = '#080604'; g.fillRect(-400, -400, VW + 800, VH + 800);
+    const bg = g.createRadialGradient(480, 290, 40, 480, 290, 620); bg.addColorStop(0, '#3a2a1a'); bg.addColorStop(0.6, '#17110b'); bg.addColorStop(1, '#050403'); g.fillStyle = bg; g.fillRect(0, 0, VW, VH);
     if (!(Anim.has(b) && Anim.draw(g, b, x0, y0, w, h, this.t))) {
       const im = this.img();
       if (im) g.drawImage(im, x0, y0, w, h);
@@ -87,7 +87,7 @@ const Inspect = {
     zb(VW - 44, '+', () => this.glideTo(480, 272, clamp(this.z * 1.8, 1, this.zmax())), this.z < this.zmax() - 0.01);
     if (this.hint > 0) {
       const a = clamp(this.hint, 0, 1); g.globalAlpha = a;
-      Decor.plaque(g, 480, 506, 430, 40, IS_TOUCH ? 'Pinch or double-tap to zoom in · drag to look around' : 'Scroll or double-click to zoom in · drag to look around', null, 0.8);
+      Decor.plaque(g, 480, 520, 430, 34, IS_TOUCH ? 'Pinch or double-tap to zoom in · drag to look around' : 'Scroll or double-click to zoom in · drag to look around', null, 0.8);
       g.globalAlpha = 1;
     }
   },

@@ -58,8 +58,7 @@ const Xmas = {
     g.save(); g.globalAlpha = a1; g.translate(cx, 290); g.rotate(-0.035);
     Theme.panel(g, -130, -170, 260, 340, { r: 22, accent: true });
     const ph = Assets.img(MUS('michael_bosch2'));
-    if (ph) { g.save(); Theme.rr(g, -120, -160, 240, 262, 16); g.clip(); Photo.cover(g, ph, -120, -160, 240, 262, 1.02, 0.66, 0.2); g.restore(); }
-    text(g, 'Michael Pollack', 0, 132, 22, '#ffffff', 'center', 700, 'display');
+    if (ph) { g.save(); Theme.rr(g, -120, -160, 240, 320, 16); g.clip(); Photo.cover(g, ph, -120, -160, 240, 320, 1.02, 0.66, 0.25); g.restore(); }
     g.restore();
     // the message
     const a2 = E.out((t - 0.6) / 0.9); g.save(); g.globalAlpha = a2; g.translate(0, (1 - a2) * 16);
@@ -72,7 +71,7 @@ const Xmas = {
     Theme.button(this.ui, g, 620, 452, 280, 72, 'Let’s play!', () => this.done(), { main: true, size: 28, pulse: true, t, icon: 'play', alpha: clamp(a3, 0, 1), dy: (1 - clamp(a3, 0, 1)) * 24 });
     // falling snow, catching the light
     g.save(); g.globalCompositeOperation = 'lighter';
-    for (const f of this.snow) { g.globalAlpha = 0.35 + 0.4 * (f.r / 3.4); g.fillStyle = '#fff6e0'; g.beginPath(); g.arc(f.x, f.y, f.r, 0, TAU); g.fill(); }
+    for (const f of this.snow) { if (f.x > 50 && f.x < 330 && f.y > 110 && f.y < 470) continue; g.globalAlpha = 0.35 + 0.4 * (f.r / 3.4); g.fillStyle = '#fff6e0'; g.beginPath(); g.arc(f.x, f.y, f.r, 0, TAU); g.fill(); }
     g.restore();
   },
 };
@@ -121,7 +120,7 @@ const Slides = {
     text(g, `${this.i + 1} of ${n}`, 480, 40, 18, UI.text, 'center', 700);
     Theme.roundButton(this.ui, g, 44, 270, 28, 'left', () => { this.auto = false; this.go(-1); });
     Theme.roundButton(this.ui, g, VW - 44, 270, 28, 'right', () => { this.auto = false; this.go(1); });
-    Theme.button(this.ui, g, VW - 96, 508, 152, 48, this.auto ? 'Pause' : 'Play', () => { this.auto = !this.auto; this.k = Math.min(this.k, 6); Sfx.select(); }, { size: 18, icon: this.auto ? 'close' : 'play', t });
+    Theme.button(this.ui, g, VW - 96, 508, 152, 48, this.auto ? 'Pause' : 'Play', () => { this.auto = !this.auto; this.k = Math.min(this.k, 6); Sfx.select(); }, { size: 18, icon: this.auto ? 'pause' : 'play', t });
     if (this.auto) { g.fillStyle = UI.gold; Theme.rr(g, 400, 524, 160 * clamp(this.k / 7, 0, 1), 4, 2); g.fill(); }
   },
 };
@@ -171,13 +170,14 @@ const Shelves = {
 // ---------- the quiz: five questions, every answer straight from the museum's catalogue ----------
 const Quiz = {
   t: 0, ui: [], qs: [], i: 0, right: 0, ans: -1, at: 0,
-  enter() { this.t = 0; this.i = 0; this.right = 0; this.ans = -1; const kinds = ['year', 'name', 'pick', 'set', 'year'].sort(() => Math.random() - 0.5); const used = new Set(); this.qs = kinds.map(k => this.make(k, used)); for (const q of this.qs) for (const e of q.show) Assets.img('assets/b/' + e.b.id + '.webp'); Stats.add('quiz'); },
+  enter() { this.t = 0; this.i = 0; this.right = 0; this.ans = -1; const kinds = ['year', 'name', 'pick', 'num', 'year'].sort(() => Math.random() - 0.5); const used = new Set(); this.qs = kinds.map(k => this.make(k, used)); for (const q of this.qs) for (const e of q.show) Assets.img('assets/b/' + e.b.id + '.webp'); Stats.add('quiz'); },
   pool() { const got = EXHIBITS.filter(e => Collection.has(e)); return got.length >= 8 ? got : EXHIBITS; },
   shuffle(a) { return a.sort(() => Math.random() - 0.5); },
   make(kind, used) {
     const P = this.pool().filter(e => !used.has(e.b.id)), e = P[Math.floor(Math.random() * P.length)], b = e.b; used.add(b.id);
     const others = (f, n) => { const out = [], seen = new Set([f(e)]); for (const x of this.shuffle(EXHIBITS.slice())) { const v = f(x); if (!seen.has(v)) { seen.add(v); out.push(x); } if (out.length >= n) break; } return out; };
     if (kind === 'year') { const near = [...new Set(EXHIBITS.map(x => x.b.y))].filter(y => y !== b.y).sort((p, q) => Math.abs(p - b.y) - Math.abs(q - b.y)).slice(0, 6), ys = new Set([b.y, ...this.shuffle(near).slice(0, 3)]); const ch = this.shuffle([...ys]); return { kind, e, show: [e], q: 'What year was this piece made?', ch: ch.map(String), ok: ch.indexOf(b.y), tell: `It’s from ${b.y}.` }; }
+    if (kind === 'num') { const ch = this.shuffle([e, ...others(x => x.b.m, 3)]); return { kind, e, show: [e], q: 'What is its catalogue number?', ch: ch.map(x => x.b.m), ok: ch.indexOf(e), tell: `It’s ${b.m}.` }; }
     if (kind === 'set') { const ch = this.shuffle([b.th, ...this.shuffle([0, 1, 2, 3, 4, 5].filter(x => x !== b.th)).slice(0, 3)]); return { kind, e, show: [e], q: 'Which set is this piece from?', ch: ch.map(x => THEMES[x]), ok: ch.indexOf(b.th), tell: `It’s in ${THEMES[b.th]}.` }; }
     if (kind === 'name') { const ch = this.shuffle([e, ...others(x => x.b.t, 3)]); return { kind, e, show: [e], q: 'What is this piece called?', ch: ch.map(x => x.b.t), ok: ch.indexOf(e), tell: `It’s “${b.t}.”` }; }
     const ch = this.shuffle([e, ...others(x => x.b.t, 3)]); return { kind, e, show: ch, q: `Which one is “${b.t}”?`, ch, ok: ch.indexOf(e), tell: 'There it is!' };
@@ -285,7 +285,9 @@ const Panels = {
       [`${(S.popped || 0).toLocaleString()}`, 'jewels popped'], [`${S.showtimes || 0}`, 'Showtime stars'], [`${S.treasures || 0}`, 'treasures caught'], [`${S.daily || 0}`, 'daily puzzles'],
       [`${S.quizRight || 0}`, 'quiz answers right'], [`${(S.shots || 0).toLocaleString()}`, 'jewels fired'], [`Level ${Collection.nextLevel() + 1}`, 'up next'], [time, 'time played'],
     ];
-    tiles.forEach(([v, l], k) => {
+    const keep = [0, 10, 11], shown = tiles.filter((T, k) => keep.includes(k) || !/^0( |$)|^0 of/.test(T[0]));
+    if (shown.length <= 4) text(g, 'Play a few levels and more numbers will appear here.', 480, y + 330, 17, UI.goldHi, 'center', 600);
+    shown.forEach(([v, l], k) => {
       const tx = x + 28 + (k % 4) * 158, ty = y + 92 + Math.floor(k / 4) * 110;
       const tg = g.createLinearGradient(0, ty, 0, ty + 96); tg.addColorStop(0, 'rgba(255,230,180,.09)'); tg.addColorStop(1, 'rgba(255,255,255,.02)'); g.fillStyle = tg; Theme.rr(g, tx, ty, 146, 96, 14); g.fill(); g.strokeStyle = 'rgba(242,196,90,.3)'; g.lineWidth = 1; Theme.rr(g, tx + 0.5, ty + 0.5, 145, 95, 14); g.stroke();
       g.font = `700 32px ${FONT.display}`; const fs = Math.min(32, 32 * 128 / Math.max(1, g.measureText(v).width));

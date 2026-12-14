@@ -56,8 +56,7 @@ const Menu = {
     const muted = !!Save.data.muted;
     Theme.kicker(g, 'AUDIO', 222, 152, 10, UI.gold, 'left', 2.4);
     Theme.button(this.ui, g, 320, 192, 200, 50, muted ? 'Sound is off' : 'Sound is on', () => { Game.toggleSound(); }, { icon: muted ? 'mute' : 'sound', size: 16, main: !muted, t });
-    Theme.kicker(g, 'STORY', 222, 248, 10, UI.gold, 'left', 2.4);
-    Theme.button(this.ui, g, 320, 288, 200, 50, 'Watch the story', () => { this.panel = null; Game.playStory(false); }, { icon: 'film', size: 16 });
+    text(g, 'Version ' + BUILD_ID, 222, 260, 14, 'rgba(245,241,234,.55)', 'left', 600);
     Theme.button(this.ui, g, 320, 432, 200, 50, 'Done', () => this.closePanel(), { size: 16, main: true, t });
     // right column: the secret code keypad
     g.fillStyle = UI.line; g.fillRect(450, 146, 1, 316);
@@ -100,11 +99,11 @@ const Menu = {
     const fIn = E.out((t - 0.45) / 0.9), have = Collection.has(this.feat), cw = 214, ch = 268, fx = 818 + (1 - fIn) * 50, fy = 300;
     g.save(); g.globalAlpha = fIn;
     Theme.panel(g, fx - cw / 2, fy - ch / 2, cw, ch, { r: 20 });
-    Theme.pill(g, fx, fy - ch / 2 + 26, have ? 'ON DISPLAY' : 'IN THE VAULT', { size: 12, track: 1.5 });
     { const sp = g.createRadialGradient(fx, fy - 20, 4, fx, fy - 10, 120); sp.addColorStop(0, 'rgba(255,214,150,.2)'); sp.addColorStop(1, 'rgba(255,214,150,0)'); g.fillStyle = sp; g.fillRect(fx - cw / 2, fy - ch / 2, cw, ch); }
     const fb = fy + 40, r = drawPiece(g, this.feat, fx, fb, cw - 34, 136, false, fIn * (have ? 1 : 0.92)); g.globalAlpha = fIn;
     if (!have) { g.fillStyle = 'rgba(8,10,20,.3)'; g.fillRect(r.x, r.y, r.w, r.h); }
     else { const im = Assets.img('assets/b/' + this.feat.b.id + '.webp'); if (im) { const pts = Show.glintPoints(im); g.save(); g.globalCompositeOperation = 'lighter'; for (let s = 0; s < 3; s++) { const ph = (t * 0.6 + s / 3) % 1, p = pts[Math.floor(rng(Math.floor(t * 0.6 + s / 3) * 13 + s)() * pts.length)]; if (p) glint(g, r.x + p[0] * r.w, r.y + p[1] * r.h, 5, Math.sin(ph * Math.PI)); } g.restore(); } }
+    Theme.pill(g, fx, fy - ch / 2 + 26, have ? 'ON DISPLAY' : 'IN THE VAULT', { size: 12, track: 1.5 });
     g.fillStyle = UI.line; g.fillRect(fx - cw / 2 + 18, fb + 12, cw - 36, 1);
     { const T = Decor.fitTitle(g, this.feat.b.t, cw - 26, 21); T.lines.forEach((ln, k) => text(g, ln, fx, fb + 34 + (k - (T.lines.length - 1) / 2) * T.size, T.size, UI.text, 'center', 700, 'display')); }
     text(g, `${this.feat.b.m}  ·  ${this.feat.b.y}`, fx, fb + 62, 14, UI.goldHi, 'center', 600);
@@ -116,7 +115,7 @@ const Menu = {
     const bt = (k, x, y, w, h, label, fn, opt) => { const a = bIn(k); Theme.button(this.ui, g, x, y, w, h, label, fn, Object.assign({ t, alpha: clamp(a, 0, 1), dy: (1 - a) * 30 }, opt)); };
     bt(0, 480, 256, 300, 84, 'Play', () => Game.resume(), { main: true, sub, size: 32, pulse: true, icon: 'play', r: 22 });
     bt(1, 480, 334, 300, 56, `My Collection  ·  ${n} of ${EXHIBITS.length}`, () => Game.toCollection(), { size: 20, icon: 'grid' });
-    bt(2, 326, 404, 158, 58, Daily.done() ? 'Daily: done!' : 'Daily Puzzle', () => Game.playDaily(), { size: 18, icon: 'star' });
+    bt(2, 326, 404, 158, 58, Daily.done() ? 'Done for today' : 'Daily Puzzle', () => Game.playDaily(), { size: 18, icon: 'star' });
     bt(3, 480, 404, 140, 58, 'Extras', () => { Sfx.select(); this.panel = 'extras'; }, { size: 19, icon: 'book' });
     bt(4, 634, 404, 158, 58, 'Settings', () => this.openSettings(), { size: 19, icon: 'gear' });
     // one of Michael's own sayings, changing every few seconds
@@ -124,7 +123,6 @@ const Menu = {
       const qf = `italic 700 25px ${FONT.book}`, ql = wrap(g, q, 440, qf).slice(0, 2), y0 = 470 - (ql.length - 1) * 14;
       g.globalAlpha = qa; ql.forEach((ln, k) => { g.font = qf; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(0,0,0,.75)'; g.fillText(ln, 481, y0 + k * 28 + 2); g.fillStyle = '#ffffff'; g.fillText(ln, 480, y0 + k * 28); });
       text(g, '— Michael Pollack', 480, y0 + ql.length * 28 + 2, 15, UI.goldHi, 'center', 700); g.globalAlpha = 1; }
-    text(g, BUILD_ID, 12, VH - 10, 9, 'rgba(235,230,220,.28)', 'left', 500);
     if (this.panel === 'settings') this.drawSettings(g);
     else if (this.panel && Panels[this.panel]) Panels[this.panel](this, g);
   },
@@ -458,7 +456,7 @@ const Story = {
       g.restore();
     } else if (typing) {   // the narrator: a film subtitle across the bottom
       const font = `italic 600 25px ${FONT.book}`, lines = wrap(g, L.say, 720, font), y0 = VH - 92 - (lines.length - 1) * 16;
-      const sh = g.createLinearGradient(0, y0 - 60, 0, VH); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.75)'); g.fillStyle = sh; g.fillRect(0, y0 - 60, VW, VH - y0 + 60);
+      const sh = g.createLinearGradient(0, y0 - 60, 0, VH); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(0.35, 'rgba(6,4,3,.82)'); sh.addColorStop(1, 'rgba(6,4,3,.92)'); g.fillStyle = sh; g.fillRect(0, y0 - 60, VW, VH - y0 + 60);
       Theme.caption(g, lines, 480, y0, font, 25, Math.floor(this.chars));
       if (this.chars >= L.say.length) this.more(g, 480, VH - 22);
     }

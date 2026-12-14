@@ -17,6 +17,17 @@ const FACTS = [
   'Some pieces in the Pollack Advertising Museum date all the way back to the 1700s.',
 ];
 const factFor = b => FACTS[b.id % FACTS.length];
+// true, piece-by-piece notes worked out from the catalogue itself (title, M number, year): no invented history
+function pieceNotes(b) {
+  const all = BARANGERS, same = all.filter(x => x.y === b.y && x.id !== b.id), older = all.filter(x => x.y < b.y).length, newer = all.filter(x => x.y > b.y).length;
+  const set = all.filter(x => x.th === b.th).sort((p, q) => p.y - q.y || p.id - q.id), k = set.indexOf(b) + 1, out = [];
+  if (!older) out.push(`From ${b.y}, it’s one of the very oldest Barangers in the collection.`);
+  else if (!newer) out.push(`From ${b.y}, it’s one of the newest Barangers in the collection.`);
+  else if (same.length) out.push(`Made in ${b.y}, the same year as “${same[0].t}”${same.length > 1 ? ` and ${same.length - 1} more` : ''}.`);
+  else out.push(`Made in ${b.y}, the only Baranger in the collection from that year.`);
+  out.push(`It’s number ${k} of ${set.length} in its set, oldest first.`);
+  return out.join(' ');
+}
 
 // One piece per level: after each win Michael picks one of four silhouettes.
 const LEVEL_COUNT = 40;   // distinct level layouts; play continues past this (layouts repeat, harder) until every piece is collected

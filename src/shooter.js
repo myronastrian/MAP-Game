@@ -29,6 +29,14 @@ const SET_STYLE = [
   { tint: 'rgba(255,110,90,.13)', bpm: 92, lead: 'triangle', key: 3 },   // Americana & Old Times
 ];
 const setOf = n => n % SET_STYLE.length;
+const PW_TIPS = {
+  slow: 'Hourglass jewel: match it to slow the jewels right down.',
+  back: 'Arrow jewel: match it to push the jewels backwards.',
+  bomb: 'Burst jewel: match it to blow up the jewels around it.',
+  sparkle: 'Star jewel: match it to clear more jewels of its colour.',
+  paint: 'Paint jewel: match it to turn its neighbours the same colour.',
+  magnet: 'Magnet jewel: match it to pull jewels away from the end.',
+};
 const BR = 16, BD = 32;   // jewel radius / diameter (px)
 const SHAPES = ['oval', 'arch', 'heart', 'zigzag', 'square'];
 // every level is played in a real room of the museum (assets/mus/room0..7); odd rooms get a neon-sign track
@@ -76,7 +84,7 @@ const Puzzle = {
     this.meter = 0; this.meterShow = 0; this.starReady = false; this.ghosts = []; this.floater = null; this.floatT = 9 + Math.random() * 5; this.freezeT = 0; this.scorePulse = 0; this.swapAnim = 0;
     this.cur = this.pickColor(); this.next = this.pickColor();
     this.aim = { x: this.center.x, y: this.center.y - 200 }; this.aiming = false;
-    this.prizes = Collection.allDone() || (daily && Daily.done()) ? [] : Collection.offer(setOf(n)); this.ui = []; this.undo = null; this.undos = 3;
+    this.prizes = Collection.allDone() || (daily && Daily.done()) ? [] : Collection.offer(setOf(n)); this.ui = []; this.undo = null; this.undos = 3; this.pwTip = null;
     for (const e of this.prizes) Assets.img('assets/b/' + e.b.id + '.webp');
     this.positions();
     Sfx.tone(Sfx.now(), 0.4, { f: 196, f2: 392, type: 'triangle', gain: 0.04 });
@@ -246,6 +254,8 @@ const Puzzle = {
     if (pw === 'slow') { g.moveTo(x - 4, y - 5); g.lineTo(x + 4, y - 5); g.lineTo(x - 4, y + 5); g.lineTo(x + 4, y + 5); g.closePath(); g.stroke(); }
     else if (pw === 'back') { g.arc(x, y, 4.5, -0.3, Math.PI * 1.3); g.stroke(); g.beginPath(); g.moveTo(x + 4.4, y - 4); g.lineTo(x + 4.6, y + 0.5); g.lineTo(x + 0.5, y - 1); g.closePath(); g.fill(); }
     else if (pw === 'bomb') { for (let k = 0; k < 8; k++) { const a = k * TAU / 8; g.moveTo(x + Math.cos(a) * 2, y + Math.sin(a) * 2); g.lineTo(x + Math.cos(a) * 6, y + Math.sin(a) * 6); } g.stroke(); }
+    else if (pw === 'paint') { g.moveTo(x, y - 6); g.quadraticCurveTo(x + 6, y + 1, x, y + 5); g.quadraticCurveTo(x - 6, y + 1, x, y - 6); g.fill(); }
+    else if (pw === 'magnet') { g.lineWidth = 2.4; g.arc(x, y - 1, 4.5, Math.PI, 0, true); g.moveTo(x - 4.5, y - 1); g.lineTo(x - 4.5, y - 5); g.moveTo(x + 4.5, y - 1); g.lineTo(x + 4.5, y - 5); g.stroke(); }
     else star(g, x, y, 6);
   },
 
@@ -581,10 +591,10 @@ const Puzzle = {
     if ((this.state === 'play' || this.state === 'roll') && showGuide) {
       const G = this.guide(), col = JEWELS[this.cur].hi;
       g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = col;
-      const m0 = this.muzzle(); g.globalAlpha = 0.16; g.strokeStyle = col; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(m0.x, m0.y); g.lineTo(G.x, G.y); g.stroke();
-      G.pts.forEach((p, i) => { g.globalAlpha = Math.max(0.12, 0.7 - i * 0.008); g.beginPath(); g.arc(p[0], p[1], 2.6, 0, TAU); g.fill(); });
+      const m0 = this.muzzle(); g.globalAlpha = 0.26; g.strokeStyle = col; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.moveTo(m0.x, m0.y); g.lineTo(G.x, G.y); g.stroke();
+      G.pts.forEach((p, i) => { g.globalAlpha = Math.max(0.3, 0.95 - i * 0.008); g.beginPath(); g.arc(p[0], p[1], 3.6, 0, TAU); g.fill(); });
       g.restore();
-      if (G.hit) { g.strokeStyle = col; g.lineWidth = 2.5; g.globalAlpha = 0.6 + 0.3 * Math.sin(t * 8); g.beginPath(); g.arc(G.hit.x, G.hit.y, BR + 5, 0, TAU); g.stroke(); g.globalAlpha = 1; }
+      if (G.hit) { g.strokeStyle = '#fff6dc'; g.lineWidth = 3.5; g.globalAlpha = 0.7 + 0.3 * Math.sin(t * 8); g.beginPath(); g.arc(G.hit.x, G.hit.y, BR + 5 + Math.sin(t * 8) * 1.5, 0, TAU); g.stroke(); g.globalAlpha = 1; }
     }
     // the string of jewels (hidden inside the jewel box until they come out)
     for (const b of B) {
@@ -648,6 +658,7 @@ const Puzzle = {
         for (const s of [0, Math.PI]) { g.beginPath(); g.arc(c.x, c.y, 40, s + 0.5, s + 1.4); g.stroke(); const a = s + 1.4; g.beginPath(); g.moveTo(c.x + Math.cos(a) * 40, c.y + Math.sin(a) * 40); g.lineTo(c.x + Math.cos(a - 0.2) * 45, c.y + Math.sin(a - 0.2) * 45); g.moveTo(c.x + Math.cos(a) * 40, c.y + Math.sin(a) * 40); g.lineTo(c.x + Math.cos(a - 0.22) * 35, c.y + Math.sin(a - 0.22) * 35); g.stroke(); }
       }
     }
+    if (this.state === 'won') this.starGem(g, m.x, m.y, BR * 0.9, t);
     // effects
     for (const b of this.bolts) {
       const a = 1 - b.t / 0.35; g.save(); g.globalCompositeOperation = 'lighter'; g.strokeStyle = `rgba(255,245,200,${a})`; g.lineWidth = 2.5; g.beginPath(); g.moveTo(b.x0, b.y0);
@@ -678,8 +689,10 @@ const Puzzle = {
     g.restore();
     this.drawConfetti(g);
     if (this.state === 'won') {   // Michael cheers you on
-      const ma = clamp(this.stateT / 0.4, 0, 1); g.save(); g.globalAlpha = ma; g.translate((1 - ma) * -60, 0);
-      Michael.bust(g, 62, 474, 40, 48); Michael.bubble(g, 118, 452, 250, MICHAEL_CHEERS[this.lvl % MICHAEL_CHEERS.length], 104, 474, 19, false); g.restore();
+      const ma = clamp(this.stateT / 0.4, 0, 1), right = this.at(this.L)[0] < 480, msg = MICHAEL_CHEERS[this.lvl % MICHAEL_CHEERS.length]; g.save(); g.globalAlpha = ma; g.translate((1 - ma) * (right ? 60 : -60), 0);
+      if (right) { Michael.bust(g, VW - 62, 474, 40, 48); Michael.bubble(g, VW - 368, 452, 250, msg, VW - 104, 474, 19, false); }
+      else { Michael.bust(g, 62, 474, 40, 48); Michael.bubble(g, 118, 452, 250, msg, 104, 474, 19, false); }
+      g.restore();
     }
     if (this.flash > 0) { g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(${this.flashCol},${this.flash * 0.3})`; g.fillRect(0, 0, VW, VH); g.restore(); }
     this.drawHeader(g);
@@ -699,8 +712,15 @@ const Puzzle = {
       g.fillStyle = 'rgba(18,14,11,.86)'; Theme.rr(g, 400, 76, 160, 26, 13); g.fill(); g.strokeStyle = UI.line; g.lineWidth = 1; g.stroke(); g.fillStyle = fr ? '#ffd56e' : POWERS[this.backT > 0 ? 'back' : 'slow'].col; roundRect(g, 412, 96, 136 * frac, 2.5, 1.25); g.fill();
       text(g, lbl, 480, 87, 12.5, UI.text, 'center', 600);
     }
-    if (this.state === 'play' && this.undos > 0 && this.undo) { const ok = this.canUndo(); Theme.button(this.ui, g, 78, 500, 128, 52, `Undo (${this.undos})`, () => this.doUndo(), { icon: 'restart', size: 18, alpha: ok ? 1 : 0.35, t: this.t }); if (!ok) this.ui.pop(); }
-    if (this.firstShot && this.lvl === 0 && this.state !== 'lost') this.banner(g, IS_TOUCH || Input.lastDevice === 'touch' ? 'Tap where you want the jewel to go.  Match 3 of a kind!' : 'Click where you want the jewel to go.  Match 3 of a kind!', 500);
+    if (this.state === 'play' && this.undos > 0 && this.undo && this.canUndo()) {   // undo sits right beside the launcher, away from the track
+      const ux = this.center.x + 84, uy = this.center.y + 34; Theme.roundButton(this.ui, g, ux, uy, 22, 'restart', () => this.doUndo());
+      g.fillStyle = UI.gold; g.beginPath(); g.arc(ux + 16, uy - 16, 9, 0, TAU); g.fill(); text(g, String(this.undos), ux + 16, uy - 15.5, 12.5, '#241505', 'center', 800);
+      text(g, 'Undo', ux, uy + 34, 13.5, '#ffffff', 'center', 700);
+    }
+    if (this.state === 'play' && !this.pwTip) { Save.data.seenPw = Save.data.seenPw || {}; const nb = this.balls.find(b => b.pw && b.s > 40 && !Save.data.seenPw[b.pw]); if (nb) { this.pwTip = { pw: nb.pw, t: 0, b: nb }; Save.data.seenPw[nb.pw] = 1; Save.write(); } }
+    if (this.pwTip && !this.firstShot) { this.pwTip.t += 1 / 60; if (this.pwTip.t > 5 || this.state !== 'play') this.pwTip = null; }
+    if (this.pwTip && !this.firstShot) { const P = this.pwTip, B = P.b; if (this.balls.includes(B)) { g.save(); g.strokeStyle = '#fff1c0'; g.lineWidth = 3; g.globalAlpha = 0.6 + 0.4 * Math.sin(t * 7); g.beginPath(); g.arc(B.x, B.y, BR + 9, 0, TAU); g.stroke(); g.restore(); } this.banner(g, PW_TIPS[P.pw], 600); }
+    else if (this.firstShot && this.lvl === 0 && this.state !== 'lost') this.banner(g, IS_TOUCH || Input.lastDevice === 'touch' ? 'Tap where you want the jewel to go.  Match 3 of a kind!' : 'Click where you want the jewel to go.  Match 3 of a kind!', 500);
     else if (this.starReady && !Save.data.tipStar && this.state === 'play') this.banner(g, 'Showtime! Your next shot is a magic star. Fire it into the jewels!', 580)
     else if (this.floater && !this.floater.got && !Save.data.tipTreasure && this.state === 'play') this.banner(g, 'Hit the floating treasure with a jewel to stop time!', 480)
     else if (this.stateT < 3 && this.state === 'play' && this.tries > 0) this.banner(g, 'A little slower this time. You’ve got this!', 360);
@@ -731,7 +751,7 @@ const Puzzle = {
     g.globalCompositeOperation = 'lighter'; glint(g, w * 0.35, top + 2, 4 + 3 * Math.sin(t * 6), 0.9);
     g.restore();
   },
-  banner(g, msg, w) { const y = this.center.y > 400 ? 106 : 514; g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 16; g.shadowOffsetY = 4; g.fillStyle = 'rgba(18,14,11,.9)'; Theme.rr(g, 480 - w / 2, y - 18, w, 36, 18); g.fill(); g.restore(); g.strokeStyle = 'rgba(242,196,90,.45)'; g.lineWidth = 1; Theme.rr(g, 480 - w / 2 + 0.5, y - 17.5, w - 1, 35, 17.5); g.stroke(); text(g, msg, 480, y + 0.5, 14.5, UI.text, 'center', 600); },
+  banner(g, msg, w) { g.font = `600 14.5px ${FONT.ui}`; w = Math.min(w, g.measureText(msg).width + 44); const y = this.shape === 'zigzag' ? 219 : this.shape === 'arch' ? 524 : this.center.y > 400 ? 106 : 514; g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 16; g.shadowOffsetY = 4; g.fillStyle = 'rgba(18,14,11,.9)'; Theme.rr(g, 480 - w / 2, y - 18, w, 36, 18); g.fill(); g.restore(); g.strokeStyle = 'rgba(242,196,90,.45)'; g.lineWidth = 1; Theme.rr(g, 480 - w / 2 + 0.5, y - 17.5, w - 1, 35, 17.5); g.stroke(); text(g, msg, 480, y + 0.5, 14.5, UI.text, 'center', 600); },
   drawHeader(g) {
     // a frosted-glass bar at the top centre: level, score, and the four pieces this level can win
     const n = this.prizes.length, w = 214 + n * 46, x0 = 480 - w / 2, y0 = 12, h = 52;
@@ -745,8 +765,8 @@ const Puzzle = {
     g.fillStyle = UI.line; if (n) g.fillRect(x0 + 188, y0 + 11, 1, h - 22);
     this.prizes.forEach((e, k) => {
       const cx = x0 + 222 + k * 46;
-      g.fillStyle = 'rgba(255,255,255,.06)'; Theme.rr(g, cx - 20, y0 + 8, 40, h - 16, 8); g.fill();
-      g.strokeStyle = 'rgba(242,196,90,.28)'; g.lineWidth = 1; Theme.rr(g, cx - 19.5, y0 + 8.5, 39, h - 17, 8); g.stroke();
+      { const tg = g.createRadialGradient(cx, y0 + 24, 2, cx, y0 + 26, 26); tg.addColorStop(0, 'rgba(255,214,150,.75)'); tg.addColorStop(1, 'rgba(150,100,45,.35)'); g.fillStyle = tg; Theme.rr(g, cx - 20, y0 + 8, 40, h - 16, 8); g.fill(); }
+      g.strokeStyle = 'rgba(255,214,130,.7)'; g.lineWidth = 1; Theme.rr(g, cx - 19.5, y0 + 8.5, 39, h - 17, 8); g.stroke();
       drawPiece(g, e, cx, y0 + h - 11, 32, 30, true);
     });
   },

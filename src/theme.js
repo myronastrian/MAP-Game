@@ -172,6 +172,7 @@ const Theme = {
       case 'wrench': g.beginPath(); g.arc(4, -4, 5, 0, TAU); g.stroke(); P([[0.5, -0.5], [-8, 8]]); g.lineWidth = 3.4; g.stroke(); break;
       case 'star': star(g, 0, 0, 9); break;
       case 'film': this.rr(g, -9, -7, 18, 14, 3); g.stroke(); P([[-2.5, -3.5], [4, 0], [-2.5, 3.5]], true); g.fill(); break;
+      case 'pause': g.fillRect(-6, -7, 4, 14); g.fillRect(2, -7, 4, 14); break;
       case 'restart': g.beginPath(); g.arc(0, 0, 7, -2.4, 1.9); g.stroke(); P([[-6.6, -9], [-5.4, -4], [-0.6, -5.6]]); g.stroke(); break;
     }
     g.restore();

@@ -159,7 +159,11 @@ const Game = {
   // ---------- render ----------
   render() {
     const g = this.g, c = this.canvas;
-    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = INK; g.fillRect(0, 0, c.width, c.height);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#0a0806'; g.fillRect(0, 0, c.width, c.height);
+    {   // the wide iPhone edges: the painted hall, softly blurred and dimmed, instead of empty bars
+      const bw = this.ox * this.dpr, bh = this.oy * this.dpr, ew = (this.rot ? c.height : c.width), eh = (this.rot ? c.width : c.height);
+      if ((bw > 2 || bh > 2) && Assets.img('assets/art/menu.webp')) { g.save(); if (this.rot) { g.translate(0, c.height); g.rotate(-Math.PI / 2); } g.globalAlpha = 0.55; g.drawImage(Photo.backdrop(0, 0.6, 3), -ew * 0.1, -eh * 0.1, ew * 1.2, eh * 1.2); g.restore(); }
+    }
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     if (this.rot) { g.translate(0, this.vh); g.rotate(-Math.PI / 2); }
     g.translate(this.ox, this.oy); g.scale(this.scale, this.scale);

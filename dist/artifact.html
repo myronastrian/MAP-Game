@@ -1,8 +1,8 @@
 <title>Pollack’s Treasure Hunt</title>
 <style>
-html,body{margin:0;height:100%;background:#080c18;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0a0806;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 canvas#game{display:block;position:fixed;inset:0;touch-action:none}
-#rotate{display:none;position:fixed;inset:0;background:#080c18;color:#f3ead5;font:600 22px system-ui,sans-serif;align-items:center;justify-content:center;flex-direction:column;gap:18px;text-align:center;padding:24px}
+#rotate{display:none;position:fixed;inset:0;background:#0a0806;color:#f3ead5;font:600 22px system-ui,sans-serif;align-items:center;justify-content:center;flex-direction:column;gap:18px;text-align:center;padding:24px}
 #rotate .ph{width:46px;height:78px;border:4px solid #d9b25a;border-radius:10px;animation:rot 2.2s ease-in-out infinite}
 @keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
 </style>
@@ -10,7 +10,7 @@ canvas#game{display:block;position:fixed;inset:0;touch-action:none}
 <script>
 // Pollack’s Treasure Hunt — core: constants, helpers, input (gamepad + keyboard + touch), save.
 'use strict';
-const BUILD_ID = 'OR-1214-0630';
+const BUILD_ID = 'OR-1214-1656';
 const VW = 960, VH = 540;            // logical view, 16:9 like a 1080p handheld
 const PX = 48;                       // pixels per metre (horizontal)
 const DEPTH = 0.78;                 // floor foreshortening
@@ -663,7 +663,9 @@ const Decor = {
   spot(g, cx, y, w, a = 1) {
     g.save(); g.globalCompositeOperation = 'lighter';
     const cone = g.createLinearGradient(0, 0, 0, y); cone.addColorStop(0, `rgba(255,232,190,${0.07 * a})`); cone.addColorStop(1, `rgba(255,232,190,${0.02 * a})`);
-    g.fillStyle = cone; g.beginPath(); g.moveTo(cx - 24, 0); g.lineTo(cx + 24, 0); g.lineTo(cx + w * 0.62, y); g.lineTo(cx - w * 0.62, y); g.closePath(); g.fill();
+    g.fillStyle = cone;   // feathered: several narrowing cones stacked, so the beam has soft edges
+    for (let k = 0; k < 5; k++) { const f = 0.62 * (1 - k * 0.13), tw = 24 * (1 - k * 0.15); g.globalAlpha = 0.28; g.beginPath(); g.moveTo(cx - tw, 0); g.lineTo(cx + tw, 0); g.lineTo(cx + w * f, y); g.lineTo(cx - w * f, y); g.closePath(); g.fill(); }
+    g.globalAlpha = 1;
     const pool = g.createRadialGradient(cx, y - 60, 10, cx, y - 40, w * 0.75); pool.addColorStop(0, `rgba(255,222,170,${0.2 * a})`); pool.addColorStop(1, 'rgba(255,222,170,0)'); g.fillStyle = pool; g.fillRect(cx - w, y - w, w * 2, w * 1.6);
     g.restore();
   },
@@ -1010,6 +1012,7 @@ const Theme = {
       case 'wrench': g.beginPath(); g.arc(4, -4, 5, 0, TAU); g.stroke(); P([[0.5, -0.5], [-8, 8]]); g.lineWidth = 3.4; g.stroke(); break;
       case 'star': star(g, 0, 0, 9); break;
       case 'film': this.rr(g, -9, -7, 18, 14, 3); g.stroke(); P([[-2.5, -3.5], [4, 0], [-2.5, 3.5]], true); g.fill(); break;
+      case 'pause': g.fillRect(-6, -7, 4, 14); g.fillRect(2, -7, 4, 14); break;
       case 'restart': g.beginPath(); g.arc(0, 0, 7, -2.4, 1.9); g.stroke(); P([[-6.6, -9], [-5.4, -4], [-0.6, -5.6]]); g.stroke(); break;
     }
     g.restore();
@@ -1195,6 +1198,17 @@ const FACTS = [
   'Some pieces in the Pollack Advertising Museum date all the way back to the 1700s.',
 ];
 const factFor = b => FACTS[b.id % FACTS.length];
+// true, piece-by-piece notes worked out from the catalogue itself (title, M number, year): no invented history
+function pieceNotes(b) {
+  const all = BARANGERS, same = all.filter(x => x.y === b.y && x.id !== b.id), older = all.filter(x => x.y < b.y).length, newer = all.filter(x => x.y > b.y).length;
+  const set = all.filter(x => x.th === b.th).sort((p, q) => p.y - q.y || p.id - q.id), k = set.indexOf(b) + 1, out = [];
+  if (!older) out.push(`From ${b.y}, it’s one of the very oldest Barangers in the collection.`);
+  else if (!newer) out.push(`From ${b.y}, it’s one of the newest Barangers in the collection.`);
+  else if (same.length) out.push(`Made in ${b.y}, the same year as “${same[0].t}”${same.length > 1 ? ` and ${same.length - 1} more` : ''}.`);
+  else out.push(`Made in ${b.y}, the only Baranger in the collection from that year.`);
+  out.push(`It’s number ${k} of ${set.length} in its set, oldest first.`);
+  return out.join(' ');
+}
 
 // One piece per level: after each win Michael picks one of four silhouettes.
 const LEVEL_COUNT = 40;   // distinct level layouts; play continues past this (layouts repeat, harder) until every piece is collected
@@ -1316,7 +1330,7 @@ const CaseyFix = {
   },
   leave() { Sfx.glassClose(); Save.write(); },
   // ---------- layout ----------
-  box() { const im = Assets.img('assets/hd/' + FIX_ID + '.webp'), asp = im ? im.width / im.height : 524 / 444, w = 460, h = w / asp; return { x: 330 - w / 2, y: 418 - h, w, h }; },
+  box() { const im = Assets.img('assets/hd/' + FIX_ID + '.webp'), asp = im ? im.width / im.height : 524 / 444, w = 400, h = w / asp; return { x: 320 - w / 2, y: 420 - h, w, h }; },
   wheelSpot(i) { const P = ANIMS[FIX_ID].parts[i], B = this.box(); return { x: B.x + P.cx * B.w, y: B.y + P.cy * B.h, r: P.r * B.w }; },
   trayPos(item, i = 0) { return item === 'wheel' ? { x: 745 + i * 110, y: 300 } : item === 'oil' ? { x: 800, y: 300 } : { x: 800, y: 300 }; },
   oilSpot() { const a = this.wheelSpot(0), b = this.wheelSpot(1); return { x: (a.x + b.x) / 2, y: a.y - 4 }; },
@@ -1449,8 +1463,8 @@ const CaseyFix = {
     // the workbench: walnut with a green felt mat
     const wb = g.createLinearGradient(0, 410, 0, VH); wb.addColorStop(0, '#5a3418'); wb.addColorStop(1, '#2a160a'); g.fillStyle = wb; g.fillRect(0, 410, VW, VH - 410);
     g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 410, VW, 4);
-    g.fillStyle = '#1d4a33'; roundRect(g, 80, 418, 500, 60, 10); g.fill(); g.strokeStyle = 'rgba(240,200,110,.35)'; g.lineWidth = 1; roundRect(g, 86, 422, 488, 52, 8); g.stroke();
-    Decor.spot(g, 330, 418, 340, 0.75);
+    { const mt = g.createLinearGradient(0, 418, 0, 478); mt.addColorStop(0, '#3b2516'); mt.addColorStop(1, '#1f130b'); g.fillStyle = mt; roundRect(g, 80, 418, 480, 60, 10); g.fill(); g.strokeStyle = 'rgba(240,200,110,.45)'; g.lineWidth = 1; g.setLineDash([5, 4]); roundRect(g, 87, 424, 466, 48, 7); g.stroke(); g.setLineDash([]); }
+    Decor.spot(g, 320, 418, 340, 0.75);
     // the piece
     if (this.alive > 0 && Anim.draw(g, { id: FIX_ID }, B.x, B.y, B.w, B.h, this.alive)) { /* running! */ }
     else if (im) {
@@ -1485,8 +1499,8 @@ const CaseyFix = {
     if (s && (s.key === 'wheels' || s.key === 'oil')) {
       g.fillStyle = 'rgba(0,0,0,.45)'; roundRect(g, 664, 214, 272, 176, 14); g.fill();
       g.fillStyle = goldFill(g, 210, 386); roundRect(g, 660, 210, 272, 176, 14); g.fill();
-      g.fillStyle = '#1d4a33'; roundRect(g, 665, 215, 262, 166, 11); g.fill();
-      text(g, 'TOOL TRAY', 796, 234, 12, 'rgba(240,207,115,.9)', 'center', 800);
+      { const tv = g.createLinearGradient(0, 215, 0, 381); tv.addColorStop(0, '#4a1420'); tv.addColorStop(1, '#22070d'); g.fillStyle = tv; roundRect(g, 665, 215, 262, 166, 11); g.fill(); }
+      text(g, 'Tool tray', 796, 236, 15, UI.goldHi, 'center', 700);
       for (const it of this.items()) {
         const D = this.drag && this.drag.it && this.drag.it.kind === it.kind && this.drag.it.i === it.i ? this.drag : null, x = D ? D.x : it.x, y = D ? D.y : it.y, bob = D ? 0 : Math.sin(t * 3 + it.i) * 3;
         if (it.kind === 'wheel') this.wheelImg(g, x, y + bob, D ? 34 : 40, t * 0.3); else this.oilCan(g, x, y + bob, D ? -0.3 : 0, 1.1);
@@ -1515,11 +1529,11 @@ const CaseyFix = {
     g.save(); g.globalCompositeOperation = 'lighter'; for (const sp of this.sparks) glint(g, sp.x, sp.y, 2 + 3 * (1 - sp.t / sp.life), 1 - sp.t / sp.life); g.restore();
     // the instruction ribbon and step pips
     if (s) {
-      Theme.panel(g, 480 - 240, 16, 480, 76, { r: 18 });
-      Theme.kicker(g, `STEP ${this.step + 1} OF 4`, 480, 34, 10, UI.gold, 'center', 2.6);
-      text(g, s.title, 480, 56, 22, UI.text, 'center', 700, 'display');
-      text(g, s.tip, 480, 78, 13, UI.dim, 'center', 500);
-      for (let k = 0; k < 4; k++) { g.fillStyle = k < this.step ? '#f0cf73' : k === this.step ? `rgba(255,236,170,${0.6 + 0.4 * Math.sin(t * 5)})` : 'rgba(255,255,255,.25)'; g.beginPath(); g.arc(456 + k * 16, 110, 4.5, 0, TAU); g.fill(); }
+      Theme.panel(g, 656, 76, 280, 118, { r: 18 });
+      text(g, `Step ${this.step + 1} of 4`, 796, 100, 15, UI.goldHi, 'center', 700);
+      text(g, s.title, 796, 128, 22, UI.text, 'center', 700, 'display');
+      for (const [k, ln] of wrap(g, s.tip, 250, `500 15px ${FONT.ui}`).slice(0, 2).entries()) text(g, ln, 796, 156 + k * 19, 15, 'rgba(245,241,234,.85)', 'center', 500);
+      for (let k = 0; k < 4; k++) { g.fillStyle = k < this.step ? '#f0cf73' : k === this.step ? `rgba(255,236,170,${0.6 + 0.4 * Math.sin(t * 5)})` : 'rgba(255,255,255,.25)'; g.beginPath(); g.arc(772 + k * 16, 202, 4.5, 0, TAU); g.fill(); }
       if (s.key === 'wind') { for (let k = 0; k < 4; k++) { const on = k < this.turns; g.fillStyle = on ? '#f0cf73' : 'rgba(0,0,0,.4)'; g.beginPath(); g.arc(760 + k * 34, 300, 12, 0, TAU); g.fill(); g.strokeStyle = goldFill(g, 288, 312); g.lineWidth = 2; g.stroke(); text(g, String(k + 1), 760 + k * 34, 301, 12, on ? '#3a2108' : '#fbefd3', 'center', 800); } text(g, 'Turns', 811, 270, 14, '#fbefd3', 'center', 700); }
     } else {   // it runs!
       const a = clamp(this.alive / 0.6, 0, 1); g.save(); g.globalAlpha = a;
@@ -1635,7 +1649,7 @@ const Show = {
     const b = ex.b, x = 650, y = 72, w = 288, h = 404, cx = x + w / 2, a = Theme.ease.out(this.t / 0.45);
     g.save(); g.globalAlpha = a; g.translate((1 - a) * 24, 0);
     Theme.panel(g, x, y, w, h, { r: 20 });
-    Theme.pill(g, cx, y + 30, THEMES[b.th].toUpperCase(), { size: 9.5, track: 2 });
+    Theme.pill(g, cx, y + 30, THEMES[b.th], { size: 13 });
     const lines = wrap(g, b.t, w - 44, `700 25px ${FONT.display}`).slice(0, 3);
     lines.forEach((ln, k) => text(g, ln, cx, y + 70 + k * 29, 25, UI.text, 'center', 700, 'display'));
     let yy = y + 70 + lines.length * 29;
@@ -1647,13 +1661,10 @@ const Show = {
     const q = '\u201c' + Michael.quote(b.id) + '\u201d', qf = 'italic 600 15.5px "Cormorant Garamond", Georgia, serif', fl = wrap(g, q, w - 90, qf);
     fl.slice(0, 4).forEach((ln, k) => { g.font = qf; g.fillStyle = 'rgba(245,241,234,.94)'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(ln, x + 68, yy + 31 + k * 18); });
     text(g, '\u2014 Michael Pollack', x + 68, yy + 35 + Math.min(4, fl.length) * 18, 13, UI.dim, 'left', 600);
-    { const py0 = y + h - 108; let by = yy + 66 + Math.min(4, fl.length) * 18;
+    { const py0 = y + h - 74; let by = yy + 66 + Math.min(4, fl.length) * 18;
       g.fillStyle = UI.line; g.fillRect(x + 22, by - 16, w - 44, 1);
-      for (const ln of wrap(g, BLURBS[b.th] || '', w - 44, `500 14px ${FONT.ui}`)) { if (by > py0) break; text(g, ln, x + 22, by, 14, 'rgba(245,241,234,.82)', 'left', 500); by += 19; } }
+      for (const ln of wrap(g, pieceNotes(b), w - 44, `500 14.5px ${FONT.ui}`)) { if (by > py0 + 6) break; text(g, ln, x + 22, by, 14.5, 'rgba(245,241,234,.9)', 'left', 500); by += 19; } }
     // collection progress
-    const py = y + h - 92, n = Collection.count(), N = Hub.list.length;
-    text(g, 'Collection', x + 22, py, 14, UI.dim, 'left', 600); text(g, `${n} / ${N}`, x + w - 22, py, 14, UI.text, 'right', 700);
-    g.fillStyle = 'rgba(255,255,255,.1)'; Theme.rr(g, x + 22, py + 11, w - 44, 4, 2); g.fill(); g.fillStyle = UI.gold; Theme.rr(g, x + 22, py + 11, Math.max(4, (w - 44) * n / N), 4, 2); g.fill();
     g.restore();
     Theme.button(this.ui, g, x + 76, y + h - 40, 120, 44, 'Prev', () => this.go(-1), { icon: 'left', size: 15 });
     Theme.button(this.ui, g, x + w - 76, y + h - 40, 120, 44, 'Next', () => this.go(1), { icon: 'right', iconAfter: true, size: 15 });
@@ -1706,6 +1717,14 @@ const SET_STYLE = [
   { tint: 'rgba(255,110,90,.13)', bpm: 92, lead: 'triangle', key: 3 },   // Americana & Old Times
 ];
 const setOf = n => n % SET_STYLE.length;
+const PW_TIPS = {
+  slow: 'Hourglass jewel: match it to slow the jewels right down.',
+  back: 'Arrow jewel: match it to push the jewels backwards.',
+  bomb: 'Burst jewel: match it to blow up the jewels around it.',
+  sparkle: 'Star jewel: match it to clear more jewels of its colour.',
+  paint: 'Paint jewel: match it to turn its neighbours the same colour.',
+  magnet: 'Magnet jewel: match it to pull jewels away from the end.',
+};
 const BR = 16, BD = 32;   // jewel radius / diameter (px)
 const SHAPES = ['oval', 'arch', 'heart', 'zigzag', 'square'];
 // every level is played in a real room of the museum (assets/mus/room0..7); odd rooms get a neon-sign track
@@ -1753,7 +1772,7 @@ const Puzzle = {
     this.meter = 0; this.meterShow = 0; this.starReady = false; this.ghosts = []; this.floater = null; this.floatT = 9 + Math.random() * 5; this.freezeT = 0; this.scorePulse = 0; this.swapAnim = 0;
     this.cur = this.pickColor(); this.next = this.pickColor();
     this.aim = { x: this.center.x, y: this.center.y - 200 }; this.aiming = false;
-    this.prizes = Collection.allDone() || (daily && Daily.done()) ? [] : Collection.offer(setOf(n)); this.ui = []; this.undo = null; this.undos = 3;
+    this.prizes = Collection.allDone() || (daily && Daily.done()) ? [] : Collection.offer(setOf(n)); this.ui = []; this.undo = null; this.undos = 3; this.pwTip = null;
     for (const e of this.prizes) Assets.img('assets/b/' + e.b.id + '.webp');
     this.positions();
     Sfx.tone(Sfx.now(), 0.4, { f: 196, f2: 392, type: 'triangle', gain: 0.04 });
@@ -1923,6 +1942,8 @@ const Puzzle = {
     if (pw === 'slow') { g.moveTo(x - 4, y - 5); g.lineTo(x + 4, y - 5); g.lineTo(x - 4, y + 5); g.lineTo(x + 4, y + 5); g.closePath(); g.stroke(); }
     else if (pw === 'back') { g.arc(x, y, 4.5, -0.3, Math.PI * 1.3); g.stroke(); g.beginPath(); g.moveTo(x + 4.4, y - 4); g.lineTo(x + 4.6, y + 0.5); g.lineTo(x + 0.5, y - 1); g.closePath(); g.fill(); }
     else if (pw === 'bomb') { for (let k = 0; k < 8; k++) { const a = k * TAU / 8; g.moveTo(x + Math.cos(a) * 2, y + Math.sin(a) * 2); g.lineTo(x + Math.cos(a) * 6, y + Math.sin(a) * 6); } g.stroke(); }
+    else if (pw === 'paint') { g.moveTo(x, y - 6); g.quadraticCurveTo(x + 6, y + 1, x, y + 5); g.quadraticCurveTo(x - 6, y + 1, x, y - 6); g.fill(); }
+    else if (pw === 'magnet') { g.lineWidth = 2.4; g.arc(x, y - 1, 4.5, Math.PI, 0, true); g.moveTo(x - 4.5, y - 1); g.lineTo(x - 4.5, y - 5); g.moveTo(x + 4.5, y - 1); g.lineTo(x + 4.5, y - 5); g.stroke(); }
     else star(g, x, y, 6);
   },
 
@@ -2258,10 +2279,10 @@ const Puzzle = {
     if ((this.state === 'play' || this.state === 'roll') && showGuide) {
       const G = this.guide(), col = JEWELS[this.cur].hi;
       g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = col;
-      const m0 = this.muzzle(); g.globalAlpha = 0.16; g.strokeStyle = col; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(m0.x, m0.y); g.lineTo(G.x, G.y); g.stroke();
-      G.pts.forEach((p, i) => { g.globalAlpha = Math.max(0.12, 0.7 - i * 0.008); g.beginPath(); g.arc(p[0], p[1], 2.6, 0, TAU); g.fill(); });
+      const m0 = this.muzzle(); g.globalAlpha = 0.26; g.strokeStyle = col; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.moveTo(m0.x, m0.y); g.lineTo(G.x, G.y); g.stroke();
+      G.pts.forEach((p, i) => { g.globalAlpha = Math.max(0.3, 0.95 - i * 0.008); g.beginPath(); g.arc(p[0], p[1], 3.6, 0, TAU); g.fill(); });
       g.restore();
-      if (G.hit) { g.strokeStyle = col; g.lineWidth = 2.5; g.globalAlpha = 0.6 + 0.3 * Math.sin(t * 8); g.beginPath(); g.arc(G.hit.x, G.hit.y, BR + 5, 0, TAU); g.stroke(); g.globalAlpha = 1; }
+      if (G.hit) { g.strokeStyle = '#fff6dc'; g.lineWidth = 3.5; g.globalAlpha = 0.7 + 0.3 * Math.sin(t * 8); g.beginPath(); g.arc(G.hit.x, G.hit.y, BR + 5 + Math.sin(t * 8) * 1.5, 0, TAU); g.stroke(); g.globalAlpha = 1; }
     }
     // the string of jewels (hidden inside the jewel box until they come out)
     for (const b of B) {
@@ -2325,6 +2346,7 @@ const Puzzle = {
         for (const s of [0, Math.PI]) { g.beginPath(); g.arc(c.x, c.y, 40, s + 0.5, s + 1.4); g.stroke(); const a = s + 1.4; g.beginPath(); g.moveTo(c.x + Math.cos(a) * 40, c.y + Math.sin(a) * 40); g.lineTo(c.x + Math.cos(a - 0.2) * 45, c.y + Math.sin(a - 0.2) * 45); g.moveTo(c.x + Math.cos(a) * 40, c.y + Math.sin(a) * 40); g.lineTo(c.x + Math.cos(a - 0.22) * 35, c.y + Math.sin(a - 0.22) * 35); g.stroke(); }
       }
     }
+    if (this.state === 'won') this.starGem(g, m.x, m.y, BR * 0.9, t);
     // effects
     for (const b of this.bolts) {
       const a = 1 - b.t / 0.35; g.save(); g.globalCompositeOperation = 'lighter'; g.strokeStyle = `rgba(255,245,200,${a})`; g.lineWidth = 2.5; g.beginPath(); g.moveTo(b.x0, b.y0);
@@ -2355,8 +2377,10 @@ const Puzzle = {
     g.restore();
     this.drawConfetti(g);
     if (this.state === 'won') {   // Michael cheers you on
-      const ma = clamp(this.stateT / 0.4, 0, 1); g.save(); g.globalAlpha = ma; g.translate((1 - ma) * -60, 0);
-      Michael.bust(g, 62, 474, 40, 48); Michael.bubble(g, 118, 452, 250, MICHAEL_CHEERS[this.lvl % MICHAEL_CHEERS.length], 104, 474, 19, false); g.restore();
+      const ma = clamp(this.stateT / 0.4, 0, 1), right = this.at(this.L)[0] < 480, msg = MICHAEL_CHEERS[this.lvl % MICHAEL_CHEERS.length]; g.save(); g.globalAlpha = ma; g.translate((1 - ma) * (right ? 60 : -60), 0);
+      if (right) { Michael.bust(g, VW - 62, 474, 40, 48); Michael.bubble(g, VW - 368, 452, 250, msg, VW - 104, 474, 19, false); }
+      else { Michael.bust(g, 62, 474, 40, 48); Michael.bubble(g, 118, 452, 250, msg, 104, 474, 19, false); }
+      g.restore();
     }
     if (this.flash > 0) { g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(${this.flashCol},${this.flash * 0.3})`; g.fillRect(0, 0, VW, VH); g.restore(); }
     this.drawHeader(g);
@@ -2376,8 +2400,15 @@ const Puzzle = {
       g.fillStyle = 'rgba(18,14,11,.86)'; Theme.rr(g, 400, 76, 160, 26, 13); g.fill(); g.strokeStyle = UI.line; g.lineWidth = 1; g.stroke(); g.fillStyle = fr ? '#ffd56e' : POWERS[this.backT > 0 ? 'back' : 'slow'].col; roundRect(g, 412, 96, 136 * frac, 2.5, 1.25); g.fill();
       text(g, lbl, 480, 87, 12.5, UI.text, 'center', 600);
     }
-    if (this.state === 'play' && this.undos > 0 && this.undo) { const ok = this.canUndo(); Theme.button(this.ui, g, 78, 500, 128, 52, `Undo (${this.undos})`, () => this.doUndo(), { icon: 'restart', size: 18, alpha: ok ? 1 : 0.35, t: this.t }); if (!ok) this.ui.pop(); }
-    if (this.firstShot && this.lvl === 0 && this.state !== 'lost') this.banner(g, IS_TOUCH || Input.lastDevice === 'touch' ? 'Tap where you want the jewel to go.  Match 3 of a kind!' : 'Click where you want the jewel to go.  Match 3 of a kind!', 500);
+    if (this.state === 'play' && this.undos > 0 && this.undo && this.canUndo()) {   // undo sits right beside the launcher, away from the track
+      const ux = this.center.x + 84, uy = this.center.y + 34; Theme.roundButton(this.ui, g, ux, uy, 22, 'restart', () => this.doUndo());
+      g.fillStyle = UI.gold; g.beginPath(); g.arc(ux + 16, uy - 16, 9, 0, TAU); g.fill(); text(g, String(this.undos), ux + 16, uy - 15.5, 12.5, '#241505', 'center', 800);
+      text(g, 'Undo', ux, uy + 34, 13.5, '#ffffff', 'center', 700);
+    }
+    if (this.state === 'play' && !this.pwTip) { Save.data.seenPw = Save.data.seenPw || {}; const nb = this.balls.find(b => b.pw && b.s > 40 && !Save.data.seenPw[b.pw]); if (nb) { this.pwTip = { pw: nb.pw, t: 0, b: nb }; Save.data.seenPw[nb.pw] = 1; Save.write(); } }
+    if (this.pwTip && !this.firstShot) { this.pwTip.t += 1 / 60; if (this.pwTip.t > 5 || this.state !== 'play') this.pwTip = null; }
+    if (this.pwTip && !this.firstShot) { const P = this.pwTip, B = P.b; if (this.balls.includes(B)) { g.save(); g.strokeStyle = '#fff1c0'; g.lineWidth = 3; g.globalAlpha = 0.6 + 0.4 * Math.sin(t * 7); g.beginPath(); g.arc(B.x, B.y, BR + 9, 0, TAU); g.stroke(); g.restore(); } this.banner(g, PW_TIPS[P.pw], 600); }
+    else if (this.firstShot && this.lvl === 0 && this.state !== 'lost') this.banner(g, IS_TOUCH || Input.lastDevice === 'touch' ? 'Tap where you want the jewel to go.  Match 3 of a kind!' : 'Click where you want the jewel to go.  Match 3 of a kind!', 500);
     else if (this.starReady && !Save.data.tipStar && this.state === 'play') this.banner(g, 'Showtime! Your next shot is a magic star. Fire it into the jewels!', 580)
     else if (this.floater && !this.floater.got && !Save.data.tipTreasure && this.state === 'play') this.banner(g, 'Hit the floating treasure with a jewel to stop time!', 480)
     else if (this.stateT < 3 && this.state === 'play' && this.tries > 0) this.banner(g, 'A little slower this time. You’ve got this!', 360);
@@ -2408,7 +2439,7 @@ const Puzzle = {
     g.globalCompositeOperation = 'lighter'; glint(g, w * 0.35, top + 2, 4 + 3 * Math.sin(t * 6), 0.9);
     g.restore();
   },
-  banner(g, msg, w) { const y = this.center.y > 400 ? 106 : 514; g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 16; g.shadowOffsetY = 4; g.fillStyle = 'rgba(18,14,11,.9)'; Theme.rr(g, 480 - w / 2, y - 18, w, 36, 18); g.fill(); g.restore(); g.strokeStyle = 'rgba(242,196,90,.45)'; g.lineWidth = 1; Theme.rr(g, 480 - w / 2 + 0.5, y - 17.5, w - 1, 35, 17.5); g.stroke(); text(g, msg, 480, y + 0.5, 14.5, UI.text, 'center', 600); },
+  banner(g, msg, w) { g.font = `600 14.5px ${FONT.ui}`; w = Math.min(w, g.measureText(msg).width + 44); const y = this.shape === 'zigzag' ? 219 : this.shape === 'arch' ? 524 : this.center.y > 400 ? 106 : 514; g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 16; g.shadowOffsetY = 4; g.fillStyle = 'rgba(18,14,11,.9)'; Theme.rr(g, 480 - w / 2, y - 18, w, 36, 18); g.fill(); g.restore(); g.strokeStyle = 'rgba(242,196,90,.45)'; g.lineWidth = 1; Theme.rr(g, 480 - w / 2 + 0.5, y - 17.5, w - 1, 35, 17.5); g.stroke(); text(g, msg, 480, y + 0.5, 14.5, UI.text, 'center', 600); },
   drawHeader(g) {
     // a frosted-glass bar at the top centre: level, score, and the four pieces this level can win
     const n = this.prizes.length, w = 214 + n * 46, x0 = 480 - w / 2, y0 = 12, h = 52;
@@ -2422,8 +2453,8 @@ const Puzzle = {
     g.fillStyle = UI.line; if (n) g.fillRect(x0 + 188, y0 + 11, 1, h - 22);
     this.prizes.forEach((e, k) => {
       const cx = x0 + 222 + k * 46;
-      g.fillStyle = 'rgba(255,255,255,.06)'; Theme.rr(g, cx - 20, y0 + 8, 40, h - 16, 8); g.fill();
-      g.strokeStyle = 'rgba(242,196,90,.28)'; g.lineWidth = 1; Theme.rr(g, cx - 19.5, y0 + 8.5, 39, h - 17, 8); g.stroke();
+      { const tg = g.createRadialGradient(cx, y0 + 24, 2, cx, y0 + 26, 26); tg.addColorStop(0, 'rgba(255,214,150,.75)'); tg.addColorStop(1, 'rgba(150,100,45,.35)'); g.fillStyle = tg; Theme.rr(g, cx - 20, y0 + 8, 40, h - 16, 8); g.fill(); }
+      g.strokeStyle = 'rgba(255,214,130,.7)'; g.lineWidth = 1; Theme.rr(g, cx - 19.5, y0 + 8.5, 39, h - 17, 8); g.stroke();
       drawPiece(g, e, cx, y0 + h - 11, 32, 30, true);
     });
   },
@@ -3031,8 +3062,8 @@ const Inspect = {
   draw(g) {
     this.ui = []; const b = this.ex.b, F = this.fit(), w = F.w * this.z, h = F.h * this.z, x0 = this.cx - w / 2, y0 = this.cy - h / 2;
     // deep velvet behind, a soft pool of light
-    g.fillStyle = '#060914'; g.fillRect(-400, -400, VW + 800, VH + 800);
-    const bg = g.createRadialGradient(480, 290, 40, 480, 290, 620); bg.addColorStop(0, '#1c2a55'); bg.addColorStop(0.6, '#0e1530'); bg.addColorStop(1, '#05070f'); g.fillStyle = bg; g.fillRect(0, 0, VW, VH);
+    g.fillStyle = '#080604'; g.fillRect(-400, -400, VW + 800, VH + 800);
+    const bg = g.createRadialGradient(480, 290, 40, 480, 290, 620); bg.addColorStop(0, '#3a2a1a'); bg.addColorStop(0.6, '#17110b'); bg.addColorStop(1, '#050403'); g.fillStyle = bg; g.fillRect(0, 0, VW, VH);
     if (!(Anim.has(b) && Anim.draw(g, b, x0, y0, w, h, this.t))) {
       const im = this.img();
       if (im) g.drawImage(im, x0, y0, w, h);
@@ -3052,7 +3083,7 @@ const Inspect = {
     zb(VW - 44, '+', () => this.glideTo(480, 272, clamp(this.z * 1.8, 1, this.zmax())), this.z < this.zmax() - 0.01);
     if (this.hint > 0) {
       const a = clamp(this.hint, 0, 1); g.globalAlpha = a;
-      Decor.plaque(g, 480, 506, 430, 40, IS_TOUCH ? 'Pinch or double-tap to zoom in · drag to look around' : 'Scroll or double-click to zoom in · drag to look around', null, 0.8);
+      Decor.plaque(g, 480, 520, 430, 34, IS_TOUCH ? 'Pinch or double-tap to zoom in · drag to look around' : 'Scroll or double-click to zoom in · drag to look around', null, 0.8);
       g.globalAlpha = 1;
     }
   },
@@ -3116,8 +3147,7 @@ const Menu = {
     const muted = !!Save.data.muted;
     Theme.kicker(g, 'AUDIO', 222, 152, 10, UI.gold, 'left', 2.4);
     Theme.button(this.ui, g, 320, 192, 200, 50, muted ? 'Sound is off' : 'Sound is on', () => { Game.toggleSound(); }, { icon: muted ? 'mute' : 'sound', size: 16, main: !muted, t });
-    Theme.kicker(g, 'STORY', 222, 248, 10, UI.gold, 'left', 2.4);
-    Theme.button(this.ui, g, 320, 288, 200, 50, 'Watch the story', () => { this.panel = null; Game.playStory(false); }, { icon: 'film', size: 16 });
+    text(g, 'Version ' + BUILD_ID, 222, 260, 14, 'rgba(245,241,234,.55)', 'left', 600);
     Theme.button(this.ui, g, 320, 432, 200, 50, 'Done', () => this.closePanel(), { size: 16, main: true, t });
     // right column: the secret code keypad
     g.fillStyle = UI.line; g.fillRect(450, 146, 1, 316);
@@ -3160,11 +3190,11 @@ const Menu = {
     const fIn = E.out((t - 0.45) / 0.9), have = Collection.has(this.feat), cw = 214, ch = 268, fx = 818 + (1 - fIn) * 50, fy = 300;
     g.save(); g.globalAlpha = fIn;
     Theme.panel(g, fx - cw / 2, fy - ch / 2, cw, ch, { r: 20 });
-    Theme.pill(g, fx, fy - ch / 2 + 26, have ? 'ON DISPLAY' : 'IN THE VAULT', { size: 12, track: 1.5 });
     { const sp = g.createRadialGradient(fx, fy - 20, 4, fx, fy - 10, 120); sp.addColorStop(0, 'rgba(255,214,150,.2)'); sp.addColorStop(1, 'rgba(255,214,150,0)'); g.fillStyle = sp; g.fillRect(fx - cw / 2, fy - ch / 2, cw, ch); }
     const fb = fy + 40, r = drawPiece(g, this.feat, fx, fb, cw - 34, 136, false, fIn * (have ? 1 : 0.92)); g.globalAlpha = fIn;
     if (!have) { g.fillStyle = 'rgba(8,10,20,.3)'; g.fillRect(r.x, r.y, r.w, r.h); }
     else { const im = Assets.img('assets/b/' + this.feat.b.id + '.webp'); if (im) { const pts = Show.glintPoints(im); g.save(); g.globalCompositeOperation = 'lighter'; for (let s = 0; s < 3; s++) { const ph = (t * 0.6 + s / 3) % 1, p = pts[Math.floor(rng(Math.floor(t * 0.6 + s / 3) * 13 + s)() * pts.length)]; if (p) glint(g, r.x + p[0] * r.w, r.y + p[1] * r.h, 5, Math.sin(ph * Math.PI)); } g.restore(); } }
+    Theme.pill(g, fx, fy - ch / 2 + 26, have ? 'ON DISPLAY' : 'IN THE VAULT', { size: 12, track: 1.5 });
     g.fillStyle = UI.line; g.fillRect(fx - cw / 2 + 18, fb + 12, cw - 36, 1);
     { const T = Decor.fitTitle(g, this.feat.b.t, cw - 26, 21); T.lines.forEach((ln, k) => text(g, ln, fx, fb + 34 + (k - (T.lines.length - 1) / 2) * T.size, T.size, UI.text, 'center', 700, 'display')); }
     text(g, `${this.feat.b.m}  ·  ${this.feat.b.y}`, fx, fb + 62, 14, UI.goldHi, 'center', 600);
@@ -3176,7 +3206,7 @@ const Menu = {
     const bt = (k, x, y, w, h, label, fn, opt) => { const a = bIn(k); Theme.button(this.ui, g, x, y, w, h, label, fn, Object.assign({ t, alpha: clamp(a, 0, 1), dy: (1 - a) * 30 }, opt)); };
     bt(0, 480, 256, 300, 84, 'Play', () => Game.resume(), { main: true, sub, size: 32, pulse: true, icon: 'play', r: 22 });
     bt(1, 480, 334, 300, 56, `My Collection  ·  ${n} of ${EXHIBITS.length}`, () => Game.toCollection(), { size: 20, icon: 'grid' });
-    bt(2, 326, 404, 158, 58, Daily.done() ? 'Daily: done!' : 'Daily Puzzle', () => Game.playDaily(), { size: 18, icon: 'star' });
+    bt(2, 326, 404, 158, 58, Daily.done() ? 'Done for today' : 'Daily Puzzle', () => Game.playDaily(), { size: 18, icon: 'star' });
     bt(3, 480, 404, 140, 58, 'Extras', () => { Sfx.select(); this.panel = 'extras'; }, { size: 19, icon: 'book' });
     bt(4, 634, 404, 158, 58, 'Settings', () => this.openSettings(), { size: 19, icon: 'gear' });
     // one of Michael's own sayings, changing every few seconds
@@ -3184,7 +3214,6 @@ const Menu = {
       const qf = `italic 700 25px ${FONT.book}`, ql = wrap(g, q, 440, qf).slice(0, 2), y0 = 470 - (ql.length - 1) * 14;
       g.globalAlpha = qa; ql.forEach((ln, k) => { g.font = qf; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(0,0,0,.75)'; g.fillText(ln, 481, y0 + k * 28 + 2); g.fillStyle = '#ffffff'; g.fillText(ln, 480, y0 + k * 28); });
       text(g, '— Michael Pollack', 480, y0 + ql.length * 28 + 2, 15, UI.goldHi, 'center', 700); g.globalAlpha = 1; }
-    text(g, BUILD_ID, 12, VH - 10, 9, 'rgba(235,230,220,.28)', 'left', 500);
     if (this.panel === 'settings') this.drawSettings(g);
     else if (this.panel && Panels[this.panel]) Panels[this.panel](this, g);
   },
@@ -3518,7 +3547,7 @@ const Story = {
       g.restore();
     } else if (typing) {   // the narrator: a film subtitle across the bottom
       const font = `italic 600 25px ${FONT.book}`, lines = wrap(g, L.say, 720, font), y0 = VH - 92 - (lines.length - 1) * 16;
-      const sh = g.createLinearGradient(0, y0 - 60, 0, VH); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.75)'); g.fillStyle = sh; g.fillRect(0, y0 - 60, VW, VH - y0 + 60);
+      const sh = g.createLinearGradient(0, y0 - 60, 0, VH); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(0.35, 'rgba(6,4,3,.82)'); sh.addColorStop(1, 'rgba(6,4,3,.92)'); g.fillStyle = sh; g.fillRect(0, y0 - 60, VW, VH - y0 + 60);
       Theme.caption(g, lines, 480, y0, font, 25, Math.floor(this.chars));
       if (this.chars >= L.say.length) this.more(g, 480, VH - 22);
     }
@@ -3592,8 +3621,7 @@ const Xmas = {
     g.save(); g.globalAlpha = a1; g.translate(cx, 290); g.rotate(-0.035);
     Theme.panel(g, -130, -170, 260, 340, { r: 22, accent: true });
     const ph = Assets.img(MUS('michael_bosch2'));
-    if (ph) { g.save(); Theme.rr(g, -120, -160, 240, 262, 16); g.clip(); Photo.cover(g, ph, -120, -160, 240, 262, 1.02, 0.66, 0.2); g.restore(); }
-    text(g, 'Michael Pollack', 0, 132, 22, '#ffffff', 'center', 700, 'display');
+    if (ph) { g.save(); Theme.rr(g, -120, -160, 240, 320, 16); g.clip(); Photo.cover(g, ph, -120, -160, 240, 320, 1.02, 0.66, 0.25); g.restore(); }
     g.restore();
     // the message
     const a2 = E.out((t - 0.6) / 0.9); g.save(); g.globalAlpha = a2; g.translate(0, (1 - a2) * 16);
@@ -3606,7 +3634,7 @@ const Xmas = {
     Theme.button(this.ui, g, 620, 452, 280, 72, 'Let’s play!', () => this.done(), { main: true, size: 28, pulse: true, t, icon: 'play', alpha: clamp(a3, 0, 1), dy: (1 - clamp(a3, 0, 1)) * 24 });
     // falling snow, catching the light
     g.save(); g.globalCompositeOperation = 'lighter';
-    for (const f of this.snow) { g.globalAlpha = 0.35 + 0.4 * (f.r / 3.4); g.fillStyle = '#fff6e0'; g.beginPath(); g.arc(f.x, f.y, f.r, 0, TAU); g.fill(); }
+    for (const f of this.snow) { if (f.x > 50 && f.x < 330 && f.y > 110 && f.y < 470) continue; g.globalAlpha = 0.35 + 0.4 * (f.r / 3.4); g.fillStyle = '#fff6e0'; g.beginPath(); g.arc(f.x, f.y, f.r, 0, TAU); g.fill(); }
     g.restore();
   },
 };
@@ -3655,7 +3683,7 @@ const Slides = {
     text(g, `${this.i + 1} of ${n}`, 480, 40, 18, UI.text, 'center', 700);
     Theme.roundButton(this.ui, g, 44, 270, 28, 'left', () => { this.auto = false; this.go(-1); });
     Theme.roundButton(this.ui, g, VW - 44, 270, 28, 'right', () => { this.auto = false; this.go(1); });
-    Theme.button(this.ui, g, VW - 96, 508, 152, 48, this.auto ? 'Pause' : 'Play', () => { this.auto = !this.auto; this.k = Math.min(this.k, 6); Sfx.select(); }, { size: 18, icon: this.auto ? 'close' : 'play', t });
+    Theme.button(this.ui, g, VW - 96, 508, 152, 48, this.auto ? 'Pause' : 'Play', () => { this.auto = !this.auto; this.k = Math.min(this.k, 6); Sfx.select(); }, { size: 18, icon: this.auto ? 'pause' : 'play', t });
     if (this.auto) { g.fillStyle = UI.gold; Theme.rr(g, 400, 524, 160 * clamp(this.k / 7, 0, 1), 4, 2); g.fill(); }
   },
 };
@@ -3705,13 +3733,14 @@ const Shelves = {
 // ---------- the quiz: five questions, every answer straight from the museum's catalogue ----------
 const Quiz = {
   t: 0, ui: [], qs: [], i: 0, right: 0, ans: -1, at: 0,
-  enter() { this.t = 0; this.i = 0; this.right = 0; this.ans = -1; const kinds = ['year', 'name', 'pick', 'set', 'year'].sort(() => Math.random() - 0.5); const used = new Set(); this.qs = kinds.map(k => this.make(k, used)); for (const q of this.qs) for (const e of q.show) Assets.img('assets/b/' + e.b.id + '.webp'); Stats.add('quiz'); },
+  enter() { this.t = 0; this.i = 0; this.right = 0; this.ans = -1; const kinds = ['year', 'name', 'pick', 'num', 'year'].sort(() => Math.random() - 0.5); const used = new Set(); this.qs = kinds.map(k => this.make(k, used)); for (const q of this.qs) for (const e of q.show) Assets.img('assets/b/' + e.b.id + '.webp'); Stats.add('quiz'); },
   pool() { const got = EXHIBITS.filter(e => Collection.has(e)); return got.length >= 8 ? got : EXHIBITS; },
   shuffle(a) { return a.sort(() => Math.random() - 0.5); },
   make(kind, used) {
     const P = this.pool().filter(e => !used.has(e.b.id)), e = P[Math.floor(Math.random() * P.length)], b = e.b; used.add(b.id);
     const others = (f, n) => { const out = [], seen = new Set([f(e)]); for (const x of this.shuffle(EXHIBITS.slice())) { const v = f(x); if (!seen.has(v)) { seen.add(v); out.push(x); } if (out.length >= n) break; } return out; };
     if (kind === 'year') { const near = [...new Set(EXHIBITS.map(x => x.b.y))].filter(y => y !== b.y).sort((p, q) => Math.abs(p - b.y) - Math.abs(q - b.y)).slice(0, 6), ys = new Set([b.y, ...this.shuffle(near).slice(0, 3)]); const ch = this.shuffle([...ys]); return { kind, e, show: [e], q: 'What year was this piece made?', ch: ch.map(String), ok: ch.indexOf(b.y), tell: `It’s from ${b.y}.` }; }
+    if (kind === 'num') { const ch = this.shuffle([e, ...others(x => x.b.m, 3)]); return { kind, e, show: [e], q: 'What is its catalogue number?', ch: ch.map(x => x.b.m), ok: ch.indexOf(e), tell: `It’s ${b.m}.` }; }
     if (kind === 'set') { const ch = this.shuffle([b.th, ...this.shuffle([0, 1, 2, 3, 4, 5].filter(x => x !== b.th)).slice(0, 3)]); return { kind, e, show: [e], q: 'Which set is this piece from?', ch: ch.map(x => THEMES[x]), ok: ch.indexOf(b.th), tell: `It’s in ${THEMES[b.th]}.` }; }
     if (kind === 'name') { const ch = this.shuffle([e, ...others(x => x.b.t, 3)]); return { kind, e, show: [e], q: 'What is this piece called?', ch: ch.map(x => x.b.t), ok: ch.indexOf(e), tell: `It’s “${b.t}.”` }; }
     const ch = this.shuffle([e, ...others(x => x.b.t, 3)]); return { kind, e, show: ch, q: `Which one is “${b.t}”?`, ch, ok: ch.indexOf(e), tell: 'There it is!' };
@@ -3819,7 +3848,9 @@ const Panels = {
       [`${(S.popped || 0).toLocaleString()}`, 'jewels popped'], [`${S.showtimes || 0}`, 'Showtime stars'], [`${S.treasures || 0}`, 'treasures caught'], [`${S.daily || 0}`, 'daily puzzles'],
       [`${S.quizRight || 0}`, 'quiz answers right'], [`${(S.shots || 0).toLocaleString()}`, 'jewels fired'], [`Level ${Collection.nextLevel() + 1}`, 'up next'], [time, 'time played'],
     ];
-    tiles.forEach(([v, l], k) => {
+    const keep = [0, 10, 11], shown = tiles.filter((T, k) => keep.includes(k) || !/^0( |$)|^0 of/.test(T[0]));
+    if (shown.length <= 4) text(g, 'Play a few levels and more numbers will appear here.', 480, y + 330, 17, UI.goldHi, 'center', 600);
+    shown.forEach(([v, l], k) => {
       const tx = x + 28 + (k % 4) * 158, ty = y + 92 + Math.floor(k / 4) * 110;
       const tg = g.createLinearGradient(0, ty, 0, ty + 96); tg.addColorStop(0, 'rgba(255,230,180,.09)'); tg.addColorStop(1, 'rgba(255,255,255,.02)'); g.fillStyle = tg; Theme.rr(g, tx, ty, 146, 96, 14); g.fill(); g.strokeStyle = 'rgba(242,196,90,.3)'; g.lineWidth = 1; Theme.rr(g, tx + 0.5, ty + 0.5, 145, 95, 14); g.stroke();
       g.font = `700 32px ${FONT.display}`; const fs = Math.min(32, 32 * 128 / Math.max(1, g.measureText(v).width));
@@ -4001,7 +4032,11 @@ const Game = {
   // ---------- render ----------
   render() {
     const g = this.g, c = this.canvas;
-    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = INK; g.fillRect(0, 0, c.width, c.height);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#0a0806'; g.fillRect(0, 0, c.width, c.height);
+    {   // the wide iPhone edges: the painted hall, softly blurred and dimmed, instead of empty bars
+      const bw = this.ox * this.dpr, bh = this.oy * this.dpr, ew = (this.rot ? c.height : c.width), eh = (this.rot ? c.width : c.height);
+      if ((bw > 2 || bh > 2) && Assets.img('assets/art/menu.webp')) { g.save(); if (this.rot) { g.translate(0, c.height); g.rotate(-Math.PI / 2); } g.globalAlpha = 0.55; g.drawImage(Photo.backdrop(0, 0.6, 3), -ew * 0.1, -eh * 0.1, ew * 1.2, eh * 1.2); g.restore(); }
+    }
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     if (this.rot) { g.translate(0, this.vh); g.rotate(-Math.PI / 2); }
     g.translate(this.ox, this.oy); g.scale(this.scale, this.scale);

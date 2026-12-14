@@ -142,7 +142,9 @@ const Decor = {
   spot(g, cx, y, w, a = 1) {
     g.save(); g.globalCompositeOperation = 'lighter';
     const cone = g.createLinearGradient(0, 0, 0, y); cone.addColorStop(0, `rgba(255,232,190,${0.07 * a})`); cone.addColorStop(1, `rgba(255,232,190,${0.02 * a})`);
-    g.fillStyle = cone; g.beginPath(); g.moveTo(cx - 24, 0); g.lineTo(cx + 24, 0); g.lineTo(cx + w * 0.62, y); g.lineTo(cx - w * 0.62, y); g.closePath(); g.fill();
+    g.fillStyle = cone;   // feathered: several narrowing cones stacked, so the beam has soft edges
+    for (let k = 0; k < 5; k++) { const f = 0.62 * (1 - k * 0.13), tw = 24 * (1 - k * 0.15); g.globalAlpha = 0.28; g.beginPath(); g.moveTo(cx - tw, 0); g.lineTo(cx + tw, 0); g.lineTo(cx + w * f, y); g.lineTo(cx - w * f, y); g.closePath(); g.fill(); }
+    g.globalAlpha = 1;
     const pool = g.createRadialGradient(cx, y - 60, 10, cx, y - 40, w * 0.75); pool.addColorStop(0, `rgba(255,222,170,${0.2 * a})`); pool.addColorStop(1, 'rgba(255,222,170,0)'); g.fillStyle = pool; g.fillRect(cx - w, y - w, w * 2, w * 1.6);
     g.restore();
   },

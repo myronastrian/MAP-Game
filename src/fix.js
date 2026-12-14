@@ -24,7 +24,7 @@ const CaseyFix = {
   },
   leave() { Sfx.glassClose(); Save.write(); },
   // ---------- layout ----------
-  box() { const im = Assets.img('assets/hd/' + FIX_ID + '.webp'), asp = im ? im.width / im.height : 524 / 444, w = 460, h = w / asp; return { x: 330 - w / 2, y: 418 - h, w, h }; },
+  box() { const im = Assets.img('assets/hd/' + FIX_ID + '.webp'), asp = im ? im.width / im.height : 524 / 444, w = 400, h = w / asp; return { x: 320 - w / 2, y: 420 - h, w, h }; },
   wheelSpot(i) { const P = ANIMS[FIX_ID].parts[i], B = this.box(); return { x: B.x + P.cx * B.w, y: B.y + P.cy * B.h, r: P.r * B.w }; },
   trayPos(item, i = 0) { return item === 'wheel' ? { x: 745 + i * 110, y: 300 } : item === 'oil' ? { x: 800, y: 300 } : { x: 800, y: 300 }; },
   oilSpot() { const a = this.wheelSpot(0), b = this.wheelSpot(1); return { x: (a.x + b.x) / 2, y: a.y - 4 }; },
@@ -157,8 +157,8 @@ const CaseyFix = {
     // the workbench: walnut with a green felt mat
     const wb = g.createLinearGradient(0, 410, 0, VH); wb.addColorStop(0, '#5a3418'); wb.addColorStop(1, '#2a160a'); g.fillStyle = wb; g.fillRect(0, 410, VW, VH - 410);
     g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 410, VW, 4);
-    g.fillStyle = '#1d4a33'; roundRect(g, 80, 418, 500, 60, 10); g.fill(); g.strokeStyle = 'rgba(240,200,110,.35)'; g.lineWidth = 1; roundRect(g, 86, 422, 488, 52, 8); g.stroke();
-    Decor.spot(g, 330, 418, 340, 0.75);
+    { const mt = g.createLinearGradient(0, 418, 0, 478); mt.addColorStop(0, '#3b2516'); mt.addColorStop(1, '#1f130b'); g.fillStyle = mt; roundRect(g, 80, 418, 480, 60, 10); g.fill(); g.strokeStyle = 'rgba(240,200,110,.45)'; g.lineWidth = 1; g.setLineDash([5, 4]); roundRect(g, 87, 424, 466, 48, 7); g.stroke(); g.setLineDash([]); }
+    Decor.spot(g, 320, 418, 340, 0.75);
     // the piece
     if (this.alive > 0 && Anim.draw(g, { id: FIX_ID }, B.x, B.y, B.w, B.h, this.alive)) { /* running! */ }
     else if (im) {
@@ -193,8 +193,8 @@ const CaseyFix = {
     if (s && (s.key === 'wheels' || s.key === 'oil')) {
       g.fillStyle = 'rgba(0,0,0,.45)'; roundRect(g, 664, 214, 272, 176, 14); g.fill();
       g.fillStyle = goldFill(g, 210, 386); roundRect(g, 660, 210, 272, 176, 14); g.fill();
-      g.fillStyle = '#1d4a33'; roundRect(g, 665, 215, 262, 166, 11); g.fill();
-      text(g, 'TOOL TRAY', 796, 234, 12, 'rgba(240,207,115,.9)', 'center', 800);
+      { const tv = g.createLinearGradient(0, 215, 0, 381); tv.addColorStop(0, '#4a1420'); tv.addColorStop(1, '#22070d'); g.fillStyle = tv; roundRect(g, 665, 215, 262, 166, 11); g.fill(); }
+      text(g, 'Tool tray', 796, 236, 15, UI.goldHi, 'center', 700);
       for (const it of this.items()) {
         const D = this.drag && this.drag.it && this.drag.it.kind === it.kind && this.drag.it.i === it.i ? this.drag : null, x = D ? D.x : it.x, y = D ? D.y : it.y, bob = D ? 0 : Math.sin(t * 3 + it.i) * 3;
         if (it.kind === 'wheel') this.wheelImg(g, x, y + bob, D ? 34 : 40, t * 0.3); else this.oilCan(g, x, y + bob, D ? -0.3 : 0, 1.1);
@@ -223,11 +223,11 @@ const CaseyFix = {
     g.save(); g.globalCompositeOperation = 'lighter'; for (const sp of this.sparks) glint(g, sp.x, sp.y, 2 + 3 * (1 - sp.t / sp.life), 1 - sp.t / sp.life); g.restore();
     // the instruction ribbon and step pips
     if (s) {
-      Theme.panel(g, 480 - 240, 16, 480, 76, { r: 18 });
-      Theme.kicker(g, `STEP ${this.step + 1} OF 4`, 480, 34, 10, UI.gold, 'center', 2.6);
-      text(g, s.title, 480, 56, 22, UI.text, 'center', 700, 'display');
-      text(g, s.tip, 480, 78, 13, UI.dim, 'center', 500);
-      for (let k = 0; k < 4; k++) { g.fillStyle = k < this.step ? '#f0cf73' : k === this.step ? `rgba(255,236,170,${0.6 + 0.4 * Math.sin(t * 5)})` : 'rgba(255,255,255,.25)'; g.beginPath(); g.arc(456 + k * 16, 110, 4.5, 0, TAU); g.fill(); }
+      Theme.panel(g, 656, 76, 280, 118, { r: 18 });
+      text(g, `Step ${this.step + 1} of 4`, 796, 100, 15, UI.goldHi, 'center', 700);
+      text(g, s.title, 796, 128, 22, UI.text, 'center', 700, 'display');
+      for (const [k, ln] of wrap(g, s.tip, 250, `500 15px ${FONT.ui}`).slice(0, 2).entries()) text(g, ln, 796, 156 + k * 19, 15, 'rgba(245,241,234,.85)', 'center', 500);
+      for (let k = 0; k < 4; k++) { g.fillStyle = k < this.step ? '#f0cf73' : k === this.step ? `rgba(255,236,170,${0.6 + 0.4 * Math.sin(t * 5)})` : 'rgba(255,255,255,.25)'; g.beginPath(); g.arc(772 + k * 16, 202, 4.5, 0, TAU); g.fill(); }
       if (s.key === 'wind') { for (let k = 0; k < 4; k++) { const on = k < this.turns; g.fillStyle = on ? '#f0cf73' : 'rgba(0,0,0,.4)'; g.beginPath(); g.arc(760 + k * 34, 300, 12, 0, TAU); g.fill(); g.strokeStyle = goldFill(g, 288, 312); g.lineWidth = 2; g.stroke(); text(g, String(k + 1), 760 + k * 34, 301, 12, on ? '#3a2108' : '#fbefd3', 'center', 800); } text(g, 'Turns', 811, 270, 14, '#fbefd3', 'center', 700); }
     } else {   // it runs!
       const a = clamp(this.alive / 0.6, 0, 1); g.save(); g.globalAlpha = a;

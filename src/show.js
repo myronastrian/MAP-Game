@@ -96,7 +96,7 @@ const Show = {
     const b = ex.b, x = 650, y = 72, w = 288, h = 404, cx = x + w / 2, a = Theme.ease.out(this.t / 0.45);
     g.save(); g.globalAlpha = a; g.translate((1 - a) * 24, 0);
     Theme.panel(g, x, y, w, h, { r: 20 });
-    Theme.pill(g, cx, y + 30, THEMES[b.th].toUpperCase(), { size: 9.5, track: 2 });
+    Theme.pill(g, cx, y + 30, THEMES[b.th], { size: 13 });
     const lines = wrap(g, b.t, w - 44, `700 25px ${FONT.display}`).slice(0, 3);
     lines.forEach((ln, k) => text(g, ln, cx, y + 70 + k * 29, 25, UI.text, 'center', 700, 'display'));
     let yy = y + 70 + lines.length * 29;
@@ -108,13 +108,10 @@ const Show = {
     const q = '\u201c' + Michael.quote(b.id) + '\u201d', qf = 'italic 600 15.5px "Cormorant Garamond", Georgia, serif', fl = wrap(g, q, w - 90, qf);
     fl.slice(0, 4).forEach((ln, k) => { g.font = qf; g.fillStyle = 'rgba(245,241,234,.94)'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(ln, x + 68, yy + 31 + k * 18); });
     text(g, '\u2014 Michael Pollack', x + 68, yy + 35 + Math.min(4, fl.length) * 18, 13, UI.dim, 'left', 600);
-    { const py0 = y + h - 108; let by = yy + 66 + Math.min(4, fl.length) * 18;
+    { const py0 = y + h - 74; let by = yy + 66 + Math.min(4, fl.length) * 18;
       g.fillStyle = UI.line; g.fillRect(x + 22, by - 16, w - 44, 1);
-      for (const ln of wrap(g, BLURBS[b.th] || '', w - 44, `500 14px ${FONT.ui}`)) { if (by > py0) break; text(g, ln, x + 22, by, 14, 'rgba(245,241,234,.82)', 'left', 500); by += 19; } }
+      for (const ln of wrap(g, pieceNotes(b), w - 44, `500 14.5px ${FONT.ui}`)) { if (by > py0 + 6) break; text(g, ln, x + 22, by, 14.5, 'rgba(245,241,234,.9)', 'left', 500); by += 19; } }
     // collection progress
-    const py = y + h - 92, n = Collection.count(), N = Hub.list.length;
-    text(g, 'Collection', x + 22, py, 14, UI.dim, 'left', 600); text(g, `${n} / ${N}`, x + w - 22, py, 14, UI.text, 'right', 700);
-    g.fillStyle = 'rgba(255,255,255,.1)'; Theme.rr(g, x + 22, py + 11, w - 44, 4, 2); g.fill(); g.fillStyle = UI.gold; Theme.rr(g, x + 22, py + 11, Math.max(4, (w - 44) * n / N), 4, 2); g.fill();
     g.restore();
     Theme.button(this.ui, g, x + 76, y + h - 40, 120, 44, 'Prev', () => this.go(-1), { icon: 'left', size: 15 });
     Theme.button(this.ui, g, x + w - 76, y + h - 40, 120, 44, 'Next', () => this.go(1), { icon: 'right', iconAfter: true, size: 15 });
