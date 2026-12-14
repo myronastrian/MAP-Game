@@ -10,7 +10,7 @@ canvas#game{display:block;position:fixed;inset:0;touch-action:none}
 <script>
 // Pollack’s Treasure Hunt — core: constants, helpers, input (gamepad + keyboard + touch), save.
 'use strict';
-const BUILD_ID = 'OR-1214-0608';
+const BUILD_ID = 'OR-1214-0630';
 const VW = 960, VH = 540;            // logical view, 16:9 like a 1080p handheld
 const PX = 48;                       // pixels per metre (horizontal)
 const DEPTH = 0.78;                 // floor foreshortening
@@ -922,21 +922,48 @@ const Theme = {
   },
   // a frosted-glass card: soft drop shadow, translucent ink, hairline border, a light catch along the top
   panel(g, x, y, w, h, opt = {}) {
+    // a gilded glass card: deep shadow, warm charcoal glass with a fine grain, a gold rim that catches the light
+    // from the top left, a faint inner rule like a picture mount, and a bright accent along the top edge
     const r = opt.r || Math.min(18, (opt.c || 16) * 1.1);
     g.save();
-    g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 30; g.shadowOffsetY = 12;
-    const f = g.createLinearGradient(0, y, 0, y + h); f.addColorStop(0, opt.top || 'rgba(44,37,30,.9)'); f.addColorStop(1, opt.bot || 'rgba(15,12,10,.92)');
+    g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 36; g.shadowOffsetY = 14;
+    const f = g.createLinearGradient(0, y, 0, y + h); f.addColorStop(0, opt.top || 'rgba(50,41,31,.93)'); f.addColorStop(0.55, 'rgba(26,21,16,.94)'); f.addColorStop(1, opt.bot || 'rgba(12,10,8,.95)');
     g.fillStyle = f; this.rr(g, x, y, w, h, r); g.fill();
     g.restore();
     g.save(); this.rr(g, x, y, w, h, r); g.clip();
-    const sh = g.createLinearGradient(0, y, 0, y + 60); sh.addColorStop(0, 'rgba(255,255,255,.07)'); sh.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = sh; g.fillRect(x, y, w, 60);
-    if (opt.accent !== false) { const ac = g.createLinearGradient(x, 0, x + w, 0); ac.addColorStop(0, 'rgba(242,196,90,0)'); ac.addColorStop(0.5, 'rgba(242,196,90,.9)'); ac.addColorStop(1, 'rgba(242,196,90,0)'); g.fillStyle = ac; g.fillRect(x + w * 0.2, y, w * 0.6, 1.5); }
+    const sh = g.createLinearGradient(0, y, 0, y + Math.min(80, h)); sh.addColorStop(0, 'rgba(255,240,210,.09)'); sh.addColorStop(1, 'rgba(255,240,210,0)'); g.fillStyle = sh; g.fillRect(x, y, w, Math.min(80, h));
+    const cg = g.createRadialGradient(x, y, 0, x, y, Math.max(w, h) * 0.7); cg.addColorStop(0, 'rgba(255,200,120,.08)'); cg.addColorStop(1, 'rgba(255,200,120,0)'); g.fillStyle = cg; g.fillRect(x, y, w, h);
+    g.globalAlpha = 0.5; g.globalCompositeOperation = 'overlay'; g.fillStyle = g.createPattern(this.grain(), 'repeat'); g.fillRect(x, y, w, h);
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    if (opt.accent !== false) { const ac = g.createLinearGradient(x, 0, x + w, 0); ac.addColorStop(0, 'rgba(255,214,120,0)'); ac.addColorStop(0.5, 'rgba(255,224,150,1)'); ac.addColorStop(1, 'rgba(255,214,120,0)'); g.fillStyle = ac; g.fillRect(x + w * 0.15, y, w * 0.7, 2);
+      g.globalCompositeOperation = 'lighter'; const ag = g.createRadialGradient(x + w / 2, y, 0, x + w / 2, y, Math.min(140, w * 0.4)); ag.addColorStop(0, 'rgba(255,200,110,.16)'); ag.addColorStop(1, 'rgba(255,200,110,0)'); g.fillStyle = ag; g.fillRect(x, y, w, Math.min(140, h)); }
     g.restore();
-    g.strokeStyle = UI.line; g.lineWidth = 1; this.rr(g, x + 0.5, y + 0.5, w - 1, h - 1, r); g.stroke();
+    const rim = g.createLinearGradient(x, y, x + w * 0.6, y + h); rim.addColorStop(0, 'rgba(255,228,160,.7)'); rim.addColorStop(0.35, 'rgba(242,196,90,.26)'); rim.addColorStop(0.75, 'rgba(242,196,90,.1)'); rim.addColorStop(1, 'rgba(255,210,130,.3)');
+    g.strokeStyle = rim; g.lineWidth = 1.25; this.rr(g, x + 0.6, y + 0.6, w - 1.2, h - 1.2, r); g.stroke();
+    if (opt.inner !== false && w > 140 && h > 90) { g.strokeStyle = 'rgba(242,196,90,.1)'; g.lineWidth = 1; this.rr(g, x + 6.5, y + 6.5, w - 13, h - 13, Math.max(4, r - 6)); g.stroke(); }
   },
+  // a tile of fine film grain, used on cards and over the whole screen
+  grain() {
+    if (this._c.grain) return this._c.grain;
+    const c = document.createElement('canvas'); c.width = c.height = 128; const b = c.getContext('2d'), d = b.createImageData(128, 128), R = rng(5);
+    for (let i = 0; i < d.data.length; i += 4) { const v = 96 + R() * 64; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
+    b.putImageData(d, 0, 0); return (this._c.grain = c);
+  },
+  // the final pass over every frame: drifting film grain, a warm light leak and a soft vignette
+  post(g, t) {
+    g.save(); g.globalCompositeOperation = 'overlay'; g.globalAlpha = 0.16;
+    const q = Math.floor(t * 12), R = rng(q * 13 + 1); g.translate(-R() * 128, -R() * 128);
+    g.fillStyle = g.createPattern(this.grain(), 'repeat'); g.fillRect(0, 0, VW + 128, VH + 128); g.restore();
+    g.save(); g.globalCompositeOperation = 'lighter';
+    const lx = 120 + Math.sin(t * 0.13) * 80, lk = g.createRadialGradient(lx, -40, 0, lx, -40, 420); lk.addColorStop(0, `rgba(255,170,80,${0.07 + 0.02 * Math.sin(t * 0.5)})`); lk.addColorStop(1, 'rgba(255,170,80,0)');
+    g.fillStyle = lk; g.fillRect(0, 0, VW, VH); g.restore();
+    this.vignette(g, 0.32);
+  },
+  // labels: ALL-CAPS strings are shown in readable title case
+  tc(s) { return typeof s === 'string' && /[A-Z]{3}/.test(s) && s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s·(\-–])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(Of|And|In|The|A)\b/g, (m, w, o) => o ? w.toLowerCase() : w) : s; },
   // a small pill tag, e.g. "NEW" or "12 of 147"
   pill(g, cx, cy, label, opt = {}) {
-    const size = Math.max(12, opt.size || 12); g.font = `700 ${size}px ${FONT.ui}`; g.letterSpacing = Math.min(1.2, opt.track == null ? 1.2 : opt.track) + 'px';
+    label = this.tc(label); const size = Math.max(13, opt.size || 13); g.font = `700 ${size}px ${FONT.ui}`; g.letterSpacing = '0.2px';
     const w = g.measureText(label).width + size * 1.8, h = size * 2;
     g.fillStyle = opt.fill || 'rgba(242,196,90,.14)'; this.rr(g, cx - w / 2, cy - h / 2, w, h, h / 2); g.fill();
     if (opt.stroke !== false) { g.strokeStyle = opt.stroke || 'rgba(242,196,90,.45)'; g.lineWidth = 1; g.stroke(); }
@@ -945,8 +972,8 @@ const Theme = {
   },
   // small caps label with letter spacing
   kicker(g, s, x, y, size = 11, color = UI.gold, align = 'center', track = 2.4) {
-    size = Math.max(12.5, size); track = Math.min(track, 1.4);
-    g.save(); g.letterSpacing = track + 'px'; text(g, s, x, y, size, color, align, 700); g.restore();
+    size = Math.max(13.5, size); s = this.tc(s);
+    g.save(); g.letterSpacing = '0.2px'; text(g, s, x, y, size, color === UI.gold ? UI.goldHi : color, align, 700); g.restore();
   },
   // a fine divider: a hairline that fades out at both ends, with a tiny gold diamond
   ornament(g, cx, y, w, a = 1) {
@@ -1079,15 +1106,21 @@ const Theme = {
     if (ui) ui.push({ x: x - r - 10, y: y - r - 10, w: r * 2 + 20, h: r * 2 + 20, fn });
   },
   // between scenes: a quick dip to black with a soft gold sweep and the game's monogram
-  wipe(g, k) {   // k: 0 open .. 1 closed
-    if (k <= 0) return; const e = this.ease.inOut(k);
-    g.fillStyle = `rgba(5,7,13,${e})`; g.fillRect(0, 0, VW, VH);
-    if (e > 0.55) {
-      const a = (e - 0.55) / 0.45; g.save(); g.globalAlpha = a;
-      g.save(); g.globalCompositeOperation = 'lighter'; const gl = g.createRadialGradient(480, 270, 0, 480, 270, 260); gl.addColorStop(0, 'rgba(255,190,90,.12)'); gl.addColorStop(1, 'rgba(255,190,90,0)'); g.fillStyle = gl; g.fillRect(0, 0, VW, VH); g.restore();
-      this.medallion(g, 480, 270, 26);
-      g.restore();
+  wipe(g, k) {   // k: 0 open .. 1 closed. Two dark lacquered doors slide together; their gold edges meet in the middle
+    if (k <= 0) return; const e = this.ease.inOut(k), half = 480 * e + 2;
+    for (const side of [-1, 1]) {
+      const x0 = side < 0 ? 0 : VW - half, edge = side < 0 ? half : VW - half;
+      const f = g.createLinearGradient(x0, 0, x0 + half, 0);
+      if (side < 0) { f.addColorStop(0, '#07060a'); f.addColorStop(1, '#1d1610'); } else { f.addColorStop(0, '#1d1610'); f.addColorStop(1, '#07060a'); }
+      g.fillStyle = f; g.fillRect(x0, 0, half, VH);
+      g.fillStyle = 'rgba(242,196,90,.08)'; for (let k2 = 1; k2 < 6; k2++) g.fillRect(edge - side * k2 * 64, 0, 1, VH);
+      const gl = g.createLinearGradient(edge - side * 10, 0, edge, 0); gl.addColorStop(0, 'rgba(255,214,130,0)'); gl.addColorStop(1, 'rgba(255,224,150,.9)'); g.fillStyle = gl; g.fillRect(Math.min(edge, edge - side * 10), 0, 10, VH);
+      g.save(); g.shadowColor = 'rgba(255,190,90,.8)'; g.shadowBlur = 14; g.fillStyle = '#ffe39a'; g.fillRect(edge - (side < 0 ? 2 : 0), 0, 2, VH); g.restore();
     }
+    if (e > 0.7) { const a = (e - 0.7) / 0.3; g.save(); g.globalAlpha = a;
+      g.save(); g.globalCompositeOperation = 'lighter'; const gl = g.createRadialGradient(480, 270, 0, 480, 270, 200); gl.addColorStop(0, 'rgba(255,190,90,.22)'); gl.addColorStop(1, 'rgba(255,190,90,0)'); g.fillStyle = gl; g.fillRect(0, 0, VW, VH); g.restore();
+      g.fillStyle = '#0b0906'; g.beginPath(); g.arc(480, 270, 40, 0, TAU); g.fill();
+      this.medallion(g, 480, 270, 30); g.restore(); }
   },
   medallion(g, cx, cy, r) {   // the monogram: a gold ring with "TH"
     g.save(); g.translate(cx, cy);
@@ -1819,10 +1852,10 @@ const Puzzle = {
     // the vault at the end of the line
     const e = this.at(this.L);
     g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.arc(e[0] + 2, e[1] + 4, 30, 0, TAU); g.fill();
-    g.fillStyle = steelGrad(g, e[0] - 29, e[1] - 29, e[0] + 29, e[1] + 29); g.beginPath(); g.arc(e[0], e[1], 29, 0, TAU); g.fill();
+    { const bz = g.createLinearGradient(e[0] - 30, e[1] - 30, e[0] + 30, e[1] + 30); bz.addColorStop(0, '#fff0bd'); bz.addColorStop(0.4, '#c8901f'); bz.addColorStop(0.75, '#5e3a08'); bz.addColorStop(1, '#e8bf5e'); g.fillStyle = bz; g.beginPath(); g.arc(e[0], e[1], 30, 0, TAU); g.fill(); g.strokeStyle = 'rgba(40,22,4,.8)'; g.lineWidth = 1.5; g.stroke(); }
     g.fillStyle = goldFill(g, e[1] - 24, e[1] + 24); g.beginPath(); g.arc(e[0], e[1], 23, 0, TAU); g.fill();
-    g.fillStyle = '#070404'; g.beginPath(); g.arc(e[0], e[1], 18, 0, TAU); g.fill();
-    for (let k = 0; k < 10; k++) { const a = k * TAU / 10; g.fillStyle = '#e6e9ec'; g.beginPath(); g.arc(e[0] + Math.cos(a) * 26, e[1] + Math.sin(a) * 26, 1.5, 0, TAU); g.fill(); }
+    { const hole = g.createRadialGradient(e[0], e[1] - 4, 2, e[0], e[1], 19); hole.addColorStop(0, '#3a0a0e'); hole.addColorStop(0.6, '#120405'); hole.addColorStop(1, '#000'); g.fillStyle = hole; g.beginPath(); g.arc(e[0], e[1], 18, 0, TAU); g.fill(); }
+    for (let k = 0; k < 12; k++) { const a = k * TAU / 12, x = e[0] + Math.cos(a) * 26.5, y = e[1] + Math.sin(a) * 26.5; g.fillStyle = k % 3 ? '#fff3c4' : '#e0304a'; g.beginPath(); g.arc(x, y, k % 3 ? 1.4 : 2.2, 0, TAU); g.fill(); if (!(k % 3)) { g.fillStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.arc(x - 0.6, y - 0.6, 0.7, 0, TAU); g.fill(); } }
     // launcher's velvet pad
     const cn = this.center, pad = g.createRadialGradient(cn.x, cn.y - 10, 4, cn.x, cn.y, 58); pad.addColorStop(0, '#3a2e1c'); pad.addColorStop(1, '#0a0705');
     g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(cn.x, cn.y + 4, 58, 0, TAU); g.fill();
@@ -1836,13 +1869,24 @@ const Puzzle = {
     const S = 3, R = BR * S, size = R * 2 + 8, o = R + 4;
     this.sprites = JEWELS.map(J => {
       const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d');
-      const gr = g.createRadialGradient(o - R * 0.2, o - R * 0.25, R * 0.1, o, o, R); gr.addColorStop(0, J.hi); gr.addColorStop(0.5, J.c); gr.addColorStop(1, J.lo);
-      g.fillStyle = gr; g.beginPath(); g.arc(o, o, R, 0, TAU); g.fill();
-      g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 1.5;
-      for (let k = 0; k < 8; k++) { const a = k * TAU / 8; g.beginPath(); g.moveTo(o + Math.cos(a) * R * 0.45, o + Math.sin(a) * R * 0.45); g.lineTo(o + Math.cos(a) * R * 0.98, o + Math.sin(a) * R * 0.98); g.stroke(); }
-      g.beginPath(); for (let k = 0; k <= 8; k++) { const a = k * TAU / 8; g.lineTo(o + Math.cos(a) * R * 0.45, o + Math.sin(a) * R * 0.45); } g.stroke();
+      // a brilliant-cut stone in a thin gold bezel: sixteen crown facets lit from the top left, an octagonal table
+      const bz = g.createLinearGradient(o - R, o - R, o + R, o + R); bz.addColorStop(0, '#fff3c4'); bz.addColorStop(0.3, '#e7b74a'); bz.addColorStop(0.65, '#8a5a12'); bz.addColorStop(1, '#f2cf73');
+      g.fillStyle = bz; g.beginPath(); g.arc(o, o, R, 0, TAU); g.fill();
+      const Rg = R * 0.88, gr = g.createRadialGradient(o - R * 0.25, o - R * 0.3, R * 0.05, o, o, Rg); gr.addColorStop(0, J.hi); gr.addColorStop(0.55, J.c); gr.addColorStop(1, J.lo);
+      g.fillStyle = gr; g.beginPath(); g.arc(o, o, Rg, 0, TAU); g.fill();
+      const L = -2.3, tR = Rg * 0.5, P = (a, rr) => [o + Math.cos(a) * rr, o + Math.sin(a) * rr];
+      for (let k = 0; k < 16; k++) {
+        const a0 = k * TAU / 16, a1 = (k + 1) * TAU / 16, am = (a0 + a1) / 2, lit = Math.cos(am - L);
+        const t0 = P(Math.round(k / 2) * TAU / 8, tR), o0 = P(a0, Rg), o1 = P(a1, Rg), t1 = P(Math.round((k + 1) / 2) * TAU / 8, tR);
+        g.beginPath(); g.moveTo(...t0); g.lineTo(...o0); g.lineTo(...o1); g.lineTo(...t1); g.closePath();
+        g.fillStyle = lit > 0 ? `rgba(255,255,255,${0.05 + lit * (k % 2 ? 0.22 : 0.32)})` : `rgba(0,0,0,${-lit * (k % 2 ? 0.22 : 0.32)})`; g.fill();
+        g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1; g.stroke();
+      }
+      g.beginPath(); for (let k = 0; k <= 8; k++) g.lineTo(...P(k * TAU / 8, tR)); g.closePath();
+      const tg = g.createLinearGradient(o - tR, o - tR, o + tR, o + tR); tg.addColorStop(0, J.hi); tg.addColorStop(1, J.c); g.fillStyle = tg; g.globalAlpha = 0.85; g.fill(); g.globalAlpha = 1;
+      g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.2; g.stroke();
       // a raised symbol, so the jewels can be told apart by shape as well as colour
-      g.fillStyle = 'rgba(255,255,255,.68)'; g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 3.4; const r = R * 0.34;
+      g.fillStyle = 'rgba(255,255,255,.78)'; g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 3; const r = R * 0.27;
       g.beginPath();
       if (J.sym === 'heart') { g.moveTo(o, o + r); g.bezierCurveTo(o - r * 1.6, o - r * 0.2, o - r * 0.6, o - r * 1.3, o, o - r * 0.4); g.bezierCurveTo(o + r * 0.6, o - r * 1.3, o + r * 1.6, o - r * 0.2, o, o + r); g.fill(); }
       else if (J.sym === 'diamond') { g.moveTo(o, o - r * 1.2); g.lineTo(o + r * 0.85, o); g.lineTo(o, o + r * 1.2); g.lineTo(o - r * 0.85, o); g.closePath(); g.fill(); }
@@ -1854,10 +1898,12 @@ const Puzzle = {
     });
     // gloss and rim stay put while the jewel rolls underneath
     const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d');
-    const sh = g.createRadialGradient(o - R * 0.38, o - R * 0.45, 0, o - R * 0.38, o - R * 0.45, R * 0.55); sh.addColorStop(0, 'rgba(255,255,255,.95)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
+    const sh = g.createRadialGradient(o - R * 0.36, o - R * 0.42, 0, o - R * 0.36, o - R * 0.42, R * 0.42); sh.addColorStop(0, 'rgba(255,255,255,.95)'); sh.addColorStop(0.35, 'rgba(255,255,255,.35)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = sh; g.beginPath(); g.arc(o, o, R, 0, TAU); g.fill();
     const rim = g.createRadialGradient(o, o, R * 0.7, o, o, R); rim.addColorStop(0, 'rgba(0,0,0,0)'); rim.addColorStop(1, 'rgba(0,0,0,.4)'); g.fillStyle = rim; g.beginPath(); g.arc(o, o, R, 0, TAU); g.fill();
     g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.ellipse(o + R * 0.35, o + R * 0.55, R * 0.18, R * 0.08, -0.6, 0, TAU); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1.6; g.lineCap = 'round'; const gx = o - R * 0.42, gy = o - R * 0.46, gs = R * 0.24;
+    g.beginPath(); g.moveTo(gx - gs, gy); g.lineTo(gx + gs, gy); g.moveTo(gx, gy - gs); g.lineTo(gx, gy + gs); g.stroke();
     this.gloss = c;
   },
   jewel(g, c, x, y, r = BR, rot = 0) {
@@ -2235,9 +2281,14 @@ const Puzzle = {
     // the jewel box the string rolls out of
     const s0 = this.at(0), t0 = this.tangent(4), a0 = Math.atan2(t0[1], t0[0]);
     g.save(); g.translate(s0[0], s0[1]); g.rotate(a0);
-    g.fillStyle = 'rgba(0,0,0,.45)'; roundRect(g, -44, -27, 50, 60, 7); g.fill();
-    g.fillStyle = '#1c160f'; roundRect(g, -46, -30, 50, 60, 7); g.fill(); g.strokeStyle = goldFill(g, -30, 30); g.lineWidth = 3.5; roundRect(g, -46, -30, 50, 60, 7); g.stroke();
-    g.fillStyle = goldFill(g, -6, 6); g.fillRect(-26, -5, 10, 10); g.restore();
+    g.fillStyle = 'rgba(0,0,0,.5)'; roundRect(g, -43, -27, 52, 62, 9); g.fill();
+    { const vb = g.createLinearGradient(-46, 0, 6, 0); vb.addColorStop(0, '#3a0d16'); vb.addColorStop(0.6, '#5a1422'); vb.addColorStop(1, '#2a0810'); g.fillStyle = vb; roundRect(g, -46, -31, 52, 62, 9); g.fill(); }
+    g.strokeStyle = goldFill(g, -31, 31); g.lineWidth = 3.5; roundRect(g, -46, -31, 52, 62, 9); g.stroke();
+    g.lineWidth = 2; g.beginPath(); g.moveTo(-30, -31); g.lineTo(-30, 31); g.stroke();
+    g.fillStyle = goldFill(g, -8, 8); g.beginPath(); g.arc(-38, 0, 5.5, 0, TAU); g.fill(); g.fillStyle = '#e0304a'; g.beginPath(); g.arc(-38, 0, 3, 0, TAU); g.fill(); g.fillStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.arc(-39, -1, 1, 0, TAU); g.fill();
+    for (const yy of [-24, 24]) { g.fillStyle = goldFill(g, yy - 3, yy + 3); g.beginPath(); g.arc(-38, yy, 2.4, 0, TAU); g.fill(); g.beginPath(); g.arc(-2, yy, 2.4, 0, TAU); g.fill(); }
+    g.save(); g.globalCompositeOperation = 'lighter'; const mo = g.createRadialGradient(2, 0, 0, 2, 0, 26); mo.addColorStop(0, 'rgba(255,214,130,.35)'); mo.addColorStop(1, 'rgba(255,214,130,0)'); g.fillStyle = mo; g.fillRect(-24, -26, 52, 52); g.restore();
+    g.restore();
     // shots, with a sparkling trail
     for (const s of this.shots) {
       if (s.star) {
@@ -2447,6 +2498,7 @@ const Puzzle = {
       if (!R.chosen && !none) text(g, 'Tap the one you want', 480, 108, 17, UI.text, 'center', 600);
       g.restore(); }
     const L = this.revealLayout(), f = R.chosen ? Math.max(0, 1 - R.ct / 1.2) : 0;
+    if (!R.chosen) L.forEach((p, i) => { if (p.alpha <= 0.02) return; g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = p.alpha * (i === R.hi ? 0.9 : 0.45); g.translate(p.cx, p.base - p.mh * 0.5); g.rotate(t * 0.25 + i); g.fillStyle = 'rgba(255,214,140,.07)'; for (let k = 0; k < 12; k++) { g.rotate(TAU / 12); g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, p.mw * 0.9, -0.09, 0.09); g.fill(); } g.restore(); });
     L.forEach((p, i) => { if (p.alpha > 0.02) Decor.spot(g, p.cx, p.base, p.mw + 30, (R.chosen ? (p.me ? 0.9 + f : 0.5) : 0.45 + (i === R.hi ? 0.4 : 0.15 * Math.sin(t * 2 + i))) * p.alpha); });
     L.forEach((p, i) => {
       if (p.alpha <= 0.02) return;
@@ -2612,10 +2664,10 @@ const Hub = {
     if (have) {
       const T = Decor.fitTitle(g, ex.b.t, c.w - 34 * s, Math.round(19 * s));
       T.lines.forEach((ln, i) => text(g, ln, x, cy + 6 * s + (i - (T.lines.length - 1) / 2) * T.size * 1.02 - (T.lines.length > 1 ? 2 * s : 0), T.size, UI.text, 'center', 700, 'display'));
-      text(g, `${ex.b.m}  ·  ${ex.b.y}`, x, cy + 32 * s, Math.max(11, Math.round(14 * s)), UI.goldHi, 'center', 600);
+      text(g, `${ex.b.m}  ·  ${ex.b.y}`, x, cy + 32 * s, Math.max(13, Math.round(15 * s)), UI.goldHi, 'center', 600);
     } else {
-      text(g, 'Not yet collected', x, cy + 6 * s, Math.max(12, Math.round(17 * s)), UI.dim, 'center', 600, 'display');
-      text(g, ex.b.m, x, cy + 32 * s, Math.max(11, Math.round(14 * s)), UI.dim, 'center', 600);
+      text(g, 'Still in the vault', x, cy + 6 * s, Math.max(14, Math.round(18 * s)), 'rgba(245,241,234,.82)', 'center', 700, 'display');
+      text(g, ex.b.m, x, cy + 32 * s, Math.max(13, Math.round(15 * s)), UI.goldHi, 'center', 600);
     }
     g.restore();
     // the edge: gold on the card in focus
@@ -3615,26 +3667,36 @@ const Shelves = {
   update(dt) { this.t += dt; if (Input.hit('b')) Game.toMenu(); },
   pointer(type, x, y) { if (type === 'down') uiTap(this.ui, x, y); },
   draw(g) {
-    this.ui = []; const t = this.t, atlas = Assets.img('assets/atlas.webp'), sil = Silhouette.ofAtlas();
+    // six display cabinets, one per set: a spotlit showcase of the pieces collected so far, and a row of gold pips
+    this.ui = []; const t = this.t;
     g.drawImage(Photo.backdrop(3, 0.55, 1.4), 0, 0, VW, VH);
-    Theme.foil(g, 'My Shelves', 480, 40, 32, FONT.display, 700);
+    Theme.foil(g, 'My Shelves', 480, 42, 34, FONT.display, 700);
     THEMES.forEach((name, th) => {
-      const list = EXHIBITS.filter(e => e.b.th === th).sort((a, b) => a.b.y - b.b.y), have = list.filter(e => Collection.has(e)).length, full = have === list.length;
-      const y = 78 + th * 74, a = Theme.ease.out((t - th * 0.07) / 0.5); if (a <= 0) return;
-      g.save(); g.globalAlpha = a; g.translate((1 - a) * 30, 0);
-      Theme.panel(g, 20, y, 920, 66, { r: 14, accent: full });
-      text(g, name, 36, y + 21, 17, '#ffffff', 'left', 700);
-      text(g, full ? 'Set complete!' : `${have} of ${list.length}`, 36, y + 44, 15, UI.goldHi, 'left', 700);
-      if (full) { g.fillStyle = UI.goldHi; star(g, 170, y + 44, 8); }
-      g.fillStyle = 'rgba(255,255,255,.1)'; Theme.rr(g, 36, y + 55, 170, 4, 2); g.fill(); g.fillStyle = UI.gold; Theme.rr(g, 36, y + 55, 170 * have / list.length, 4, 2); g.fill();
-      // the shelf itself
-      const x0 = 224, W = 704, tw = W / list.length, base = y + 58;
-      g.fillStyle = 'rgba(242,196,90,.5)'; g.fillRect(x0, base + 1, W, 1.5);
-      list.forEach((e, k) => {
-        const got = Collection.has(e), r = atlasRect(e.b), sc = Math.min((tw - 1.5) / r[2], 48 / r[3]), w = r[2] * sc, h = r[3] * sc, cx = x0 + tw * (k + 0.5);
-        const img = got ? atlas : sil; if (img) g.drawImage(img, r[0], r[1], r[2], r[3], cx - w / 2, base - h, w, h);
-        if (got) this.ui.push({ x: cx - tw / 2, y: base - 52, w: tw, h: 56, fn: () => Game.openShow(e, 'shelves') });
-      });
+      const list = EXHIBITS.filter(e => e.b.th === th).sort((a, b) => a.b.y - b.b.y), got = list.filter(e => Collection.has(e)), have = got.length, full = have === list.length;
+      const cw = 296, ch = 212, x = 24 + (th % 3) * (cw + 12), y = 84 + Math.floor(th / 3) * (ch + 12);
+      const a = Theme.ease.out((t - th * 0.08) / 0.55); if (a <= 0) return;
+      g.save(); g.globalAlpha = a; g.translate(0, (1 - a) * 24);
+      Theme.panel(g, x, y, cw, ch, { r: 18, accent: full || have > 0 });
+      // the showcase: a dark velvet niche with a spotlight
+      const sx = x + 12, sy = y + 12, sw = cw - 24, shh = 118;
+      g.save(); Theme.rr(g, sx, sy, sw, shh, 12); g.clip();
+      const vb = g.createLinearGradient(0, sy, 0, sy + shh); vb.addColorStop(0, '#120d09'); vb.addColorStop(1, '#2a1f15'); g.fillStyle = vb; g.fillRect(sx, sy, sw, shh);
+      Decor.spot(g, sx + sw / 2, sy + shh - 14, sw * 0.8, 0.9);
+      g.fillStyle = 'rgba(242,196,90,.35)'; g.fillRect(sx, sy + shh - 14, sw, 1.5);
+      if (have) {
+        const n = Math.min(3, have), cyc = Math.floor(t / 3.2), pick = [];
+        for (let k = 0; k < n; k++) pick.push(got[(cyc * n + k) % have]);
+        const slotW = sw / n; pick.forEach((e, k) => { const r = drawPiece(g, e, sx + slotW * (k + 0.5), sy + shh - 14, slotW - 14, shh - 26, false, a); g.globalAlpha = a; this.ui.push({ x: r.x, y: r.y + (1 - a) * 24, w: r.w, h: r.h, fn: () => Game.openShow(e, 'shelves') }); });
+      } else { const e = list[0]; drawPiece(g, e, sx + sw / 2, sy + shh - 14, sw * 0.5, shh - 30, true, a); g.globalAlpha = a; goldText(g, '?', sx + sw / 2, sy + shh * 0.45, 40); }
+      g.restore();
+      g.strokeStyle = 'rgba(242,196,90,.25)'; g.lineWidth = 1; Theme.rr(g, sx + 0.5, sy + 0.5, sw - 1, shh - 1, 12); g.stroke();
+      // name, count and the pips
+      const T = Decor.fitTitle(g, name, cw - 110, 19); text(g, T.lines.join(' '), x + 16, y + 152, Math.min(19, T.size), '#ffffff', 'left', 700, 'display');
+      text(g, `${have}/${list.length}`, x + cw - 16, y + 152, 18, UI.goldHi, 'right', 700, 'display');
+      const pw = (cw - 32) / list.length;
+      list.forEach((e, k) => { const on = Collection.has(e); g.fillStyle = on ? UI.goldHi : 'rgba(255,255,255,.14)'; const px = x + 16 + pw * k + pw / 2; g.beginPath(); g.arc(px, y + 180, Math.min(3.2, pw * 0.36), 0, TAU); g.fill(); });
+      if (full) { text(g, 'Set complete!', x + 16, y + 199, 15, UI.goldHi, 'left', 700); g.fillStyle = UI.goldHi; star(g, x + 126, y + 199, 7); }
+      else text(g, have ? `${list.length - have} still to find` : 'Not started yet', x + 16, y + 199, 14, UI.text, 'left', 600);
       g.restore();
     });
   },
@@ -3723,32 +3785,45 @@ const Panels = {
   extras(M, g) {
     const { x, y } = this.frame(M, g, 'Extras'), t = M.t;
     const items = [
-      ['Show a Friend', 'A big slideshow of your pieces', 'play', () => Game.goExtra('slides')],
-      ['My Shelves', 'Watch every set fill up', 'grid', () => Game.goExtra('shelves')],
-      ['Baranger Quiz', 'How well do you know them?', 'star', () => Game.goExtra('quiz')],
-      ['My Stats', 'All your numbers', 'book', () => { Sfx.select(); M.panel = 'stats'; }],
-      ['Christmas Card', 'See the card again', 'star', () => Game.goExtra('xmas')],
-      ['The Story', 'Watch the story again', 'film', () => { M.panel = null; Game.playStory(false); }],
+      ['Show a Friend', 'Big slideshow', 'play', () => Game.goExtra('slides')],
+      ['My Shelves', 'Every set', 'grid', () => Game.goExtra('shelves')],
+      ['Baranger Quiz', 'Test yourself', 'star', () => Game.goExtra('quiz')],
+      ['My Stats', 'Your numbers', 'book', () => { Sfx.select(); M.panel = 'stats'; }],
+      ['Christmas Card', 'See it again', 'star', () => Game.goExtra('xmas')],
+      ['The Story', 'Watch again', 'film', () => { M.panel = null; Game.playStory(false); }],
     ];
     items.forEach(([lbl, sub, icon, fn], k) => {
-      const cx = x + 160 + (k % 2) * 280, cy = y + 130 + Math.floor(k / 2) * 108;
-      Theme.button(M.ui, g, cx, cy, 250, 62, lbl, fn, { size: 20, icon, main: k === 0, t });
-      text(g, sub, cx, cy + 46, 15, UI.text, 'center', 500);
+      const cw = 172, ch = 150, cx = x + 30 + (k % 3) * (cw + 12), cy = y + 92 + Math.floor(k / 3) * (ch + 14);
+      const P = Game.press, pr = P && performance.now() - P.at < 180 && P.x > cx && P.x < cx + cw && P.y > cy && P.y < cy + ch;
+      const hv = Input.lastDevice === 'mouse' && Game.mx > cx && Game.mx < cx + cw && Game.my > cy && Game.my < cy + ch;
+      g.save(); if (pr) { g.translate(cx + cw / 2, cy + ch / 2); g.scale(0.95, 0.95); g.translate(-cx - cw / 2, -cy - ch / 2); }
+      g.fillStyle = hv ? 'rgba(255,220,150,.12)' : 'rgba(255,255,255,.05)'; Theme.rr(g, cx, cy, cw, ch, 16); g.fill();
+      g.strokeStyle = hv ? 'rgba(255,214,130,.7)' : 'rgba(242,196,90,.28)'; g.lineWidth = 1.2; Theme.rr(g, cx + 0.5, cy + 0.5, cw - 1, ch - 1, 16); g.stroke();
+      const mx = cx + cw / 2, my = cy + 48, fl = 0.5 + 0.5 * Math.sin(t * 2 + k);
+      g.save(); g.shadowColor = `rgba(242,170,60,${0.35 + 0.2 * fl})`; g.shadowBlur = 18;
+      const mg = g.createLinearGradient(0, my - 30, 0, my + 30); mg.addColorStop(0, '#ffe7a0'); mg.addColorStop(0.55, '#f2b94a'); mg.addColorStop(1, '#c5841f');
+      g.fillStyle = mg; g.beginPath(); g.arc(mx, my, 30, 0, TAU); g.fill(); g.restore();
+      g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 1; g.beginPath(); g.arc(mx, my, 26, Math.PI * 1.1, Math.PI * 1.9); g.stroke();
+      Theme.icon(g, icon, mx, my, 24, '#2a1705', 2.6);
+      text(g, lbl, mx, cy + 102, 18, '#ffffff', 'center', 700, 'display');
+      text(g, sub, mx, cy + 127, 14.5, UI.goldHi, 'center', 600);
+      g.restore();
+      M.ui.push({ x: cx, y: cy, w: cw, h: ch, fn });
     });
   },
   stats(M, g) {
     const { x, y } = this.frame(M, g, 'My Stats', 680), S = Stats.d(), sets = THEMES.filter((_, th) => EXHIBITS.filter(e => e.b.th === th).every(e => Collection.has(e))).length;
     const mins = Math.round((S.time || 0) / 60), time = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins} min`;
     const tiles = [
-      [`${Collection.count()}`, `of ${EXHIBITS.length} pieces`], [`${S.wins || 0}`, 'levels won'], [`${sets} of 6`, 'sets complete'], [`${(S.best || 0).toLocaleString()}`, 'best score'],
+      [`${Collection.count()}`, `of ${EXHIBITS.length} pieces`, 'grid'], [`${S.wins || 0}`, 'levels won'], [`${sets} of 6`, 'sets complete'], [`${(S.best || 0).toLocaleString()}`, 'best score'],
       [`${(S.popped || 0).toLocaleString()}`, 'jewels popped'], [`${S.showtimes || 0}`, 'Showtime stars'], [`${S.treasures || 0}`, 'treasures caught'], [`${S.daily || 0}`, 'daily puzzles'],
       [`${S.quizRight || 0}`, 'quiz answers right'], [`${(S.shots || 0).toLocaleString()}`, 'jewels fired'], [`Level ${Collection.nextLevel() + 1}`, 'up next'], [time, 'time played'],
     ];
     tiles.forEach(([v, l], k) => {
       const tx = x + 28 + (k % 4) * 158, ty = y + 92 + Math.floor(k / 4) * 110;
-      g.fillStyle = 'rgba(255,255,255,.06)'; Theme.rr(g, tx, ty, 146, 96, 14); g.fill(); g.strokeStyle = UI.line; g.lineWidth = 1; Theme.rr(g, tx + 0.5, ty + 0.5, 145, 95, 14); g.stroke();
-      g.font = `700 30px ${FONT.display}`; const fs = Math.min(30, 30 * 128 / Math.max(1, g.measureText(v).width));
-      text(g, v, tx + 73, ty + 40, fs, '#ffffff', 'center', 700, 'display');
+      const tg = g.createLinearGradient(0, ty, 0, ty + 96); tg.addColorStop(0, 'rgba(255,230,180,.09)'); tg.addColorStop(1, 'rgba(255,255,255,.02)'); g.fillStyle = tg; Theme.rr(g, tx, ty, 146, 96, 14); g.fill(); g.strokeStyle = 'rgba(242,196,90,.3)'; g.lineWidth = 1; Theme.rr(g, tx + 0.5, ty + 0.5, 145, 95, 14); g.stroke();
+      g.font = `700 32px ${FONT.display}`; const fs = Math.min(32, 32 * 128 / Math.max(1, g.measureText(v).width));
+      Theme.foil(g, v, tx + 73, ty + 40, fs, FONT.display, 700);
       text(g, l, tx + 73, ty + 74, 15, UI.goldHi, 'center', 600);
     });
   },
@@ -3934,6 +4009,7 @@ const Game = {
     const s = this.scene;
     if (s === 'inspect') Inspect.draw(g); else if (s === 'menu') Menu.draw(g); else if (s === 'story') Story.draw(g); else if (s === 'hub') Hub.draw(g); else if (s === 'puzzle') Puzzle.draw(g); else if (s === 'show') Show.draw(g); else if (XS[s]) XS[s].draw(g); else CaseyFix.draw(g);
     this.drawHud(g);
+    Theme.post(g, performance.now() / 1000);
     if (this.fade > 0) Theme.wipe(g, this.fade);
     g.restore();
   },

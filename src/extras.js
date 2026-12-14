@@ -133,26 +133,36 @@ const Shelves = {
   update(dt) { this.t += dt; if (Input.hit('b')) Game.toMenu(); },
   pointer(type, x, y) { if (type === 'down') uiTap(this.ui, x, y); },
   draw(g) {
-    this.ui = []; const t = this.t, atlas = Assets.img('assets/atlas.webp'), sil = Silhouette.ofAtlas();
+    // six display cabinets, one per set: a spotlit showcase of the pieces collected so far, and a row of gold pips
+    this.ui = []; const t = this.t;
     g.drawImage(Photo.backdrop(3, 0.55, 1.4), 0, 0, VW, VH);
-    Theme.foil(g, 'My Shelves', 480, 40, 32, FONT.display, 700);
+    Theme.foil(g, 'My Shelves', 480, 42, 34, FONT.display, 700);
     THEMES.forEach((name, th) => {
-      const list = EXHIBITS.filter(e => e.b.th === th).sort((a, b) => a.b.y - b.b.y), have = list.filter(e => Collection.has(e)).length, full = have === list.length;
-      const y = 78 + th * 74, a = Theme.ease.out((t - th * 0.07) / 0.5); if (a <= 0) return;
-      g.save(); g.globalAlpha = a; g.translate((1 - a) * 30, 0);
-      Theme.panel(g, 20, y, 920, 66, { r: 14, accent: full });
-      text(g, name, 36, y + 21, 17, '#ffffff', 'left', 700);
-      text(g, full ? 'Set complete!' : `${have} of ${list.length}`, 36, y + 44, 15, UI.goldHi, 'left', 700);
-      if (full) { g.fillStyle = UI.goldHi; star(g, 170, y + 44, 8); }
-      g.fillStyle = 'rgba(255,255,255,.1)'; Theme.rr(g, 36, y + 55, 170, 4, 2); g.fill(); g.fillStyle = UI.gold; Theme.rr(g, 36, y + 55, 170 * have / list.length, 4, 2); g.fill();
-      // the shelf itself
-      const x0 = 224, W = 704, tw = W / list.length, base = y + 58;
-      g.fillStyle = 'rgba(242,196,90,.5)'; g.fillRect(x0, base + 1, W, 1.5);
-      list.forEach((e, k) => {
-        const got = Collection.has(e), r = atlasRect(e.b), sc = Math.min((tw - 1.5) / r[2], 48 / r[3]), w = r[2] * sc, h = r[3] * sc, cx = x0 + tw * (k + 0.5);
-        const img = got ? atlas : sil; if (img) g.drawImage(img, r[0], r[1], r[2], r[3], cx - w / 2, base - h, w, h);
-        if (got) this.ui.push({ x: cx - tw / 2, y: base - 52, w: tw, h: 56, fn: () => Game.openShow(e, 'shelves') });
-      });
+      const list = EXHIBITS.filter(e => e.b.th === th).sort((a, b) => a.b.y - b.b.y), got = list.filter(e => Collection.has(e)), have = got.length, full = have === list.length;
+      const cw = 296, ch = 212, x = 24 + (th % 3) * (cw + 12), y = 84 + Math.floor(th / 3) * (ch + 12);
+      const a = Theme.ease.out((t - th * 0.08) / 0.55); if (a <= 0) return;
+      g.save(); g.globalAlpha = a; g.translate(0, (1 - a) * 24);
+      Theme.panel(g, x, y, cw, ch, { r: 18, accent: full || have > 0 });
+      // the showcase: a dark velvet niche with a spotlight
+      const sx = x + 12, sy = y + 12, sw = cw - 24, shh = 118;
+      g.save(); Theme.rr(g, sx, sy, sw, shh, 12); g.clip();
+      const vb = g.createLinearGradient(0, sy, 0, sy + shh); vb.addColorStop(0, '#120d09'); vb.addColorStop(1, '#2a1f15'); g.fillStyle = vb; g.fillRect(sx, sy, sw, shh);
+      Decor.spot(g, sx + sw / 2, sy + shh - 14, sw * 0.8, 0.9);
+      g.fillStyle = 'rgba(242,196,90,.35)'; g.fillRect(sx, sy + shh - 14, sw, 1.5);
+      if (have) {
+        const n = Math.min(3, have), cyc = Math.floor(t / 3.2), pick = [];
+        for (let k = 0; k < n; k++) pick.push(got[(cyc * n + k) % have]);
+        const slotW = sw / n; pick.forEach((e, k) => { const r = drawPiece(g, e, sx + slotW * (k + 0.5), sy + shh - 14, slotW - 14, shh - 26, false, a); g.globalAlpha = a; this.ui.push({ x: r.x, y: r.y + (1 - a) * 24, w: r.w, h: r.h, fn: () => Game.openShow(e, 'shelves') }); });
+      } else { const e = list[0]; drawPiece(g, e, sx + sw / 2, sy + shh - 14, sw * 0.5, shh - 30, true, a); g.globalAlpha = a; goldText(g, '?', sx + sw / 2, sy + shh * 0.45, 40); }
+      g.restore();
+      g.strokeStyle = 'rgba(242,196,90,.25)'; g.lineWidth = 1; Theme.rr(g, sx + 0.5, sy + 0.5, sw - 1, shh - 1, 12); g.stroke();
+      // name, count and the pips
+      const T = Decor.fitTitle(g, name, cw - 110, 19); text(g, T.lines.join(' '), x + 16, y + 152, Math.min(19, T.size), '#ffffff', 'left', 700, 'display');
+      text(g, `${have}/${list.length}`, x + cw - 16, y + 152, 18, UI.goldHi, 'right', 700, 'display');
+      const pw = (cw - 32) / list.length;
+      list.forEach((e, k) => { const on = Collection.has(e); g.fillStyle = on ? UI.goldHi : 'rgba(255,255,255,.14)'; const px = x + 16 + pw * k + pw / 2; g.beginPath(); g.arc(px, y + 180, Math.min(3.2, pw * 0.36), 0, TAU); g.fill(); });
+      if (full) { text(g, 'Set complete!', x + 16, y + 199, 15, UI.goldHi, 'left', 700); g.fillStyle = UI.goldHi; star(g, x + 126, y + 199, 7); }
+      else text(g, have ? `${list.length - have} still to find` : 'Not started yet', x + 16, y + 199, 14, UI.text, 'left', 600);
       g.restore();
     });
   },
@@ -241,32 +251,45 @@ const Panels = {
   extras(M, g) {
     const { x, y } = this.frame(M, g, 'Extras'), t = M.t;
     const items = [
-      ['Show a Friend', 'A big slideshow of your pieces', 'play', () => Game.goExtra('slides')],
-      ['My Shelves', 'Watch every set fill up', 'grid', () => Game.goExtra('shelves')],
-      ['Baranger Quiz', 'How well do you know them?', 'star', () => Game.goExtra('quiz')],
-      ['My Stats', 'All your numbers', 'book', () => { Sfx.select(); M.panel = 'stats'; }],
-      ['Christmas Card', 'See the card again', 'star', () => Game.goExtra('xmas')],
-      ['The Story', 'Watch the story again', 'film', () => { M.panel = null; Game.playStory(false); }],
+      ['Show a Friend', 'Big slideshow', 'play', () => Game.goExtra('slides')],
+      ['My Shelves', 'Every set', 'grid', () => Game.goExtra('shelves')],
+      ['Baranger Quiz', 'Test yourself', 'star', () => Game.goExtra('quiz')],
+      ['My Stats', 'Your numbers', 'book', () => { Sfx.select(); M.panel = 'stats'; }],
+      ['Christmas Card', 'See it again', 'star', () => Game.goExtra('xmas')],
+      ['The Story', 'Watch again', 'film', () => { M.panel = null; Game.playStory(false); }],
     ];
     items.forEach(([lbl, sub, icon, fn], k) => {
-      const cx = x + 160 + (k % 2) * 280, cy = y + 130 + Math.floor(k / 2) * 108;
-      Theme.button(M.ui, g, cx, cy, 250, 62, lbl, fn, { size: 20, icon, main: k === 0, t });
-      text(g, sub, cx, cy + 46, 15, UI.text, 'center', 500);
+      const cw = 172, ch = 150, cx = x + 30 + (k % 3) * (cw + 12), cy = y + 92 + Math.floor(k / 3) * (ch + 14);
+      const P = Game.press, pr = P && performance.now() - P.at < 180 && P.x > cx && P.x < cx + cw && P.y > cy && P.y < cy + ch;
+      const hv = Input.lastDevice === 'mouse' && Game.mx > cx && Game.mx < cx + cw && Game.my > cy && Game.my < cy + ch;
+      g.save(); if (pr) { g.translate(cx + cw / 2, cy + ch / 2); g.scale(0.95, 0.95); g.translate(-cx - cw / 2, -cy - ch / 2); }
+      g.fillStyle = hv ? 'rgba(255,220,150,.12)' : 'rgba(255,255,255,.05)'; Theme.rr(g, cx, cy, cw, ch, 16); g.fill();
+      g.strokeStyle = hv ? 'rgba(255,214,130,.7)' : 'rgba(242,196,90,.28)'; g.lineWidth = 1.2; Theme.rr(g, cx + 0.5, cy + 0.5, cw - 1, ch - 1, 16); g.stroke();
+      const mx = cx + cw / 2, my = cy + 48, fl = 0.5 + 0.5 * Math.sin(t * 2 + k);
+      g.save(); g.shadowColor = `rgba(242,170,60,${0.35 + 0.2 * fl})`; g.shadowBlur = 18;
+      const mg = g.createLinearGradient(0, my - 30, 0, my + 30); mg.addColorStop(0, '#ffe7a0'); mg.addColorStop(0.55, '#f2b94a'); mg.addColorStop(1, '#c5841f');
+      g.fillStyle = mg; g.beginPath(); g.arc(mx, my, 30, 0, TAU); g.fill(); g.restore();
+      g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 1; g.beginPath(); g.arc(mx, my, 26, Math.PI * 1.1, Math.PI * 1.9); g.stroke();
+      Theme.icon(g, icon, mx, my, 24, '#2a1705', 2.6);
+      text(g, lbl, mx, cy + 102, 18, '#ffffff', 'center', 700, 'display');
+      text(g, sub, mx, cy + 127, 14.5, UI.goldHi, 'center', 600);
+      g.restore();
+      M.ui.push({ x: cx, y: cy, w: cw, h: ch, fn });
     });
   },
   stats(M, g) {
     const { x, y } = this.frame(M, g, 'My Stats', 680), S = Stats.d(), sets = THEMES.filter((_, th) => EXHIBITS.filter(e => e.b.th === th).every(e => Collection.has(e))).length;
     const mins = Math.round((S.time || 0) / 60), time = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins} min`;
     const tiles = [
-      [`${Collection.count()}`, `of ${EXHIBITS.length} pieces`], [`${S.wins || 0}`, 'levels won'], [`${sets} of 6`, 'sets complete'], [`${(S.best || 0).toLocaleString()}`, 'best score'],
+      [`${Collection.count()}`, `of ${EXHIBITS.length} pieces`, 'grid'], [`${S.wins || 0}`, 'levels won'], [`${sets} of 6`, 'sets complete'], [`${(S.best || 0).toLocaleString()}`, 'best score'],
       [`${(S.popped || 0).toLocaleString()}`, 'jewels popped'], [`${S.showtimes || 0}`, 'Showtime stars'], [`${S.treasures || 0}`, 'treasures caught'], [`${S.daily || 0}`, 'daily puzzles'],
       [`${S.quizRight || 0}`, 'quiz answers right'], [`${(S.shots || 0).toLocaleString()}`, 'jewels fired'], [`Level ${Collection.nextLevel() + 1}`, 'up next'], [time, 'time played'],
     ];
     tiles.forEach(([v, l], k) => {
       const tx = x + 28 + (k % 4) * 158, ty = y + 92 + Math.floor(k / 4) * 110;
-      g.fillStyle = 'rgba(255,255,255,.06)'; Theme.rr(g, tx, ty, 146, 96, 14); g.fill(); g.strokeStyle = UI.line; g.lineWidth = 1; Theme.rr(g, tx + 0.5, ty + 0.5, 145, 95, 14); g.stroke();
-      g.font = `700 30px ${FONT.display}`; const fs = Math.min(30, 30 * 128 / Math.max(1, g.measureText(v).width));
-      text(g, v, tx + 73, ty + 40, fs, '#ffffff', 'center', 700, 'display');
+      const tg = g.createLinearGradient(0, ty, 0, ty + 96); tg.addColorStop(0, 'rgba(255,230,180,.09)'); tg.addColorStop(1, 'rgba(255,255,255,.02)'); g.fillStyle = tg; Theme.rr(g, tx, ty, 146, 96, 14); g.fill(); g.strokeStyle = 'rgba(242,196,90,.3)'; g.lineWidth = 1; Theme.rr(g, tx + 0.5, ty + 0.5, 145, 95, 14); g.stroke();
+      g.font = `700 32px ${FONT.display}`; const fs = Math.min(32, 32 * 128 / Math.max(1, g.measureText(v).width));
+      Theme.foil(g, v, tx + 73, ty + 40, fs, FONT.display, 700);
       text(g, l, tx + 73, ty + 74, 15, UI.goldHi, 'center', 600);
     });
   },

@@ -175,10 +175,10 @@ const Puzzle = {
     // the vault at the end of the line
     const e = this.at(this.L);
     g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.arc(e[0] + 2, e[1] + 4, 30, 0, TAU); g.fill();
-    g.fillStyle = steelGrad(g, e[0] - 29, e[1] - 29, e[0] + 29, e[1] + 29); g.beginPath(); g.arc(e[0], e[1], 29, 0, TAU); g.fill();
+    { const bz = g.createLinearGradient(e[0] - 30, e[1] - 30, e[0] + 30, e[1] + 30); bz.addColorStop(0, '#fff0bd'); bz.addColorStop(0.4, '#c8901f'); bz.addColorStop(0.75, '#5e3a08'); bz.addColorStop(1, '#e8bf5e'); g.fillStyle = bz; g.beginPath(); g.arc(e[0], e[1], 30, 0, TAU); g.fill(); g.strokeStyle = 'rgba(40,22,4,.8)'; g.lineWidth = 1.5; g.stroke(); }
     g.fillStyle = goldFill(g, e[1] - 24, e[1] + 24); g.beginPath(); g.arc(e[0], e[1], 23, 0, TAU); g.fill();
-    g.fillStyle = '#070404'; g.beginPath(); g.arc(e[0], e[1], 18, 0, TAU); g.fill();
-    for (let k = 0; k < 10; k++) { const a = k * TAU / 10; g.fillStyle = '#e6e9ec'; g.beginPath(); g.arc(e[0] + Math.cos(a) * 26, e[1] + Math.sin(a) * 26, 1.5, 0, TAU); g.fill(); }
+    { const hole = g.createRadialGradient(e[0], e[1] - 4, 2, e[0], e[1], 19); hole.addColorStop(0, '#3a0a0e'); hole.addColorStop(0.6, '#120405'); hole.addColorStop(1, '#000'); g.fillStyle = hole; g.beginPath(); g.arc(e[0], e[1], 18, 0, TAU); g.fill(); }
+    for (let k = 0; k < 12; k++) { const a = k * TAU / 12, x = e[0] + Math.cos(a) * 26.5, y = e[1] + Math.sin(a) * 26.5; g.fillStyle = k % 3 ? '#fff3c4' : '#e0304a'; g.beginPath(); g.arc(x, y, k % 3 ? 1.4 : 2.2, 0, TAU); g.fill(); if (!(k % 3)) { g.fillStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.arc(x - 0.6, y - 0.6, 0.7, 0, TAU); g.fill(); } }
     // launcher's velvet pad
     const cn = this.center, pad = g.createRadialGradient(cn.x, cn.y - 10, 4, cn.x, cn.y, 58); pad.addColorStop(0, '#3a2e1c'); pad.addColorStop(1, '#0a0705');
     g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(cn.x, cn.y + 4, 58, 0, TAU); g.fill();
@@ -192,13 +192,24 @@ const Puzzle = {
     const S = 3, R = BR * S, size = R * 2 + 8, o = R + 4;
     this.sprites = JEWELS.map(J => {
       const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d');
-      const gr = g.createRadialGradient(o - R * 0.2, o - R * 0.25, R * 0.1, o, o, R); gr.addColorStop(0, J.hi); gr.addColorStop(0.5, J.c); gr.addColorStop(1, J.lo);
-      g.fillStyle = gr; g.beginPath(); g.arc(o, o, R, 0, TAU); g.fill();
-      g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 1.5;
-      for (let k = 0; k < 8; k++) { const a = k * TAU / 8; g.beginPath(); g.moveTo(o + Math.cos(a) * R * 0.45, o + Math.sin(a) * R * 0.45); g.lineTo(o + Math.cos(a) * R * 0.98, o + Math.sin(a) * R * 0.98); g.stroke(); }
-      g.beginPath(); for (let k = 0; k <= 8; k++) { const a = k * TAU / 8; g.lineTo(o + Math.cos(a) * R * 0.45, o + Math.sin(a) * R * 0.45); } g.stroke();
+      // a brilliant-cut stone in a thin gold bezel: sixteen crown facets lit from the top left, an octagonal table
+      const bz = g.createLinearGradient(o - R, o - R, o + R, o + R); bz.addColorStop(0, '#fff3c4'); bz.addColorStop(0.3, '#e7b74a'); bz.addColorStop(0.65, '#8a5a12'); bz.addColorStop(1, '#f2cf73');
+      g.fillStyle = bz; g.beginPath(); g.arc(o, o, R, 0, TAU); g.fill();
+      const Rg = R * 0.88, gr = g.createRadialGradient(o - R * 0.25, o - R * 0.3, R * 0.05, o, o, Rg); gr.addColorStop(0, J.hi); gr.addColorStop(0.55, J.c); gr.addColorStop(1, J.lo);
+      g.fillStyle = gr; g.beginPath(); g.arc(o, o, Rg, 0, TAU); g.fill();
+      const L = -2.3, tR = Rg * 0.5, P = (a, rr) => [o + Math.cos(a) * rr, o + Math.sin(a) * rr];
+      for (let k = 0; k < 16; k++) {
+        const a0 = k * TAU / 16, a1 = (k + 1) * TAU / 16, am = (a0 + a1) / 2, lit = Math.cos(am - L);
+        const t0 = P(Math.round(k / 2) * TAU / 8, tR), o0 = P(a0, Rg), o1 = P(a1, Rg), t1 = P(Math.round((k + 1) / 2) * TAU / 8, tR);
+        g.beginPath(); g.moveTo(...t0); g.lineTo(...o0); g.lineTo(...o1); g.lineTo(...t1); g.closePath();
+        g.fillStyle = lit > 0 ? `rgba(255,255,255,${0.05 + lit * (k % 2 ? 0.22 : 0.32)})` : `rgba(0,0,0,${-lit * (k % 2 ? 0.22 : 0.32)})`; g.fill();
+        g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1; g.stroke();
+      }
+      g.beginPath(); for (let k = 0; k <= 8; k++) g.lineTo(...P(k * TAU / 8, tR)); g.closePath();
+      const tg = g.createLinearGradient(o - tR, o - tR, o + tR, o + tR); tg.addColorStop(0, J.hi); tg.addColorStop(1, J.c); g.fillStyle = tg; g.globalAlpha = 0.85; g.fill(); g.globalAlpha = 1;
+      g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.2; g.stroke();
       // a raised symbol, so the jewels can be told apart by shape as well as colour
-      g.fillStyle = 'rgba(255,255,255,.68)'; g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 3.4; const r = R * 0.34;
+      g.fillStyle = 'rgba(255,255,255,.78)'; g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 3; const r = R * 0.27;
       g.beginPath();
       if (J.sym === 'heart') { g.moveTo(o, o + r); g.bezierCurveTo(o - r * 1.6, o - r * 0.2, o - r * 0.6, o - r * 1.3, o, o - r * 0.4); g.bezierCurveTo(o + r * 0.6, o - r * 1.3, o + r * 1.6, o - r * 0.2, o, o + r); g.fill(); }
       else if (J.sym === 'diamond') { g.moveTo(o, o - r * 1.2); g.lineTo(o + r * 0.85, o); g.lineTo(o, o + r * 1.2); g.lineTo(o - r * 0.85, o); g.closePath(); g.fill(); }
@@ -210,10 +221,12 @@ const Puzzle = {
     });
     // gloss and rim stay put while the jewel rolls underneath
     const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d');
-    const sh = g.createRadialGradient(o - R * 0.38, o - R * 0.45, 0, o - R * 0.38, o - R * 0.45, R * 0.55); sh.addColorStop(0, 'rgba(255,255,255,.95)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
+    const sh = g.createRadialGradient(o - R * 0.36, o - R * 0.42, 0, o - R * 0.36, o - R * 0.42, R * 0.42); sh.addColorStop(0, 'rgba(255,255,255,.95)'); sh.addColorStop(0.35, 'rgba(255,255,255,.35)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = sh; g.beginPath(); g.arc(o, o, R, 0, TAU); g.fill();
     const rim = g.createRadialGradient(o, o, R * 0.7, o, o, R); rim.addColorStop(0, 'rgba(0,0,0,0)'); rim.addColorStop(1, 'rgba(0,0,0,.4)'); g.fillStyle = rim; g.beginPath(); g.arc(o, o, R, 0, TAU); g.fill();
     g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.ellipse(o + R * 0.35, o + R * 0.55, R * 0.18, R * 0.08, -0.6, 0, TAU); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1.6; g.lineCap = 'round'; const gx = o - R * 0.42, gy = o - R * 0.46, gs = R * 0.24;
+    g.beginPath(); g.moveTo(gx - gs, gy); g.lineTo(gx + gs, gy); g.moveTo(gx, gy - gs); g.lineTo(gx, gy + gs); g.stroke();
     this.gloss = c;
   },
   jewel(g, c, x, y, r = BR, rot = 0) {
@@ -591,9 +604,14 @@ const Puzzle = {
     // the jewel box the string rolls out of
     const s0 = this.at(0), t0 = this.tangent(4), a0 = Math.atan2(t0[1], t0[0]);
     g.save(); g.translate(s0[0], s0[1]); g.rotate(a0);
-    g.fillStyle = 'rgba(0,0,0,.45)'; roundRect(g, -44, -27, 50, 60, 7); g.fill();
-    g.fillStyle = '#1c160f'; roundRect(g, -46, -30, 50, 60, 7); g.fill(); g.strokeStyle = goldFill(g, -30, 30); g.lineWidth = 3.5; roundRect(g, -46, -30, 50, 60, 7); g.stroke();
-    g.fillStyle = goldFill(g, -6, 6); g.fillRect(-26, -5, 10, 10); g.restore();
+    g.fillStyle = 'rgba(0,0,0,.5)'; roundRect(g, -43, -27, 52, 62, 9); g.fill();
+    { const vb = g.createLinearGradient(-46, 0, 6, 0); vb.addColorStop(0, '#3a0d16'); vb.addColorStop(0.6, '#5a1422'); vb.addColorStop(1, '#2a0810'); g.fillStyle = vb; roundRect(g, -46, -31, 52, 62, 9); g.fill(); }
+    g.strokeStyle = goldFill(g, -31, 31); g.lineWidth = 3.5; roundRect(g, -46, -31, 52, 62, 9); g.stroke();
+    g.lineWidth = 2; g.beginPath(); g.moveTo(-30, -31); g.lineTo(-30, 31); g.stroke();
+    g.fillStyle = goldFill(g, -8, 8); g.beginPath(); g.arc(-38, 0, 5.5, 0, TAU); g.fill(); g.fillStyle = '#e0304a'; g.beginPath(); g.arc(-38, 0, 3, 0, TAU); g.fill(); g.fillStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.arc(-39, -1, 1, 0, TAU); g.fill();
+    for (const yy of [-24, 24]) { g.fillStyle = goldFill(g, yy - 3, yy + 3); g.beginPath(); g.arc(-38, yy, 2.4, 0, TAU); g.fill(); g.beginPath(); g.arc(-2, yy, 2.4, 0, TAU); g.fill(); }
+    g.save(); g.globalCompositeOperation = 'lighter'; const mo = g.createRadialGradient(2, 0, 0, 2, 0, 26); mo.addColorStop(0, 'rgba(255,214,130,.35)'); mo.addColorStop(1, 'rgba(255,214,130,0)'); g.fillStyle = mo; g.fillRect(-24, -26, 52, 52); g.restore();
+    g.restore();
     // shots, with a sparkling trail
     for (const s of this.shots) {
       if (s.star) {
@@ -803,6 +821,7 @@ const Puzzle = {
       if (!R.chosen && !none) text(g, 'Tap the one you want', 480, 108, 17, UI.text, 'center', 600);
       g.restore(); }
     const L = this.revealLayout(), f = R.chosen ? Math.max(0, 1 - R.ct / 1.2) : 0;
+    if (!R.chosen) L.forEach((p, i) => { if (p.alpha <= 0.02) return; g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = p.alpha * (i === R.hi ? 0.9 : 0.45); g.translate(p.cx, p.base - p.mh * 0.5); g.rotate(t * 0.25 + i); g.fillStyle = 'rgba(255,214,140,.07)'; for (let k = 0; k < 12; k++) { g.rotate(TAU / 12); g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, p.mw * 0.9, -0.09, 0.09); g.fill(); } g.restore(); });
     L.forEach((p, i) => { if (p.alpha > 0.02) Decor.spot(g, p.cx, p.base, p.mw + 30, (R.chosen ? (p.me ? 0.9 + f : 0.5) : 0.45 + (i === R.hi ? 0.4 : 0.15 * Math.sin(t * 2 + i))) * p.alpha); });
     L.forEach((p, i) => {
       if (p.alpha <= 0.02) return;

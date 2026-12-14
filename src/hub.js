@@ -128,10 +128,10 @@ const Hub = {
     if (have) {
       const T = Decor.fitTitle(g, ex.b.t, c.w - 34 * s, Math.round(19 * s));
       T.lines.forEach((ln, i) => text(g, ln, x, cy + 6 * s + (i - (T.lines.length - 1) / 2) * T.size * 1.02 - (T.lines.length > 1 ? 2 * s : 0), T.size, UI.text, 'center', 700, 'display'));
-      text(g, `${ex.b.m}  ·  ${ex.b.y}`, x, cy + 32 * s, Math.max(11, Math.round(14 * s)), UI.goldHi, 'center', 600);
+      text(g, `${ex.b.m}  ·  ${ex.b.y}`, x, cy + 32 * s, Math.max(13, Math.round(15 * s)), UI.goldHi, 'center', 600);
     } else {
-      text(g, 'Not yet collected', x, cy + 6 * s, Math.max(12, Math.round(17 * s)), UI.dim, 'center', 600, 'display');
-      text(g, ex.b.m, x, cy + 32 * s, Math.max(11, Math.round(14 * s)), UI.dim, 'center', 600);
+      text(g, 'Still in the vault', x, cy + 6 * s, Math.max(14, Math.round(18 * s)), 'rgba(245,241,234,.82)', 'center', 700, 'display');
+      text(g, ex.b.m, x, cy + 32 * s, Math.max(13, Math.round(15 * s)), UI.goldHi, 'center', 600);
     }
     g.restore();
     // the edge: gold on the card in focus

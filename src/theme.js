@@ -84,21 +84,48 @@ const Theme = {
   },
   // a frosted-glass card: soft drop shadow, translucent ink, hairline border, a light catch along the top
   panel(g, x, y, w, h, opt = {}) {
+    // a gilded glass card: deep shadow, warm charcoal glass with a fine grain, a gold rim that catches the light
+    // from the top left, a faint inner rule like a picture mount, and a bright accent along the top edge
     const r = opt.r || Math.min(18, (opt.c || 16) * 1.1);
     g.save();
-    g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 30; g.shadowOffsetY = 12;
-    const f = g.createLinearGradient(0, y, 0, y + h); f.addColorStop(0, opt.top || 'rgba(44,37,30,.9)'); f.addColorStop(1, opt.bot || 'rgba(15,12,10,.92)');
+    g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 36; g.shadowOffsetY = 14;
+    const f = g.createLinearGradient(0, y, 0, y + h); f.addColorStop(0, opt.top || 'rgba(50,41,31,.93)'); f.addColorStop(0.55, 'rgba(26,21,16,.94)'); f.addColorStop(1, opt.bot || 'rgba(12,10,8,.95)');
     g.fillStyle = f; this.rr(g, x, y, w, h, r); g.fill();
     g.restore();
     g.save(); this.rr(g, x, y, w, h, r); g.clip();
-    const sh = g.createLinearGradient(0, y, 0, y + 60); sh.addColorStop(0, 'rgba(255,255,255,.07)'); sh.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = sh; g.fillRect(x, y, w, 60);
-    if (opt.accent !== false) { const ac = g.createLinearGradient(x, 0, x + w, 0); ac.addColorStop(0, 'rgba(242,196,90,0)'); ac.addColorStop(0.5, 'rgba(242,196,90,.9)'); ac.addColorStop(1, 'rgba(242,196,90,0)'); g.fillStyle = ac; g.fillRect(x + w * 0.2, y, w * 0.6, 1.5); }
+    const sh = g.createLinearGradient(0, y, 0, y + Math.min(80, h)); sh.addColorStop(0, 'rgba(255,240,210,.09)'); sh.addColorStop(1, 'rgba(255,240,210,0)'); g.fillStyle = sh; g.fillRect(x, y, w, Math.min(80, h));
+    const cg = g.createRadialGradient(x, y, 0, x, y, Math.max(w, h) * 0.7); cg.addColorStop(0, 'rgba(255,200,120,.08)'); cg.addColorStop(1, 'rgba(255,200,120,0)'); g.fillStyle = cg; g.fillRect(x, y, w, h);
+    g.globalAlpha = 0.5; g.globalCompositeOperation = 'overlay'; g.fillStyle = g.createPattern(this.grain(), 'repeat'); g.fillRect(x, y, w, h);
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    if (opt.accent !== false) { const ac = g.createLinearGradient(x, 0, x + w, 0); ac.addColorStop(0, 'rgba(255,214,120,0)'); ac.addColorStop(0.5, 'rgba(255,224,150,1)'); ac.addColorStop(1, 'rgba(255,214,120,0)'); g.fillStyle = ac; g.fillRect(x + w * 0.15, y, w * 0.7, 2);
+      g.globalCompositeOperation = 'lighter'; const ag = g.createRadialGradient(x + w / 2, y, 0, x + w / 2, y, Math.min(140, w * 0.4)); ag.addColorStop(0, 'rgba(255,200,110,.16)'); ag.addColorStop(1, 'rgba(255,200,110,0)'); g.fillStyle = ag; g.fillRect(x, y, w, Math.min(140, h)); }
     g.restore();
-    g.strokeStyle = UI.line; g.lineWidth = 1; this.rr(g, x + 0.5, y + 0.5, w - 1, h - 1, r); g.stroke();
+    const rim = g.createLinearGradient(x, y, x + w * 0.6, y + h); rim.addColorStop(0, 'rgba(255,228,160,.7)'); rim.addColorStop(0.35, 'rgba(242,196,90,.26)'); rim.addColorStop(0.75, 'rgba(242,196,90,.1)'); rim.addColorStop(1, 'rgba(255,210,130,.3)');
+    g.strokeStyle = rim; g.lineWidth = 1.25; this.rr(g, x + 0.6, y + 0.6, w - 1.2, h - 1.2, r); g.stroke();
+    if (opt.inner !== false && w > 140 && h > 90) { g.strokeStyle = 'rgba(242,196,90,.1)'; g.lineWidth = 1; this.rr(g, x + 6.5, y + 6.5, w - 13, h - 13, Math.max(4, r - 6)); g.stroke(); }
   },
+  // a tile of fine film grain, used on cards and over the whole screen
+  grain() {
+    if (this._c.grain) return this._c.grain;
+    const c = document.createElement('canvas'); c.width = c.height = 128; const b = c.getContext('2d'), d = b.createImageData(128, 128), R = rng(5);
+    for (let i = 0; i < d.data.length; i += 4) { const v = 96 + R() * 64; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
+    b.putImageData(d, 0, 0); return (this._c.grain = c);
+  },
+  // the final pass over every frame: drifting film grain, a warm light leak and a soft vignette
+  post(g, t) {
+    g.save(); g.globalCompositeOperation = 'overlay'; g.globalAlpha = 0.16;
+    const q = Math.floor(t * 12), R = rng(q * 13 + 1); g.translate(-R() * 128, -R() * 128);
+    g.fillStyle = g.createPattern(this.grain(), 'repeat'); g.fillRect(0, 0, VW + 128, VH + 128); g.restore();
+    g.save(); g.globalCompositeOperation = 'lighter';
+    const lx = 120 + Math.sin(t * 0.13) * 80, lk = g.createRadialGradient(lx, -40, 0, lx, -40, 420); lk.addColorStop(0, `rgba(255,170,80,${0.07 + 0.02 * Math.sin(t * 0.5)})`); lk.addColorStop(1, 'rgba(255,170,80,0)');
+    g.fillStyle = lk; g.fillRect(0, 0, VW, VH); g.restore();
+    this.vignette(g, 0.32);
+  },
+  // labels: ALL-CAPS strings are shown in readable title case
+  tc(s) { return typeof s === 'string' && /[A-Z]{3}/.test(s) && s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s·(\-–])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(Of|And|In|The|A)\b/g, (m, w, o) => o ? w.toLowerCase() : w) : s; },
   // a small pill tag, e.g. "NEW" or "12 of 147"
   pill(g, cx, cy, label, opt = {}) {
-    const size = Math.max(12, opt.size || 12); g.font = `700 ${size}px ${FONT.ui}`; g.letterSpacing = Math.min(1.2, opt.track == null ? 1.2 : opt.track) + 'px';
+    label = this.tc(label); const size = Math.max(13, opt.size || 13); g.font = `700 ${size}px ${FONT.ui}`; g.letterSpacing = '0.2px';
     const w = g.measureText(label).width + size * 1.8, h = size * 2;
     g.fillStyle = opt.fill || 'rgba(242,196,90,.14)'; this.rr(g, cx - w / 2, cy - h / 2, w, h, h / 2); g.fill();
     if (opt.stroke !== false) { g.strokeStyle = opt.stroke || 'rgba(242,196,90,.45)'; g.lineWidth = 1; g.stroke(); }
@@ -107,8 +134,8 @@ const Theme = {
   },
   // small caps label with letter spacing
   kicker(g, s, x, y, size = 11, color = UI.gold, align = 'center', track = 2.4) {
-    size = Math.max(12.5, size); track = Math.min(track, 1.4);
-    g.save(); g.letterSpacing = track + 'px'; text(g, s, x, y, size, color, align, 700); g.restore();
+    size = Math.max(13.5, size); s = this.tc(s);
+    g.save(); g.letterSpacing = '0.2px'; text(g, s, x, y, size, color === UI.gold ? UI.goldHi : color, align, 700); g.restore();
   },
   // a fine divider: a hairline that fades out at both ends, with a tiny gold diamond
   ornament(g, cx, y, w, a = 1) {
@@ -241,15 +268,21 @@ const Theme = {
     if (ui) ui.push({ x: x - r - 10, y: y - r - 10, w: r * 2 + 20, h: r * 2 + 20, fn });
   },
   // between scenes: a quick dip to black with a soft gold sweep and the game's monogram
-  wipe(g, k) {   // k: 0 open .. 1 closed
-    if (k <= 0) return; const e = this.ease.inOut(k);
-    g.fillStyle = `rgba(5,7,13,${e})`; g.fillRect(0, 0, VW, VH);
-    if (e > 0.55) {
-      const a = (e - 0.55) / 0.45; g.save(); g.globalAlpha = a;
-      g.save(); g.globalCompositeOperation = 'lighter'; const gl = g.createRadialGradient(480, 270, 0, 480, 270, 260); gl.addColorStop(0, 'rgba(255,190,90,.12)'); gl.addColorStop(1, 'rgba(255,190,90,0)'); g.fillStyle = gl; g.fillRect(0, 0, VW, VH); g.restore();
-      this.medallion(g, 480, 270, 26);
-      g.restore();
+  wipe(g, k) {   // k: 0 open .. 1 closed. Two dark lacquered doors slide together; their gold edges meet in the middle
+    if (k <= 0) return; const e = this.ease.inOut(k), half = 480 * e + 2;
+    for (const side of [-1, 1]) {
+      const x0 = side < 0 ? 0 : VW - half, edge = side < 0 ? half : VW - half;
+      const f = g.createLinearGradient(x0, 0, x0 + half, 0);
+      if (side < 0) { f.addColorStop(0, '#07060a'); f.addColorStop(1, '#1d1610'); } else { f.addColorStop(0, '#1d1610'); f.addColorStop(1, '#07060a'); }
+      g.fillStyle = f; g.fillRect(x0, 0, half, VH);
+      g.fillStyle = 'rgba(242,196,90,.08)'; for (let k2 = 1; k2 < 6; k2++) g.fillRect(edge - side * k2 * 64, 0, 1, VH);
+      const gl = g.createLinearGradient(edge - side * 10, 0, edge, 0); gl.addColorStop(0, 'rgba(255,214,130,0)'); gl.addColorStop(1, 'rgba(255,224,150,.9)'); g.fillStyle = gl; g.fillRect(Math.min(edge, edge - side * 10), 0, 10, VH);
+      g.save(); g.shadowColor = 'rgba(255,190,90,.8)'; g.shadowBlur = 14; g.fillStyle = '#ffe39a'; g.fillRect(edge - (side < 0 ? 2 : 0), 0, 2, VH); g.restore();
     }
+    if (e > 0.7) { const a = (e - 0.7) / 0.3; g.save(); g.globalAlpha = a;
+      g.save(); g.globalCompositeOperation = 'lighter'; const gl = g.createRadialGradient(480, 270, 0, 480, 270, 200); gl.addColorStop(0, 'rgba(255,190,90,.22)'); gl.addColorStop(1, 'rgba(255,190,90,0)'); g.fillStyle = gl; g.fillRect(0, 0, VW, VH); g.restore();
+      g.fillStyle = '#0b0906'; g.beginPath(); g.arc(480, 270, 40, 0, TAU); g.fill();
+      this.medallion(g, 480, 270, 30); g.restore(); }
   },
   medallion(g, cx, cy, r) {   // the monogram: a gold ring with "TH"
     g.save(); g.translate(cx, cy);

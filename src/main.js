@@ -167,6 +167,7 @@ const Game = {
     const s = this.scene;
     if (s === 'inspect') Inspect.draw(g); else if (s === 'menu') Menu.draw(g); else if (s === 'story') Story.draw(g); else if (s === 'hub') Hub.draw(g); else if (s === 'puzzle') Puzzle.draw(g); else if (s === 'show') Show.draw(g); else if (XS[s]) XS[s].draw(g); else CaseyFix.draw(g);
     this.drawHud(g);
+    Theme.post(g, performance.now() / 1000);
     if (this.fade > 0) Theme.wipe(g, this.fade);
     g.restore();
   },
