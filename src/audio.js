@@ -4,11 +4,18 @@
 // recorded samples: decoded once after the first tap; every call quietly does nothing until they're ready
 const Smp = {
   buf: {}, loading: false, last: {},
-  names: ['pop', 'pop2', 'clink', 'shoot', 'click', 'page', 'boom', 'coin', 'register', 'coins', 'sparkle', 'shimmer', 'reveal', 'applause', 'ovation', 'popper', 'fireworks', 'lose', 'fanfare', 'vault', 'shopbell', 'whoosh', 'riser', 'clock'],
+  // one sprite file: name -> [start s, length s] (silence between sounds absorbs any decoder offset)
+  map: {"pop":[0.25,0.0805],"pop2":[0.5805,0.126],"clink":[0.9565,0.4695],"shoot":[1.676,0.223],"click":[2.149,0.016],"page":[2.415,0.54],"boom":[3.205,1.301],"coin":[4.756,2.0645],"register":[7.0705,0.9115],"coins":[8.2321,1.125],"sparkle":[9.6071,0.5295],"shimmer":[10.3866,1.109],"reveal":[11.7456,1.854],"applause":[13.8496,2.9375],"ovation":[17.0371,4.5765],"popper":[21.8636,0.953],"fireworks":[23.0666,3.334],"lose":[26.6506,0.535],"fanfare":[27.4356,0.5235],"vault":[28.2092,0.464],"shopbell":[28.9232,1.4145],"whoosh":[30.5877,0.5425],"riser":[31.3802,1.19],"clock":[32.8202,3.0365]},
   load() {
-    if (this.loading || !Sfx.ctx || !window.fetch) return; this.loading = true;
-    for (const n of this.names) fetch('assets/sfx/' + n + '.mp3').then(r => r.ok ? r.arrayBuffer() : Promise.reject())
-      .then(a => new Promise((res, rej) => Sfx.ctx.decodeAudioData(a, res, rej))).then(b => { this.buf[n] = b; }).catch(() => {});
+    if (this.loading || !Sfx.ctx || !window.fetch) return; this.loading = true; const c = Sfx.ctx;
+    fetch('assets/sfx/sprite.mp3').then(r => r.ok ? r.arrayBuffer() : Promise.reject())
+      .then(a => new Promise((res, rej) => c.decodeAudioData(a, res, rej))).then(all => {
+        const src = all.getChannelData(0), sr = all.sampleRate;
+        for (const n in this.map) {
+          const [st, len] = this.map[n], i0 = Math.max(0, Math.floor((st - 0.012) * sr)), i1 = Math.min(src.length, Math.ceil((st + len + 0.06) * sr));
+          const b = c.createBuffer(1, i1 - i0, sr); b.getChannelData(0).set(src.subarray(i0, i1)); this.buf[n] = b;
+        }
+      }).catch(() => {});
   },
   play(n, { gain = 0.6, rate = 1, pan = 0, at = 0, gap = 0.03 } = {}) {
     const b = this.buf[n], c = Sfx.ctx; if (!b || !c) return false;
