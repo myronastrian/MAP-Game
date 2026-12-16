@@ -42,7 +42,7 @@ const Xmas = {
   update(dt) {
     this.t += dt;
     for (const f of this.snow) { f.y += f.v * dt; f.x += Math.sin(this.t * 0.8 + f.p) * 14 * dt; if (f.y > VH + 6) { f.y = -6; f.x = Math.random() * VW; } }
-    if (!this.rang && Sfx.ctx && this.t > 0.3) { this.rang = true; const t = Sfx.now(); [0, 4, 7, 12, 7, 9, 16].forEach((k, i) => Sfx.musicBox(t + i * 0.16, 523.25 * Math.pow(2, k / 12), i % 3 === 0)); Sfx.bell(0, 0.6); }
+    if (!this.rang && Sfx.ctx && this.t > 0.3) { this.rang = true; const t = Sfx.now(); Smp.play('shopbell', { gain: 0.5, at: t + 0.1 }); [0, 4, 7, 12, 7, 9, 16].forEach((k, i) => Sfx.musicBox(t + i * 0.16, 523.25 * Math.pow(2, k / 12), i % 3 === 0)); Sfx.bell(0, 0.6); }
     if (Input.hit('a') || Input.hit('start')) this.done();
   },
   done() { Save.data.xmasSeen = 1; Save.write(); Sfx.select(); Game.toMenu(); },
@@ -184,8 +184,8 @@ const Quiz = {
   },
   answer(k) {
     if (this.ans >= 0) return; this.ans = k; this.at = this.t; const q = this.qs[this.i], ok = k === q.ok;
-    if (ok) { this.right++; Stats.add('quizRight'); const t = Sfx.now(); [1, 1.26, 1.5].forEach((m, j) => Sfx.musicBox(t + j * 0.07, 659.25 * m, j === 0)); Haptic.tap(true); }
-    else Sfx.tone(Sfx.now(), 0.25, { f: 330, f2: 260, type: 'triangle', gain: 0.05 });
+    if (ok) { this.right++; Stats.add('quizRight'); const t = Sfx.now(); [1, 1.26, 1.5].forEach((m, j) => Sfx.musicBox(t + j * 0.07, 659.25 * m, j === 0)); Smp.play('sparkle', { gain: 0.5 }); Haptic.tap(true); }
+    else Smp.play('lose', { gain: 0.45, rate: 1.15 }) || Sfx.tone(Sfx.now(), 0.25, { f: 330, f2: 260, type: 'triangle', gain: 0.05 });
   },
   update(dt) {
     this.t += dt; if (Input.hit('b')) Game.toMenu();

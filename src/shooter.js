@@ -37,8 +37,9 @@ const PW_TIPS = {
   paint: 'Paint jewel: match it to turn its neighbours the same colour.',
   magnet: 'Magnet jewel: match it to pull jewels away from the end.',
 };
+const SPAN = x => clamp((x - VW / 2) / 520, -0.8, 0.8);   // stereo position for a sound at screen x
 const BR = 16, BD = 32;   // jewel radius / diameter (px)
-const SHAPES = ['oval', 'arch', 'heart', 'zigzag', 'square'];
+const SHAPES = ['oval', 'arch', 'heart', 'zigzag', 'square', 'diamond', 'flower'];
 // every level is played in a real room of the museum (assets/mus/room0..7); odd rooms get a neon-sign track
 const ROOM_NAMES = ['The Grand Gallery', 'The Baranger Wall', 'The Ice Cold Corner', 'Statue Row', 'Diamonds on Parade', 'The Hamm\u2019s Bear Hall', 'The Shelf of Wonders', 'The Whiskey Gentleman', 'The Restoration Workshop', 'The Flea Market at Dawn', 'The Jeweler\u2019s Vault'];
 const LEVEL_ART = n => 'assets/art/lv' + (n % 11) + '.webp';
@@ -92,9 +93,9 @@ const Puzzle = {
   buildPath() {
     const raw = [], sh = this.shape, push = (x, y) => raw.push([this.mirror ? VW - x : x, y]);
     let launcher = [480, 296];
-    if (sh === 'oval' || sh === 'square' || sh === 'heart') {
+    if (sh === 'oval' || sh === 'square' || sh === 'heart' || sh === 'diamond' || sh === 'flower') {
       const cx = 480, cy = 298, N = 2600, turns = sh === 'heart' ? 1.3 : 1.62;
-      const a0 = sh === 'square' ? -Math.PI / 2 : Math.PI;
+      const a0 = sh === 'square' || sh === 'diamond' ? -Math.PI / 2 : Math.PI;
       for (let i = 0; i <= N; i++) {
         const u = i / N, a = a0 + u * turns * TAU;
         if (sh === 'heart') {   // a heart-shaped spiral: classic heart curve, shrinking toward the middle
@@ -104,6 +105,13 @@ const Puzzle = {
         } else if (sh === 'square') {   // a rounded-square spiral
           const rx = lerp(410, 160, u), ry = lerp(212, 100, u), ca = Math.cos(a), sa = Math.sin(a);
           push(cx + Math.sign(ca) * Math.pow(Math.abs(ca), 0.55) * rx, cy + Math.sign(sa) * Math.pow(Math.abs(sa), 0.55) * ry);
+        } else if (sh === 'diamond') {   // a cut-diamond spiral: corners at top, bottom and both sides
+          const rx = lerp(450, 172, u), ry = lerp(226, 104, u), ca = Math.cos(a), sa = Math.sin(a), k = 1 / (Math.abs(ca) + Math.abs(sa));
+          const sx = ca * k, sy = sa * k, r = 1 + 0.18 * (1 - Math.abs(Math.abs(ca) - Math.abs(sa)));   // soften the corners a little
+          push(cx + sx * rx * r, cy + sy * ry * r);
+        } else if (sh === 'flower') {   // a five-petal flower spiral: the track swells out and in like petals
+          const k = lerp(1, 0.52, u) * (1 + 0.2 * Math.cos(5 * (a - Math.PI))), rx = 372, ry = 194;
+          push(cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k);
         } else push(cx + Math.cos(a) * lerp(418, 158, u), cy + Math.sin(a) * lerp(214, 98, u));
       }
       launcher = [480, sh === 'heart' ? 292 : 298];
@@ -346,7 +354,7 @@ const Puzzle = {
     if (this.state === 'play' || this.state === 'roll') {
       if (!this.balls.length) this.win();
       else if (this.balls[this.balls.length - 1].s >= this.L) {
-        this.state = 'lost'; this.stateT = 0; Music.stop(0.3); Sfx.tone(Sfx.now(), 0.7, { f: 330, f2: 160, type: 'triangle', gain: 0.07 });
+        this.state = 'lost'; this.stateT = 0; Music.stop(0.3); Smp.play('lose', { gain: 0.8 }) || Sfx.tone(Sfx.now(), 0.7, { f: 330, f2: 160, type: 'triangle', gain: 0.07 });
         Save.data.tries[this.tkey()] = (Save.data.tries[this.tkey()] || 0) + 1; Stats.add('losses'); Save.write();
       }
     }
@@ -358,6 +366,7 @@ const Puzzle = {
     this.glow.push({ x: 480, y: 250, t: 0, life: 2.2, r: 520 }); this.shake = 0.5;
     this.bonus = { s: 0, next: 0, n: 0 };
     const t = Sfx.now(); [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => Sfx.musicBox(t + i * 0.09, f, i === 0));
+    Smp.play('fanfare', { gain: 0.6 }); Smp.play(this.boss ? 'ovation' : 'applause', { gain: 0.55, at: t + 0.35 });
   },
   // after a win, a ribbon of light races along the empty track to the vault
   updateBonus(dt) {
@@ -377,7 +386,7 @@ const Puzzle = {
     else if (i === 0 || b.s - B[i - 1].s >= BD * 2) { k = i; s = b.s - BD; }
     else { k = i; s = b.s; }
     B.splice(k, 0, { s, c: sh.c, x: sh.x, y: sh.y, fx: sh.x, fy: sh.y, ft: 0.1, check: 0.12, pop: 1, shot: true });
-    Sfx.tone(Sfx.now(), 0.05, { f: 900, gain: 0.05 }); Sfx.nz(Sfx.now(), 0.05, { f: 3500, gain: 0.05 });
+    if (!Smp.play('clink', { gain: 0.42, rate: 0.9 + Math.random() * 0.25, pan: SPAN(sh.x) })) { Sfx.tone(Sfx.now(), 0.05, { f: 900, gain: 0.05 }); Sfx.nz(Sfx.now(), 0.05, { f: 3500, gain: 0.05 }); }
   },
   // a shower of gold and jewel-coloured confetti
   confetti(x, y, n = 90, spread = 1) {
@@ -421,7 +430,8 @@ const Puzzle = {
     this.rings.push({ x: mx, y: my, t: 0, life: 0.5 + combo * 0.1, c: JEWELS[c].hi, big: combo >= 1 || gone.length >= 4 });
     const t = Sfx.now(), base = [523.25, 659.25, 783.99, 1046.5, 1318.5][Math.min(4, combo)];
     [1, 1.26, 1.5].forEach((m, k) => Sfx.musicBox(t + k * 0.06, base * m, k === 0));
-    Sfx.nz(t, 0.25, { type: 'highpass', f: 5000, gain: 0.05 });
+    if (!Smp.play(gone.length >= 5 || combo ? 'pop2' : 'pop', { gain: 0.9, rate: 1 + combo * 0.08, pan: SPAN(mx) })) Sfx.nz(t, 0.25, { type: 'highpass', f: 5000, gain: 0.05 });
+    if (combo >= 1) Smp.play('sparkle', { gain: 0.45 + combo * 0.1, at: t + 0.05 });
     if (combo >= 1) { this.words.push({ s: combo >= 3 ? 'Spectacular!' : combo === 2 ? 'Wonderful!' : 'Chain!', x: mx, y: my - 34, t: 0 }); Sfx.bell(0, 0.5 + combo * 0.2); }
     else if (gone.length >= 5) this.words.push({ s: 'Splendid!', x: mx, y: my - 34, t: 0 });
     this.fixHand(); Haptic.tap(combo >= 1);
@@ -467,7 +477,7 @@ const Puzzle = {
     this.shake = 0.9; this.hitstop = 0.25; this.zoomP = 1; this.flash = 0.5; this.flashCol = '255,236,170';
     this.words.push({ s: 'SHOWTIME!', x: clamp(x, 250, 710), y: clamp(y - 60, 110, 460), t: 0, big: true });
     const t = Sfx.now(); Music.duck(1.4);
-    Sfx.nz(t, 0.7, { type: 'lowpass', f: 1400, f2: 120, gain: 0.3 }); Sfx.tone(t, 0.5, { f: 110, f2: 38, gain: 0.2 });
+    if (Smp.play('boom', { gain: 0.9 })) Smp.play('shimmer', { gain: 0.6, at: t + 0.06 }); else { Sfx.nz(t, 0.7, { type: 'lowpass', f: 1400, f2: 120, gain: 0.3 }); Sfx.tone(t, 0.5, { f: 110, f2: 38, gain: 0.2 }); }
     [0, 4, 7, 12, 16, 19, 24].forEach((k, i) => Sfx.musicBox(t + 0.08 + i * 0.055, 523.25 * Math.pow(2, k / 12), i % 3 === 0));
     this.fixHand();
   },
@@ -489,7 +499,7 @@ const Puzzle = {
     for (let k = 0; k < 26; k++) { const a = Math.random() * TAU, sp = 90 + Math.random() * 240; this.fx.push({ x: F.x, y: F.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 120, t: 0, life: 0.7 + Math.random() * 0.5, shard: k % 2 === 0, col: '#ffd56e', vr: (Math.random() - 0.5) * 18 }); }
     this.rings.push({ x: F.x, y: F.y, t: 0, life: 0.5, c: '#ffe08a', big: true }); this.glow.push({ x: F.x, y: F.y, t: 0, life: 0.8, r: 160, c: '#ffe08a' });
     if (!Save.data.tipTreasure) { Save.data.tipTreasure = 1; Save.write(); }
-    const t = Sfx.now(); Music.duck(3); Sfx.bell(0, 0.9); [2093, 2637, 3136].forEach((f, i) => Sfx.musicBox(t + i * 0.05, f, i === 0)); Sfx.tone(t, 1.2, { f: 880, f2: 220, type: 'triangle', gain: 0.03 });
+    const t = Sfx.now(); Music.duck(3); Smp.play('coins', { gain: 0.7 }); Smp.play('clock', { gain: 0.35, at: t + 0.3 }); Sfx.bell(0, 0.9); [2093, 2637, 3136].forEach((f, i) => Sfx.musicBox(t + i * 0.05, f, i === 0)); Sfx.tone(t, 1.2, { f: 880, f2: 220, type: 'triangle', gain: 0.03 });
   },
   fixHand() { const has = c => this.balls.some(b => b.c === c); if (!has(this.cur)) this.cur = this.pickColor(); if (!has(this.next)) this.next = this.pickColor(); },
   power(p) {
@@ -498,7 +508,7 @@ const Puzzle = {
     if (p.pw === 'slow') { this.slowT = 7; Sfx.tone(t, 0.8, { f: 880, f2: 220, type: 'triangle', gain: 0.06 }); }
     else if (p.pw === 'back') { this.backT = 2.6; Sfx.tone(t, 0.6, { f: 300, f2: 700, type: 'triangle', gain: 0.06 }); }
     else if (p.pw === 'bomb') {
-      this.shake = 1; Sfx.nz(t, 0.6, { type: 'lowpass', f: 900, f2: 120, gain: 0.35 }); Sfx.tone(t, 0.4, { f: 90, f2: 40, gain: 0.2 });
+      this.shake = 1; if (!Smp.play('boom', { gain: 0.8, rate: 1.1, pan: SPAN(p.x) })) { Sfx.nz(t, 0.6, { type: 'lowpass', f: 900, f2: 120, gain: 0.35 }); Sfx.tone(t, 0.4, { f: 90, f2: 40, gain: 0.2 }); }
       this.rings.push({ x: p.x, y: p.y, t: 0, life: 0.6, c: '#ffcf8a', big: true });
       const hit = this.balls.filter(b => b.s >= 0 && Math.hypot(b.x - p.x, b.y - p.y) < 90);
       if (hit.length) { this.balls = this.balls.filter(b => !hit.includes(b)); this.remove(hit, 0); }
@@ -530,12 +540,12 @@ const Puzzle = {
       this.shots.push({ x: m.x, y: m.y, vx: Math.cos(m.a) * sp * 0.9, vy: Math.sin(m.a) * sp * 0.9, c: this.cur, trail: [], star: true });
       this.starReady = false; this.meter = 0; this.meterShow = 0; this.cool = 0.3; this.firstShot = false; this.recoil = 1.4; this.muzzleFx = 1.4; this.shake = Math.max(this.shake, 0.3);
       if (!Save.data.tipStar) { Save.data.tipStar = 1; Save.write(); }
-      const t = Sfx.now(); Sfx.nz(t, 0.35, { type: 'bandpass', f: 600, f2: 3200, q: 1.2, gain: 0.12 }); [0, 4, 7, 12].forEach((k, i) => Sfx.tone(t + i * 0.035, 0.3, { f: 523.25 * Math.pow(2, k / 12), type: 'triangle', gain: 0.04 }));
+      const t = Sfx.now(); Smp.play('whoosh', { gain: 0.8 }) || Sfx.nz(t, 0.35, { type: 'bandpass', f: 600, f2: 3200, q: 1.2, gain: 0.12 }); [0, 4, 7, 12].forEach((k, i) => Sfx.tone(t + i * 0.035, 0.3, { f: 523.25 * Math.pow(2, k / 12), type: 'triangle', gain: 0.04 }));
       return;
     }
     this.shots.push({ x: m.x, y: m.y, vx: Math.cos(m.a) * sp, vy: Math.sin(m.a) * sp, c: this.cur, trail: [] });
     this.cur = this.next; this.next = this.pickColor(); this.cool = 0.15; this.firstShot = false; this.recoil = 1; this.muzzleFx = 1; this.swapAnim = 1;
-    const t = Sfx.now(); Sfx.nz(t, 0.13, { type: 'bandpass', f: 2600, f2: 500, q: 1.4, gain: 0.1 }); Sfx.tone(t, 0.07, { f: 260, f2: 120, gain: 0.07 }); Sfx.tone(t + 0.005, 0.05, { f: 1900, f2: 1200, gain: 0.015 });
+    const t = Sfx.now(); if (!Smp.play('shoot', { gain: 0.8, rate: 0.92 + Math.random() * 0.16 })) Sfx.nz(t, 0.13, { type: 'bandpass', f: 2600, f2: 500, q: 1.4, gain: 0.1 }); Sfx.tone(t, 0.07, { f: 260, f2: 120, gain: 0.07 }); Sfx.tone(t + 0.005, 0.05, { f: 1900, f2: 1200, gain: 0.015 });
   },
   swap() { if (this.state !== 'play' && this.state !== 'roll') return; [this.cur, this.next] = [this.next, this.cur]; this.swapHint = 1; this.swapped = true; this.swapAnim = 1; Sfx.tone(Sfx.now(), 0.08, { f: 660, f2: 990, type: 'triangle', gain: 0.04 }); },
   // the guide: where a jewel fired now would land
@@ -793,19 +803,20 @@ const Puzzle = {
     const R = this.reveal; if (R.chosen) return;
     R.chosen = ex; R.ct = 0; Collection.pick(ex); Haptic.tap(true); this.celebrate(ex); this.confetti(480, 300, 120, 1.4); this.glow.push({ x: 480, y: 240, t: 0, life: 2.4, r: 460 });
     const t = Sfx.now(); [1, 1.25, 1.5, 2, 2.5].forEach((m, k) => Sfx.musicBox(t + k * 0.09, 523.25 * m, k === 0)); Sfx.lightSwitch(); Sfx.success();
+    Smp.play('popper', { gain: 0.7 }); Smp.play('register', { gain: 0.6, at: t + 0.25 }); Smp.play('reveal', { gain: 0.5, at: t + 0.1 });
   },
   // a finished set, or a round number of pieces, gets its own fanfare
   celebrate(ex) {
     const th = ex.b.th, n = Collection.count(), R = this.reveal; Save.data.sets = Save.data.sets || {};
     if (!Save.data.sets[th] && EXHIBITS.filter(e => e.b.th === th).every(e => Collection.has(e))) { Save.data.sets[th] = 1; Save.write(); R.msg = `You finished the whole ${THEMES[th]} set!`; }
     else if ([10, 25, 50, 75, 100, 125, 147].includes(n)) R.msg = `That’s ${n} pieces in your collection!`;
-    if (R.msg) { setTimeout(() => { if (this.reveal === R) { this.confetti(200, VH + 10, 80, 0.8); this.confetti(760, VH + 10, 80, 0.8); const t = Sfx.now(); [0, 4, 7, 12, 16, 19, 24].forEach((k, i) => Sfx.musicBox(t + i * 0.08, 392 * Math.pow(2, k / 12), i % 3 === 0)); } }, 900); }
+    if (R.msg) { setTimeout(() => { if (this.reveal === R) { this.confetti(200, VH + 10, 80, 0.8); this.confetti(760, VH + 10, 80, 0.8); Smp.play('fireworks', { gain: 0.6 }); Smp.play('ovation', { gain: 0.45 }); const t = Sfx.now(); [0, 4, 7, 12, 16, 19, 24].forEach((k, i) => Sfx.musicBox(t + i * 0.08, 392 * Math.pow(2, k / 12), i % 3 === 0)); } }, 900); }
   },
   updateReveal(dt) {
     const R = this.reveal; R.t += dt; if (R.chosen) R.ct += dt;
     if (this.boss && !R.second && R.chosen && R.ct > 2.6 && !Collection.allDone()) {   // grand prize: a second choice
       this.prizes = Collection.offer(setOf(this.lvl)); Save.data.choosing = 1; Save.write();
-      this.reveal = { t: 0, chosen: null, ct: 0, hi: -1, second: true }; for (const e of this.prizes) Assets.img('assets/b/' + e.b.id + '.webp'); Sfx.bell(0, 0.8); return;
+      this.reveal = { t: 0, chosen: null, ct: 0, hi: -1, second: true }; for (const e of this.prizes) Assets.img('assets/b/' + e.b.id + '.webp'); Sfx.bell(0, 0.8); Smp.play('shopbell', { gain: 0.6 }); return;
     }
     const n = this.prizes.length;
     if (!R.chosen && n) {

@@ -1,5 +1,24 @@
-// Pollack’s Treasure Hunt — audio. Everything is synthesized in code (original, no licensing, no downloads).
+// Pollack’s Treasure Hunt — audio. Music and musical notes are synthesized in code; real recorded sound effects
+// (CC0, SFX Kit by Wyzowl via @fastmotion/sfx, see assets/sfx/LICENSE-CC0.txt) are layered on for the physical sounds.
 'use strict';
+// recorded samples: decoded once after the first tap; every call quietly does nothing until they're ready
+const Smp = {
+  buf: {}, loading: false, last: {},
+  names: ['pop', 'pop2', 'clink', 'shoot', 'click', 'page', 'boom', 'coin', 'register', 'coins', 'sparkle', 'shimmer', 'reveal', 'applause', 'ovation', 'popper', 'fireworks', 'lose', 'fanfare', 'vault', 'shopbell', 'whoosh', 'riser', 'clock'],
+  load() {
+    if (this.loading || !Sfx.ctx || !window.fetch) return; this.loading = true;
+    for (const n of this.names) fetch('assets/sfx/' + n + '.mp3').then(r => r.ok ? r.arrayBuffer() : Promise.reject())
+      .then(a => new Promise((res, rej) => Sfx.ctx.decodeAudioData(a, res, rej))).then(b => { this.buf[n] = b; }).catch(() => {});
+  },
+  play(n, { gain = 0.6, rate = 1, pan = 0, at = 0, gap = 0.03 } = {}) {
+    const b = this.buf[n], c = Sfx.ctx; if (!b || !c) return false;
+    const t = Math.max(c.currentTime, at); if (this.last[n] && t - this.last[n] < gap) return true; this.last[n] = t;   // no machine-gun stacking
+    const src = c.createBufferSource(), g = c.createGain(); src.buffer = b; src.playbackRate.value = rate; g.gain.value = gain;
+    src.connect(g);
+    if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); g.connect(p); p.connect(Sfx.bus); } else g.connect(Sfx.bus);
+    src.start(t); return true;
+  },
+};
 const Sfx = {
   ctx: null, master: null, bus: null, noise: null, ambient: null, motor: null, started: false,
   muted: false,
@@ -15,7 +34,7 @@ const Sfx = {
     const len = c.sampleRate * 2, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.noise = buf;
-    this.startAmbient();
+    this.startAmbient(); Smp.load();
     document.addEventListener('visibilitychange', () => {
       if (!this.ctx) return;
       if (document.hidden) this.ctx.suspend(); else this.ctx.resume();
@@ -115,8 +134,8 @@ const Sfx = {
   },
   bell(pan = 0, v = 1) { const t = this.now(); [1, 2.76, 5.4].forEach((m, i) => this.tone(t, 1.1 - i * 0.3, { f: 880 * m, gain: 0.05 * v / (i + 1), pan })); },
   hint() { const t = this.now(); this.tone(t, 0.18, { f: 660, gain: 0.05 }); this.tone(t + 0.09, 0.22, { f: 990, gain: 0.04 }); },
-  page() { const t = this.now(); this.nz(t, 0.14, { type: 'bandpass', f: 3000, f2: 1500, q: 1, gain: 0.05 }); },
-  select() { const t = this.now(); this.nz(t, 0.02, { type: 'bandpass', f: 2000, q: 2, gain: 0.05 }); },
+  page() { if (Smp.play('page', { gap: 0.09, gain: 0.5, rate: 0.95 + Math.random() * 0.1 })) return; const t = this.now(); this.nz(t, 0.14, { type: 'bandpass', f: 3000, f2: 1500, q: 1, gain: 0.05 }); },
+  select() { if (Smp.play('click', { gain: 0.7 })) return; const t = this.now(); this.nz(t, 0.02, { type: 'bandpass', f: 2000, q: 2, gain: 0.05 }); },
   success() {
     const t = this.now();
     [523, 659, 784, 1046].forEach((f, i) => this.tone(t + i * 0.11, 0.6, { f, type: 'triangle', gain: 0.06 }));

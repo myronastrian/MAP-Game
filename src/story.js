@@ -40,7 +40,7 @@ const Menu = {
       for (const e of EXHIBITS) Save.data.got[e.b.id] = 1;
       delete Save.data.offer; delete Save.data.choosing; Save.write();
       this.codeMsg = 'Every piece is now in your collection!'; this.codeT = 4;
-      const t = Sfx.now(); [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, k) => Sfx.musicBox(t + k * 0.09, f, k === 0)); Sfx.success();
+      const t = Sfx.now(); [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, k) => Sfx.musicBox(t + k * 0.09, f, k === 0)); Sfx.success(); Smp.play('register', { gain: 0.6 });
       this.feat = EXHIBITS[Math.floor(Math.random() * EXHIBITS.length)]; Assets.img('assets/b/' + this.feat.b.id + '.webp');
     } else { this.codeMsg = 'Not quite. Try again.'; this.codeT = 2; this.codeShake = 1; Sfx.tone(Sfx.now(), 0.2, { f: 200, gain: 0.05 }); }
     this.code = '';
@@ -173,6 +173,7 @@ const Story = {
     const L = this.line(), sc = L.scene, t = Sfx.now();
     this.xf = sc === was ? 1 : 0;   // a new scene dissolves in over the old one
     if (L.ch) this.whoosh();
+    if (sc === 'vault') Smp.play('vault', { gain: 0.8, at: t + 1.5 + CARD });
     if (sc === 'vault') { Sfx.nz(t + 0.8 + CARD, 1.2, { type: 'lowpass', f: 300, f2: 80, gain: 0.25 }); Sfx.tone(t + 1.6 + CARD, 0.5, { f: 70, f2: 40, gain: 0.2 }); }
     if (sc === 'record') [523.25, 659.25, 783.99, 1046.5].forEach((f, k) => Sfx.musicBox(t + CARD + 2.4 + k * 0.12, f, k === 0));
     if (sc === 'christmas') Sfx.bell(0, 0.4);
