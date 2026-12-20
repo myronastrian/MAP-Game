@@ -28,11 +28,11 @@ const Menu = {
     if (Input.hit('a') || Input.hit('start')) Game.resume();
   },
   openSettings() { Sfx.select(); this.panel = 'settings'; this.code = ''; this.codeMsg = ''; },
-  closePanel() { Sfx.page(); this.panel = null; this.code = ''; },
+  closePanel() { Sfx.page(); this.panel = this.panel === 'backup' || this.panel === 'reset' ? 'settings' : null; this.code = ''; },
   // the secret code: four digits on a brass keypad
   digit(d) {
     if (this.code.length >= 4) this.code = '';
-    this.code += d; Sfx.tone(Sfx.now(), 0.06, { f: 700 + Number(d) * 40, gain: 0.04 });
+    this.code += d; Smp.play('tap', { gain: 0.8, rate: 0.9 + Number(d) * 0.03 }) || Sfx.tone(Sfx.now(), 0.06, { f: 700 + Number(d) * 40, gain: 0.04 });
     if (this.code.length === 4) setTimeout(() => this.checkCode(), 250);
   },
   checkCode() {
@@ -42,6 +42,7 @@ const Menu = {
       this.codeMsg = 'Every piece is now in your collection!'; this.codeT = 4;
       const t = Sfx.now(); [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, k) => Sfx.musicBox(t + k * 0.09, f, k === 0)); Sfx.success(); Smp.play('register', { gain: 0.6 });
       this.feat = EXHIBITS[Math.floor(Math.random() * EXHIBITS.length)]; Assets.img('assets/b/' + this.feat.b.id + '.webp');
+    } else if (this.code === '0000') { this.code = ''; this.panel = 'reset'; Sfx.select(); return;
     } else { this.codeMsg = 'Not quite. Try again.'; this.codeT = 2; this.codeShake = 1; Sfx.tone(Sfx.now(), 0.2, { f: 200, gain: 0.05 }); }
     this.code = '';
   },
@@ -52,15 +53,22 @@ const Menu = {
     text(g, 'Settings', 222, 96, 26, UI.text, 'left', 700, 'display');
     Theme.roundButton(this.ui, g, 738, 94, 20, 'close', () => this.closePanel());
     g.fillStyle = UI.line; g.fillRect(204, 126, 552, 1);
-    // left column: sound and the story
-    const muted = !!Save.data.muted;
-    Theme.kicker(g, 'AUDIO', 222, 152, 10, UI.gold, 'left', 2.4);
-    Theme.button(this.ui, g, 320, 192, 200, 50, muted ? 'Sound is off' : 'Sound is on', () => { Game.toggleSound(); }, { icon: muted ? 'mute' : 'sound', size: 16, main: !muted, t });
-    text(g, 'Version ' + BUILD_ID, 222, 260, 14, 'rgba(245,241,234,.55)', 'left', 600);
-    Theme.button(this.ui, g, 320, 432, 200, 50, 'Done', () => this.closePanel(), { size: 16, main: true, t });
+    // left column: sound, music, easy mode and the backup code
+    const muted = !!Save.data.muted, mOff = !!Save.data.musicOff, easy = !!Save.data.easy;
+    const row = (y, label, on, fn, icon) => {
+      text(g, label, 222, y, 18, '#ffffff', 'left', 700);
+      Theme.button(this.ui, g, 382, y, 104, 42, on ? 'On' : 'Off', fn, { icon, size: 17, main: on, t });
+    };
+    row(166, 'Sound', !muted, () => Game.toggleSound(), muted ? 'mute' : 'sound');
+    row(220, 'Music', !mOff, () => { Save.data.musicOff = !mOff; Save.write(); Music.refresh(); Sfx.select(); }, 'film');
+    row(274, 'Easy mode', easy, () => { Save.data.easy = !easy; Save.write(); Sfx.select(); }, 'star');
+    text(g, easy ? 'Slower jewels and fewer colours.' : 'Turn on for slower jewels.', 222, 306, 14, UI.goldHi, 'left', 600);
+    Theme.button(this.ui, g, 320, 358, 200, 46, 'Backup code', () => { Sfx.select(); this.copied = false; this.panel = 'backup'; }, { icon: 'lock', size: 17, t });
+    Theme.button(this.ui, g, 320, 420, 200, 48, 'Done', () => this.closePanel(), { size: 17, main: true, t });
+    text(g, 'Version ' + BUILD_ID, 320, 466, 13, 'rgba(245,241,234,.55)', 'center', 600);
     // right column: the secret code keypad
     g.fillStyle = UI.line; g.fillRect(450, 146, 1, 316);
-    Theme.kicker(g, 'SECRET CODE', 616, 152, 10, UI.gold, 'center', 2.4);
+    text(g, 'Secret code', 616, 150, 16, UI.goldHi, 'center', 700);
     const sh = Math.sin(t * 50) * this.codeShake * 8;
     for (let k = 0; k < 4; k++) { const x = 562 + k * 36 + sh; g.fillStyle = 'rgba(255,255,255,.06)'; Theme.rr(g, x - 14, 168, 28, 34, 8); g.fill(); g.strokeStyle = k === this.code.length ? 'rgba(242,196,90,.8)' : UI.lineHi; g.lineWidth = 1; Theme.rr(g, x - 13.5, 168.5, 27, 33, 8); g.stroke(); if (k < this.code.length) { g.fillStyle = UI.gold; g.beginPath(); g.arc(x, 185, 5, 0, TAU); g.fill(); } }
     const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '\u2190', '0', ''];
@@ -115,7 +123,8 @@ const Menu = {
     const bt = (k, x, y, w, h, label, fn, opt) => { const a = bIn(k); Theme.button(this.ui, g, x, y, w, h, label, fn, Object.assign({ t, alpha: clamp(a, 0, 1), dy: (1 - a) * 30 }, opt)); };
     bt(0, 480, 256, 300, 84, 'Play', () => Game.resume(), { main: true, sub, size: 32, pulse: true, icon: 'play', r: 22 });
     bt(1, 480, 334, 300, 56, `My Collection  ·  ${n} of ${EXHIBITS.length}`, () => Game.toCollection(), { size: 20, icon: 'grid' });
-    bt(2, 326, 404, 158, 58, Daily.done() ? 'Done for today' : 'Daily Puzzle', () => Game.playDaily(), { size: 18, icon: 'star' });
+    bt(2, 316, 404, 178, 58, Daily.done() ? 'Done today' : 'Daily Puzzle', () => Game.playDaily(), { size: 19, icon: 'star' });
+    if (Streak.now() >= 2 && bIn(2) > 0.9) Theme.pill(g, 316, 371, `${Streak.now()} days in a row`, { size: 13, fill: 'rgba(40,26,10,.95)' });
     bt(3, 480, 404, 140, 58, 'Extras', () => { Sfx.select(); this.panel = 'extras'; }, { size: 19, icon: 'book' });
     bt(4, 634, 404, 158, 58, 'Settings', () => this.openSettings(), { size: 19, icon: 'gear' });
     // one of Michael's own sayings, changing every few seconds
@@ -123,6 +132,7 @@ const Menu = {
       const qf = `italic 700 25px ${FONT.book}`, ql = wrap(g, q, 440, qf).slice(0, 2), y0 = 470 - (ql.length - 1) * 14;
       g.globalAlpha = qa; ql.forEach((ln, k) => { g.font = qf; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(0,0,0,.75)'; g.fillText(ln, 481, y0 + k * 28 + 2); g.fillStyle = '#ffffff'; g.fillText(ln, 480, y0 + k * 28); });
       text(g, '— Michael Pollack', 480, y0 + ql.length * 28 + 2, 15, UI.goldHi, 'center', 700); g.globalAlpha = 1; }
+    Ready.draw(g);
     if (this.panel === 'settings') this.drawSettings(g);
     else if (this.panel && Panels[this.panel]) Panels[this.panel](this, g);
   },
@@ -149,6 +159,7 @@ const STORY = [
   { who: 'Michael', say: 'So the teacher was wrong. Let’s fill the hall again!', scene: 'finale' },
   { who: null, say: '', scene: 'title' },
 ];
+const TOP_CAPTION = ['dream', 'teacher'];   // shots whose important detail is at the bottom
 const CARD = 2.4;   // seconds a chapter card holds before the line begins
 const Story = {
   i: 0, t: 0, lt: 0, chars: 0, ui: [], thenPlay: true, parade: [], prev: -1, xf: 1, mPos: -260, nextNote: 0, step: 0, out: 0,
@@ -173,6 +184,7 @@ const Story = {
     const L = this.line(), sc = L.scene, t = Sfx.now();
     this.xf = sc === was ? 1 : 0;   // a new scene dissolves in over the old one
     if (L.ch) this.whoosh();
+    if (L.ch) Smp.play('swoosh', { gain: 0.35, rate: 1.1 });
     if (sc === 'vault') Smp.play('vault', { gain: 0.8, at: t + 1.5 + CARD });
     if (sc === 'vault') { Sfx.nz(t + 0.8 + CARD, 1.2, { type: 'lowpass', f: 300, f2: 80, gain: 0.25 }); Sfx.tone(t + 1.6 + CARD, 0.5, { f: 70, f2: 40, gain: 0.2 }); }
     if (sc === 'record') [523.25, 659.25, 783.99, 1046.5].forEach((f, k) => Sfx.musicBox(t + CARD + 2.4 + k * 0.12, f, k === 0));
@@ -181,7 +193,7 @@ const Story = {
     if (sc === 'finale') Sfx.success();
     if (sc === 'title') { [392, 523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, k) => Sfx.musicBox(t + 0.5 + k * 0.11, f, k === 0)); Sfx.nz(t + 0.3, 1.6, { type: 'bandpass', f: 5000, f2: 9000, q: 0.6, gain: 0.03, attack: 0.5 }); }
   },
-  whoosh() { const t = Sfx.now(); Sfx.nz(t + 0.05, 0.9, { type: 'bandpass', f: 300, f2: 2400, q: 0.8, gain: 0.06, attack: 0.35 }); Sfx.tone(t + 0.55, 1.4, { f: 196, gain: 0.03, attack: 0.2 }); },
+  whoosh() { const t = Sfx.now(); if (Smp.play('swoosh', { gain: 0.5 })) { Sfx.tone(t + 0.55, 1.4, { f: 196, gain: 0.02, attack: 0.4 }); return; } Sfx.nz(t + 0.05, 0.9, { type: 'bandpass', f: 300, f2: 2400, q: 0.8, gain: 0.06, attack: 0.35 }); Sfx.tone(t + 0.55, 1.4, { f: 196, gain: 0.03, attack: 0.2 }); },
   finish() { Save.data.storySeen = 1; Save.write(); if (this.thenPlay) Game.playNext(); else Game.toMenu(); },
   // a gentle music-box waltz under the whole film; it darkens for the vault
   music() {
@@ -450,16 +462,18 @@ const Story = {
       g.restore(); g.strokeStyle = goldFill(g, fy - 44, fy + 44); g.lineWidth = 3.5; g.beginPath(); g.arc(fx, fy, 43, 0, TAU); g.stroke();
       const tx = bx + 122;
       text(g, 'Michael Pollack', tx, by + 26, 17, '#f6dc96', 'left', 800, 'display');
-      const font = `700 20px ${FONT.ui}`, lines = wrap(g, L.say, bw - 150, font); let left = Math.floor(this.chars);
+      const font = `700 22px ${FONT.ui}`, lines = wrap(g, L.say, bw - 150, font); let left = Math.floor(this.chars);
       g.font = font; g.fillStyle = CREAM; g.textAlign = 'left'; g.textBaseline = 'middle';
-      lines.forEach((ln, k) => { const part = ln.slice(0, Math.max(0, left)); left -= ln.length + 1; g.fillText(part, tx, by + 56 + k * 27); });
+      lines.forEach((ln, k) => { const part = ln.slice(0, Math.max(0, left)); left -= ln.length + 1; g.fillText(part, tx, by + 56 + k * 28); });
       if (this.chars >= L.say.length) this.more(g, bx + bw - 30, by + bh - 26);
       g.restore();
     } else if (typing) {   // the narrator: a film subtitle across the bottom
-      const font = `italic 600 25px ${FONT.book}`, lines = wrap(g, L.say, 720, font), y0 = VH - 92 - (lines.length - 1) * 16;
-      const sh = g.createLinearGradient(0, y0 - 60, 0, VH); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(0.35, 'rgba(6,4,3,.82)'); sh.addColorStop(1, 'rgba(6,4,3,.92)'); g.fillStyle = sh; g.fillRect(0, y0 - 60, VW, VH - y0 + 60);
-      Theme.caption(g, lines, 480, y0, font, 25, Math.floor(this.chars));
-      if (this.chars >= L.say.length) this.more(g, 480, VH - 22);
+      // big, bold words on a dark glass plate; on shots with writing at the bottom (the school report) it sits up top
+      const font = `700 26px ${FONT.ui}`, lines = wrap(g, L.say, 760, font), top = TOP_CAPTION.includes(sc), lh = 26 * 1.3, ph = lines.length * lh + 30;
+      const py = top ? 48 : VH - 46 - ph, y0 = py + 15 + lh / 2, a = Theme.ease.out((lt - this.delay()) / 0.3);
+      g.save(); g.globalAlpha = a; g.fillStyle = 'rgba(8,6,4,.86)'; Theme.rr(g, 80, py, 800, ph, 16); g.fill(); g.strokeStyle = 'rgba(242,196,90,.3)'; g.lineWidth = 1; g.stroke(); g.restore();
+      Theme.caption(g, lines, 480, y0, font, 26, Math.floor(this.chars), a);
+      if (this.chars >= L.say.length) this.more(g, 860, py + ph - 16);
     }
     if (L.ch) this.card(g, L, lt);
     // progress: a fine gold line in the bottom bar; skip, top right

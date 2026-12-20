@@ -39,7 +39,7 @@ const PW_TIPS = {
 };
 const SPAN = x => clamp((x - VW / 2) / 520, -0.8, 0.8);   // stereo position for a sound at screen x
 const BR = 16, BD = 32;   // jewel radius / diameter (px)
-const SHAPES = ['oval', 'arch', 'heart', 'zigzag', 'square', 'diamond', 'flower'];
+const SHAPES = ['oval', 'arch', 'heart', 'zigzag', 'square', 'diamond', 'flower', 'wave', 'clover'];
 // every level is played in a real room of the museum (assets/mus/room0..7); odd rooms get a neon-sign track
 const ROOM_NAMES = ['The Grand Gallery', 'The Baranger Wall', 'The Ice Cold Corner', 'Statue Row', 'Diamonds on Parade', 'The Hamm\u2019s Bear Hall', 'The Shelf of Wonders', 'The Whiskey Gentleman', 'The Restoration Workshop', 'The Flea Market at Dawn', 'The Jeweler\u2019s Vault'];
 const LEVEL_ART = n => 'assets/art/lv' + (n % 11) + '.webp';
@@ -53,18 +53,49 @@ const Puzzle = {
 
   // ---------- level setup ----------
   tkey() { return this.daily ? 'daily' : this.lvl; },
+  // pausing: the Menu button, or the phone locking, freezes the level behind a card instead of losing it
+  pause() {
+    if (Game.scene !== 'puzzle' || (this.state !== 'play' && this.state !== 'roll')) return false;
+    if (!this.paused) { this.paused = true; this.aiming = false; this.pauseT = 0; Music.stop(0.3); Sfx.select(); }
+    return true;
+  },
+  // level one: an animated finger shows where to tap, on a jewel that matches the one in the launcher
+  drawFinger(g, t) {
+    const B = this.balls.filter(b => b.s > 60 && b.s < this.L * 0.5), tg = B.find(b => b.c === this.cur) || B[0]; if (!tg) return;
+    const u = (t * 0.6) % 1, mv = Theme.ease.inOut(clamp(u / 0.45, 0, 1)), tap = clamp((u - 0.5) / 0.15, 0, 1), up = clamp((u - 0.75) / 0.25, 0, 1);
+    const sx = this.center.x + 60, sy = this.center.y + 40, x = lerp(sx, tg.x + 10, mv), y = lerp(sy, tg.y + 20, mv) + tap * 6 - up * 10, a = 1 - up;
+    g.save(); g.globalAlpha = a;
+    if (tap > 0) { g.strokeStyle = `rgba(255,236,170,${1 - tap})`; g.lineWidth = 3; g.beginPath(); g.arc(tg.x, tg.y, BR + 6 + tap * 16, 0, TAU); g.stroke(); }
+    g.strokeStyle = '#fff6dc'; g.lineWidth = 3; g.globalAlpha = a * (0.6 + 0.4 * Math.sin(t * 8)); g.beginPath(); g.arc(tg.x, tg.y, BR + 5, 0, TAU); g.stroke(); g.globalAlpha = a;
+    g.translate(x, y); g.rotate(-0.45); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 10; g.shadowOffsetY = 4;   // a simple white hand, pointing up-left
+    g.fillStyle = '#fff8ea'; Theme.rr(g, -7, -4, 14, 34, 7); g.fill(); Theme.rr(g, -9, 18, 30, 30, 10); g.fill();
+    for (let k = 0; k < 3; k++) { Theme.rr(g, 6 + k * 0.5, 12 + k * 7, 12, 10, 5); g.fill(); }
+    g.shadowColor = 'transparent'; g.strokeStyle = 'rgba(120,80,30,.45)'; g.lineWidth = 1.2; Theme.rr(g, -7, -4, 14, 34, 7); g.stroke();
+    g.restore();
+  },
+  drawPause(g) {
+    this.pauseT = (this.pauseT || 0) + 1 / 60; const a = Theme.ease.out(this.pauseT / 0.3);
+    g.fillStyle = `rgba(4,6,12,${0.66 * a})`; g.fillRect(0, 0, VW, VH);
+    g.save(); g.globalAlpha = a; Theme.panel(g, 290, 150, 380, 250, { r: 22 });
+    Theme.foil(g, 'Paused', 480, 198, 40, FONT.display, 700);
+    text(g, 'Your jewels will wait right here.', 480, 238, 17, UI.text, 'center', 600);
+    Theme.button(this.ui, g, 480, 294, 280, 60, 'Keep playing', () => { Sfx.select(); this.paused = false; }, { main: true, t: this.t, icon: 'play', size: 21 });
+    Theme.button(this.ui, g, 480, 362, 280, 50, 'Back to the menu', () => { this.paused = false; Game.toMenu(); }, { icon: 'back', size: 18 });
+    g.restore();
+  },
   params(n) {
-    const tries = Save.data.tries[this.tkey()] || 0, boss = this.boss;
+    const tries = Save.data.tries[this.tkey()] || 0, boss = this.boss, easy = !!Save.data.easy;
     return {
-      count: Math.min(84, 40 + Math.round(n * 1.6)) + (boss ? 12 : 0),
-      colors: n < 2 ? 3 : n < 10 ? 4 : 5,
-      speed: Math.min(54, 34 + n * 0.8) * Math.max(0.45, Math.pow(0.85, tries)),
+      // gentle all the way: the string stops growing at 72 jewels and the speed levels off (Easy mode slows it further)
+      count: Math.min(72, 40 + Math.round(n * 1.6)) + (boss ? 10 : 0) - (easy ? 8 : 0),
+      colors: Math.max(3, (n < 2 ? 3 : n < 16 ? 4 : 5) - (easy ? 1 : 0)),
+      speed: Math.min(48, 34 + n * 0.7) * Math.max(0.45, Math.pow(0.85, tries)) * (easy ? 0.75 : 1),
       powers: n < 1 ? 0.05 : 0.07,
       tries,
     };
   },
   start(n, daily = false) {
-    this.lvl = n; this.daily = daily; this.boss = !daily && (n + 1) % 10 === 0; const P = this.params(n);
+    this.lvl = n; this.daily = daily; this.paused = false; this.bestChain = 0; this.boss = !daily && (n + 1) % 10 === 0; const P = this.params(n);
     this.speed = P.speed; this.colors = P.colors; this.tries = P.tries;
     this.shape = SHAPES[n % SHAPES.length]; this.mirror = Math.floor(n / SHAPES.length) % 2 === 1;
     this.buildPath(); this.makeBoard(); this.makeSprites();
@@ -91,9 +122,9 @@ const Puzzle = {
     Sfx.tone(Sfx.now(), 0.4, { f: 196, f2: 392, type: 'triangle', gain: 0.04 });
   },
   buildPath() {
-    const raw = [], sh = this.shape, push = (x, y) => raw.push([this.mirror ? VW - x : x, y]);
+    const raw = [], sh = this.shape; let push = (x, y) => raw.push([this.mirror ? VW - x : x, y]);
     let launcher = [480, 296];
-    if (sh === 'oval' || sh === 'square' || sh === 'heart' || sh === 'diamond' || sh === 'flower') {
+    if (sh === 'oval' || sh === 'square' || sh === 'heart' || sh === 'diamond' || sh === 'flower' || sh === 'clover') {
       const cx = 480, cy = 298, N = 2600, turns = sh === 'heart' ? 1.3 : 1.62;
       const a0 = sh === 'square' || sh === 'diamond' ? -Math.PI / 2 : Math.PI;
       for (let i = 0; i <= N; i++) {
@@ -112,6 +143,9 @@ const Puzzle = {
         } else if (sh === 'flower') {   // a five-petal flower spiral: the track swells out and in like petals
           const k = lerp(1, 0.52, u) * (1 + 0.2 * Math.cos(5 * (a - Math.PI))), rx = 372, ry = 194;
           push(cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k);
+        } else if (sh === 'clover') {   // a four-leaf clover spiral
+          const k = lerp(1, 0.52, u) * (1 + 0.15 * Math.cos(4 * (a - Math.PI) + Math.PI)), rx = 384, ry = 200;
+          push(cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k);
         } else push(cx + Math.cos(a) * lerp(418, 158, u), cy + Math.sin(a) * lerp(214, 98, u));
       }
       launcher = [480, sh === 'heart' ? 292 : 298];
@@ -126,8 +160,9 @@ const Puzzle = {
         }
       });
       launcher = [480, 452];
-    } else if (sh === 'zigzag') {   // rows back and forth, flowing down toward the launcher
-      const rows = [96, 178, 260, 342], x0 = 110, x1 = 850, r = 41;
+    } else if (sh === 'zigzag' || sh === 'wave') {   // rows back and forth, flowing down toward the launcher (wave: the rows ripple)
+      const rows = [96, 178, 260, 342], x0 = 110, x1 = 850, r = 41, W = sh === 'wave' ? 13 : 0, push0 = push;
+      push = (x, y) => push0(x, y + W * Math.sin((x - x0) / (x1 - x0) * TAU * 3) * Math.max(0, Math.min(1, (x - x0) / 60, (x1 - x) / 60)));
       push(70, rows[0]);
       rows.forEach((y, i) => {
         const fwd = i % 2 === 0, last = i === rows.length - 1;
@@ -158,7 +193,16 @@ const Puzzle = {
     if (Math.random() < 0.5) { const front = B.filter(b => b.s > 0).slice(-8); if (front.length) return front[Math.floor(Math.random() * front.length)].c; }
     return live[Math.floor(Math.random() * live.length)];
   },
-  muzzle() { const c = this.center, a = Math.atan2(this.aim.y - c.y, this.aim.x - c.x), r = 34 - this.recoil * 8; return { a, x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r }; },
+  // gentle aim help: a shot that's a hair off a matching jewel (and has a clear line to it) is nudged onto it
+  assist(a) {
+    const c = this.center; let best = null, bd = 0.05;
+    for (const b of this.balls) { if (b.s < 0 || b.c !== this.cur) continue; const d = Math.abs(wrapAngle(Math.atan2(b.y - c.y, b.x - c.x) - a)); if (d < bd) { bd = d; best = b; } }
+    if (!best) return a;
+    const ta = Math.atan2(best.y - c.y, best.x - c.x), dist = Math.hypot(best.x - c.x, best.y - c.y), dx = Math.cos(ta), dy = Math.sin(ta);
+    for (const b of this.balls) { if (b === best || b.s < 0) continue; const px = b.x - c.x, py = b.y - c.y, along = px * dx + py * dy; if (along > 0 && along < dist - BD * 0.5 && Math.abs(px * dy - py * dx) < BD * 0.85) return a; }
+    return ta;
+  },
+  muzzle() { const c = this.center, a = this.assist(Math.atan2(this.aim.y - c.y, this.aim.x - c.x)), r = 34 - this.recoil * 8; return { a, x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r }; },
 
   // ---------- art, drawn once per level ----------
   makeBoard() {
@@ -270,6 +314,7 @@ const Puzzle = {
   // ---------- simulation ----------
   positions() { for (const b of this.balls) { const p = this.at(b.s); b.x = p[0]; b.y = p[1]; } },
   update(dt) {
+    if (this.paused) return;
     if (this.hitstop > 0) { this.hitstop -= dt; dt *= 0.3; }   // a moment of slow motion on a big chain
     this.flash = Math.max(0, this.flash - dt * 2.2); this.zoomP = Math.max(0, this.zoomP - dt * 3); this.intro = Math.max(0, this.intro - dt); this.muzzleFx = Math.max(0, this.muzzleFx - dt * 5);
     this.t += dt; this.stateT += dt; this.cool -= dt; this.shake = Math.max(0, this.shake - dt * 2.5); this.recoil = Math.max(0, this.recoil - dt * 6);
@@ -431,6 +476,7 @@ const Puzzle = {
     const t = Sfx.now(), base = [523.25, 659.25, 783.99, 1046.5, 1318.5][Math.min(4, combo)];
     [1, 1.26, 1.5].forEach((m, k) => Sfx.musicBox(t + k * 0.06, base * m, k === 0));
     if (!Smp.play(gone.length >= 5 || combo ? 'pop2' : 'pop', { gain: 0.9, rate: 1 + combo * 0.08, pan: SPAN(mx) })) Sfx.nz(t, 0.25, { type: 'highpass', f: 5000, gain: 0.05 });
+    this.bestChain = Math.max(this.bestChain || 0, combo);
     if (combo >= 1) Smp.play('sparkle', { gain: 0.45 + combo * 0.1, at: t + 0.05 });
     if (combo >= 1) { this.words.push({ s: combo >= 3 ? 'Spectacular!' : combo === 2 ? 'Wonderful!' : 'Chain!', x: mx, y: my - 34, t: 0 }); Sfx.bell(0, 0.5 + combo * 0.2); }
     else if (gone.length >= 5) this.words.push({ s: 'Splendid!', x: mx, y: my - 34, t: 0 });
@@ -445,7 +491,7 @@ const Puzzle = {
   },
   // a won level: the next level opens up (or today's daily puzzle is marked done) and a piece is chosen
   claim() {
-    if (this.daily) { if (this.prizes.length) { Daily.mark(); Save.data.choosing = 1; } Stats.add('daily'); Save.write(); }
+    if (this.daily) { if (this.prizes.length) { Daily.mark(); Save.data.choosing = 1; } Stats.add('daily'); Streak.win(); Save.write(); }
     else Collection.win(this.lvl);
     this.floater = null; this.starReady = false; this.undo = null;
   },
@@ -562,6 +608,7 @@ const Puzzle = {
   // ---------- input ----------
   pointer(type, x, y) {
     if (this.state === 'reveal') { if (type === 'down') this.revealTap(x, y); return; }
+    if (this.paused) { if (type === 'down') this.uiHit(x, y); return; }
     if (type === 'down' && this.uiHit(x, y)) return;
     if (this.state === 'retry' || this.state === 'won' || this.state === 'lost') return;
     const c = this.center;
@@ -698,6 +745,13 @@ const Puzzle = {
     }
     g.restore();
     this.drawConfetti(g);
+    if (this.state === 'won' && this.stateT > 0.7) {   // one line about how it went
+      const th = setOf(this.lvl), left = EXHIBITS.filter(e => e.b.th === th && !Collection.has(e)).length, st = Streak.now();
+      const bits = [this.bestChain >= 1 ? `Biggest chain: ×${this.bestChain + 1}` : null, this.daily && st >= 2 ? `${st} days in a row!` : null,
+        !this.daily && left ? `${left} ${THEMES[th]} piece${left === 1 ? '' : 's'} still to find` : null].filter(Boolean);
+      if (bits.length) { const s = bits.join('   ·   '), a = clamp((this.stateT - 0.7) / 0.4, 0, 1); g.save(); g.globalAlpha = a; g.font = `700 17px ${FONT.ui}`; const w = g.measureText(s).width + 44;
+        g.fillStyle = 'rgba(18,14,11,.88)'; Theme.rr(g, 480 - w / 2, 80, w, 40, 20); g.fill(); g.strokeStyle = UI.lineHi; g.lineWidth = 1; g.stroke(); text(g, s, 480, 100.5, 17, UI.goldHi, 'center', 700); g.restore(); }
+    }
     if (this.state === 'won') {   // Michael cheers you on
       const ma = clamp(this.stateT / 0.4, 0, 1), right = this.at(this.L)[0] < 480, msg = MICHAEL_CHEERS[this.lvl % MICHAEL_CHEERS.length]; g.save(); g.globalAlpha = ma; g.translate((1 - ma) * (right ? 60 : -60), 0);
       if (right) { Michael.bust(g, VW - 62, 474, 40, 48); Michael.bubble(g, VW - 368, 452, 250, msg, VW - 104, 474, 19, false); }
@@ -707,12 +761,13 @@ const Puzzle = {
     if (this.flash > 0) { g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(${this.flashCol},${this.flash * 0.3})`; g.fillRect(0, 0, VW, VH); g.restore(); }
     this.drawHeader(g);
     if (this.intro > 0 && this.state !== 'lost') {   // the room this level is played in
-      const a = Math.min(1, this.intro / 0.4, (2.6 - this.intro) / 0.3), y = 270 - (1 - a) * 20;
-      g.save(); g.globalAlpha = a; const sw = 300 + 140 * Theme.ease.expo(1 - (this.intro - 1.8) / 0.8);
-      Theme.panel(g, 480 - sw / 2, y - 58, sw, 116, { r: 20 });
-      text(g, this.daily ? 'Today’s puzzle' : this.boss ? 'Grand prize level!' : 'Now playing', 480, y - 36, 16, UI.goldHi, 'center', 700);
-      Theme.foil(g, this.daily ? Daily.label() : `Level ${this.lvl + 1}`, 480, y - 4, 40, FONT.display, 700);
-      text(g, this.boss ? 'Win it and choose TWO pieces' : this.daily && !this.prizes.length ? 'Already won today. Just for fun!' : THEMES[setOf(this.lvl)] + ' set', 480, y + 34, 17, UI.text, 'center', 600); g.restore();
+      // a compact card just above the launcher, so the launcher and track stay in view
+      const a = Math.min(1, this.intro / 0.4, (2.6 - this.intro) / 0.3), y = Math.max(150, this.center.y - 128) - (1 - a) * 16;
+      g.save(); g.globalAlpha = a; const sw = 260 + 110 * Theme.ease.expo(1 - (this.intro - 1.8) / 0.8);
+      Theme.panel(g, 480 - sw / 2, y - 46, sw, 92, { r: 18 });
+      text(g, this.daily ? 'Today’s puzzle' : this.boss ? 'Grand prize level!' : 'Now playing', 480, y - 27, 15, UI.goldHi, 'center', 700);
+      Theme.foil(g, this.daily ? Daily.label() : `Level ${this.lvl + 1}`, 480, y + 0, 34, FONT.display, 700);
+      text(g, this.boss ? 'Win it and choose TWO pieces' : this.daily && !this.prizes.length ? 'Already won today. Just for fun!' : THEMES[setOf(this.lvl)] + ' set', 480, y + 28, 16, UI.text, 'center', 600); g.restore();
     }
     if (this.freezeT > 0) {   // time stopped: a warm hush over the room
       g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(255,214,140,${0.05 + 0.03 * Math.sin(t * 4)})`; g.fillRect(0, 0, VW, VH); g.restore();
@@ -730,13 +785,15 @@ const Puzzle = {
     if (this.state === 'play' && !this.pwTip) { Save.data.seenPw = Save.data.seenPw || {}; const nb = this.balls.find(b => b.pw && b.s > 40 && !Save.data.seenPw[b.pw]); if (nb) { this.pwTip = { pw: nb.pw, t: 0, b: nb }; Save.data.seenPw[nb.pw] = 1; Save.write(); } }
     if (this.pwTip && !this.firstShot) { this.pwTip.t += 1 / 60; if (this.pwTip.t > 5 || this.state !== 'play') this.pwTip = null; }
     if (this.pwTip && !this.firstShot) { const P = this.pwTip, B = P.b; if (this.balls.includes(B)) { g.save(); g.strokeStyle = '#fff1c0'; g.lineWidth = 3; g.globalAlpha = 0.6 + 0.4 * Math.sin(t * 7); g.beginPath(); g.arc(B.x, B.y, BR + 9, 0, TAU); g.stroke(); g.restore(); } this.banner(g, PW_TIPS[P.pw], 600); }
-    else if (this.firstShot && this.lvl === 0 && this.state !== 'lost') this.banner(g, IS_TOUCH || Input.lastDevice === 'touch' ? 'Tap where you want the jewel to go.  Match 3 of a kind!' : 'Click where you want the jewel to go.  Match 3 of a kind!', 500);
+    if (this.firstShot && this.lvl === 0 && this.state === 'play' && this.intro <= 0) this.drawFinger(g, t);
+    if (this.pwTip && !this.firstShot) {} else if (this.firstShot && this.lvl === 0 && this.state !== 'lost') this.banner(g, IS_TOUCH || Input.lastDevice === 'touch' ? 'Tap where you want the jewel to go.  Match 3 of a kind!' : 'Click where you want the jewel to go.  Match 3 of a kind!', 500);
     else if (this.starReady && !Save.data.tipStar && this.state === 'play') this.banner(g, 'Showtime! Your next shot is a magic star. Fire it into the jewels!', 580)
     else if (this.floater && !this.floater.got && !Save.data.tipTreasure && this.state === 'play') this.banner(g, 'Hit the floating treasure with a jewel to stop time!', 480)
     else if (this.stateT < 3 && this.state === 'play' && this.tries > 0) this.banner(g, 'A little slower this time. You’ve got this!', 360);
     else if (this.lvl === 1 && this.stateT < 5 && this.state === 'play' && !this.swapped) this.banner(g, 'Tip: tap the middle to swap jewels. Gold-ringed jewels are magic!', 560);
     if (this.state === 'lost' && !this.balls.length) { this.state = 'retry'; this.stateT = 0; }
     if (this.state === 'retry') this.drawRetry(g);
+    if (this.paused) this.drawPause(g);
   },
   starGem(g, x, y, r, t) {   // a rainbow jewel with a white star in it
     g.save(); g.globalCompositeOperation = 'lighter'; const hg = g.createRadialGradient(x, y, r * 0.4, x, y, r * 2.4); hg.addColorStop(0, 'rgba(255,240,200,.55)'); hg.addColorStop(1, 'rgba(255,240,200,0)'); g.fillStyle = hg; g.fillRect(x - r * 2.4, y - r * 2.4, r * 4.8, r * 4.8); g.restore();
@@ -761,7 +818,7 @@ const Puzzle = {
     g.globalCompositeOperation = 'lighter'; glint(g, w * 0.35, top + 2, 4 + 3 * Math.sin(t * 6), 0.9);
     g.restore();
   },
-  banner(g, msg, w) { g.font = `600 14.5px ${FONT.ui}`; w = Math.min(w, g.measureText(msg).width + 44); const y = this.shape === 'zigzag' ? 219 : this.shape === 'arch' ? 524 : this.center.y > 400 ? 106 : 514; g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 16; g.shadowOffsetY = 4; g.fillStyle = 'rgba(18,14,11,.9)'; Theme.rr(g, 480 - w / 2, y - 18, w, 36, 18); g.fill(); g.restore(); g.strokeStyle = 'rgba(242,196,90,.45)'; g.lineWidth = 1; Theme.rr(g, 480 - w / 2 + 0.5, y - 17.5, w - 1, 35, 17.5); g.stroke(); text(g, msg, 480, y + 0.5, 14.5, UI.text, 'center', 600); },
+  banner(g, msg, w) { g.font = `600 14.5px ${FONT.ui}`; w = Math.min(w, g.measureText(msg).width + 44); const y = this.shape === 'zigzag' || this.shape === 'wave' ? 219 : this.shape === 'arch' ? 524 : this.center.y > 400 ? 106 : 514; g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 16; g.shadowOffsetY = 4; g.fillStyle = 'rgba(18,14,11,.9)'; Theme.rr(g, 480 - w / 2, y - 18, w, 36, 18); g.fill(); g.restore(); g.strokeStyle = 'rgba(242,196,90,.45)'; g.lineWidth = 1; Theme.rr(g, 480 - w / 2 + 0.5, y - 17.5, w - 1, 35, 17.5); g.stroke(); text(g, msg, 480, y + 0.5, 14.5, UI.text, 'center', 600); },
   drawHeader(g) {
     // a frosted-glass bar at the top centre: level, score, and the four pieces this level can win
     const n = this.prizes.length, w = 214 + n * 46, x0 = 480 - w / 2, y0 = 12, h = 52;
@@ -814,6 +871,7 @@ const Puzzle = {
   },
   updateReveal(dt) {
     const R = this.reveal; R.t += dt; if (R.chosen) R.ct += dt;
+    if (R.chosen && R.ct > 3.4 && Collection.allDone() && !Save.data.finaleSeen && !Game.fadeTo) { Game.go('finale', () => Finale.enter()); return; }   // the 147th piece: the grand finale
     if (this.boss && !R.second && R.chosen && R.ct > 2.6 && !Collection.allDone()) {   // grand prize: a second choice
       this.prizes = Collection.offer(setOf(this.lvl)); Save.data.choosing = 1; Save.write();
       this.reveal = { t: 0, chosen: null, ct: 0, hi: -1, second: true }; for (const e of this.prizes) Assets.img('assets/b/' + e.b.id + '.webp'); Sfx.bell(0, 0.8); Smp.play('shopbell', { gain: 0.6 }); return;
@@ -827,11 +885,11 @@ const Puzzle = {
     if (Input.hit('b') && (R.chosen || !n)) Game.toCollection(R.chosen || undefined);
   },
   revealLayout() {
-    const R = this.reveal, n = this.prizes.length, w = Math.min(220, 840 / Math.max(1, n)), x0 = 480 - (n * w) / 2;
+    const R = this.reveal, n = this.prizes.length, w = Math.min(220, 840 / Math.max(1, n)), x0 = 480 - (n * w) / 2;   // cards keep a margin round every silhouette
     const k = R.chosen ? clamp(R.ct / 0.8, 0, 1) : 0, e = k * k * (3 - 2 * k);
     return this.prizes.map((ex, i) => {
       const me = ex === R.chosen, cx0 = x0 + w * (i + 0.5);
-      return { e: ex, cx: me ? lerp(cx0, 480, e) : cx0, base: me ? lerp(320, 345, e) : 320, mw: (w - 40) * (me ? 1 + e * 0.9 : 1), mh: 160 * (me ? 1 + e * 0.35 : 1), alpha: me || !R.chosen ? 1 : 1 - e, me };
+      return { e: ex, cx: me ? lerp(cx0, 480, e) : cx0, base: me ? lerp(320, 345, e) : 320, mw: (w - 56) * (me ? 1 + e * 0.9 : 1), mh: 150 * (me ? 1 + e * 0.35 : 1), alpha: me || !R.chosen ? 1 : 1 - e, me };
     });
   },
   revealTap(x, y) {
@@ -874,7 +932,7 @@ const Puzzle = {
       const k = 0.5 + 0.5 * Math.sin(t * 3);
       grandButton(this.ui, g, 604, 494, Collection.allDone() ? 'Play a round' : `Play level ${Collection.nextLevel() + 1}`, () => Game.playNext(), true, k, 240);
       grandButton(this.ui, g, 356, 494, 'See my collection', () => Game.toCollection(R.chosen || undefined), false, 0, 240);
-      if (R.chosen) text(g, 'Tap it to take a closer look', 480, 453, 15, UI.text, 'center', 600);
+      if (R.chosen) text(g, 'Tap it to take a closer look', 480, 452, 18, '#ffffff', 'center', 700);
     }
     // Michael, in the corner, helping you choose
     if (!none) {

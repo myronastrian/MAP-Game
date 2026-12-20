@@ -5,7 +5,7 @@
 const Smp = {
   buf: {}, loading: false, last: {},
   // one sprite file: name -> [start s, length s] (silence between sounds absorbs any decoder offset)
-  map: {"pop":[0.25,0.0805],"pop2":[0.5805,0.126],"clink":[0.9565,0.4695],"shoot":[1.676,0.223],"click":[2.149,0.016],"page":[2.415,0.54],"boom":[3.205,1.301],"coin":[4.756,2.0645],"register":[7.0705,0.9115],"coins":[8.2321,1.125],"sparkle":[9.6071,0.5295],"shimmer":[10.3866,1.109],"reveal":[11.7456,1.854],"applause":[13.8496,2.9375],"ovation":[17.0371,4.5765],"popper":[21.8636,0.953],"fireworks":[23.0666,3.334],"lose":[26.6506,0.535],"fanfare":[27.4356,0.5235],"vault":[28.2092,0.464],"shopbell":[28.9232,1.4145],"whoosh":[30.5877,0.5425],"riser":[31.3802,1.19],"clock":[32.8202,3.0365]},
+  map: {"pop":[0.25,0.0805],"pop2":[0.5805,0.126],"clink":[0.9565,0.4695],"shoot":[1.676,0.223],"click":[2.149,0.016],"page":[2.415,0.54],"boom":[3.205,1.301],"coin":[4.756,2.0645],"register":[7.0705,0.9115],"coins":[8.2321,1.125],"sparkle":[9.6071,0.5295],"shimmer":[10.3866,1.109],"reveal":[11.7456,1.854],"applause":[13.8496,2.9375],"ovation":[17.0371,4.5765],"popper":[21.8636,0.953],"fireworks":[23.0666,3.334],"lose":[26.6506,0.535],"fanfare":[27.4356,0.5235],"vault":[28.2092,0.464],"shopbell":[28.9232,1.4145],"whoosh":[30.5877,0.5425],"riser":[31.3802,1.19],"clock":[32.8202,3.0365],"wood":[36.1067,0.1275],"ratchet":[36.4842,0.398],"latch":[37.1322,0.112],"glass":[37.4942,0.645],"switch":[38.3893,0.032],"tap":[38.6713,0.016],"knock":[38.9373,0.1655],"swoosh":[39.3527,1.0485]},
   load() {
     if (this.loading || !Sfx.ctx || !window.fetch) return; this.loading = true; const c = Sfx.ctx;
     fetch('assets/sfx/sprite.mp3').then(r => r.ok ? r.arrayBuffer() : Promise.reject())
@@ -32,6 +32,7 @@ const Sfx = {
   start() {
     if (this.started) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}   // play even with the ringer switch on silent
     this.ctx = new AC(); this.started = true;
     const c = this.ctx;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
@@ -92,6 +93,7 @@ const Sfx = {
     this.nz(t + 0.01, 0.07, { type: 'bandpass', f: 1800 + Math.random() * 600, q: 0.8, gain: 0.035 * v, pan });
   },
   glassOpen() {
+    if (Smp.play('latch', { gain: 0.6 })) { Smp.play('glass', { gain: 0.6, at: this.now() + 0.08 }); return; }
     const t = this.now();
     this.nz(t, 0.05, { type: 'highpass', f: 2500, gain: 0.12 });           // latch
     this.tone(t, 0.02, { f: 1700, type: 'square', gain: 0.04 });
@@ -99,21 +101,25 @@ const Sfx = {
     this.tone(t + 0.62, 0.6, { f: 3950, gain: 0.025 });                     // faint ring
   },
   glassClose() {
+    if (Smp.play('glass', { gain: 0.55, rate: 1.1 })) { Smp.play('latch', { gain: 0.6, at: this.now() + 0.4 }); return; }
     const t = this.now();
     this.nz(t, 0.4, { type: 'bandpass', f: 1400, f2: 3000, q: 2, gain: 0.05 });
     this.nz(t + 0.4, 0.06, { type: 'lowpass', f: 700, gain: 0.2 }); this.tone(t + 0.41, 0.3, { f: 3600, gain: 0.02 });
   },
   toolOnWood() {
+    if (Smp.play('wood', { gain: 0.8, rate: 0.9 + Math.random() * 0.2 })) return;
     const t = this.now();
     this.nz(t, 0.08, { type: 'bandpass', f: 520, q: 2, gain: 0.25 }); this.tone(t, 0.06, { f: 190, gain: 0.12 });
     this.nz(t + 0.002, 0.03, { type: 'highpass', f: 4000, gain: 0.05 });
   },
   ratchet(pan = 0.3) {
+    if (Smp.play('ratchet', { gain: 0.5, pan, gap: 0.05, rate: 0.95 + Math.random() * 0.1 })) return;
     const t = this.now();
     this.nz(t, 0.018, { type: 'bandpass', f: 4200 + Math.random() * 400, q: 6, gain: 0.07, pan });
     this.tone(t, 0.012, { f: 2600, type: 'square', gain: 0.012, pan });
   },
   clack(pan = 0) {   // rod catching / binding
+    if (Smp.play('knock', { gain: 0.8, pan })) return;
     const t = this.now();
     this.nz(t, 0.06, { type: 'bandpass', f: 1500, q: 3, gain: 0.35, pan });
     this.tone(t, 0.09, { f: 620, f2: 420, type: 'triangle', gain: 0.12, pan });
@@ -126,8 +132,9 @@ const Sfx = {
     const t = this.now();
     for (let i = 0; i < 3; i++) this.nz(t + i * 0.028, 0.025, { type: 'bandpass', f: 2600 + i * 300, q: 4, gain: 0.16 - i * 0.04, pan });
   },
-  bump() { const t = this.now(); this.tone(t, 0.1, { f: 140, f2: 90, gain: 0.2 }); this.nz(t, 0.05, { type: 'lowpass', f: 500, gain: 0.12 }); },
+  bump() { if (Smp.play('knock', { gain: 0.6, rate: 0.85 })) return; const t = this.now(); this.tone(t, 0.1, { f: 140, f2: 90, gain: 0.2 }); this.nz(t, 0.05, { type: 'lowpass', f: 500, gain: 0.12 }); },
   seat() {   // pin / keeper seating home
+    Smp.play('latch', { gain: 0.6 });
     const t = this.now();
     this.nz(t, 0.02, { type: 'highpass', f: 3000, gain: 0.15 });
     this.tone(t, 0.35, { f: 2210, gain: 0.07 }); this.tone(t, 0.25, { f: 3310, gain: 0.04 }); this.tone(t + 0.04, 0.12, { f: 880, gain: 0.05 });
@@ -149,7 +156,7 @@ const Sfx = {
   },
   lightSwitch() {   // a chunky Bakelite switch, then the bulbs warming up
     const t = this.now();
-    this.nz(t, 0.03, { type: 'bandpass', f: 2400, q: 3, gain: 0.25 }); this.tone(t, 0.04, { f: 900, type: 'square', gain: 0.03 });
+    if (!Smp.play('switch', { gain: 0.7 })) this.nz(t, 0.03, { type: 'bandpass', f: 2400, q: 3, gain: 0.25 }); this.tone(t, 0.04, { f: 900, type: 'square', gain: 0.03 });
     this.nz(t + 0.02, 0.5, { type: 'bandpass', f: 6000, q: 0.7, gain: 0.012, attack: 0.2 });
   },
   musicBox(t, f, accent) {   // tine: bright fundamental, quick inharmonic shimmer, long soft decay
@@ -191,12 +198,14 @@ const Music = {
   play(seed, calm = false, style = null) {
     if (!Sfx.ctx || Sfx.ctx.state !== 'running') return; this.seed = seed; this.step = 0; this.on = true; this.next = Sfx.now() + 0.15; this.calm = calm; this.mode = calm ? 'calm' : 'level'; this.heat = 0;
     if (!this.gain) { this.gain = Sfx.ctx.createGain(); this.gain.connect(Sfx.bus); }
-    this.gain.gain.cancelScheduledValues(Sfx.now()); this.gain.gain.setTargetAtTime(0.85, Sfx.now(), 0.4);
+    this.gain.gain.cancelScheduledValues(Sfx.now()); this.gain.gain.setTargetAtTime(this.vol(), Sfx.now(), 0.4);
     const R = rng(seed * 131 + 7); this.key = style ? style.key : [0, 2, 3, 5, 7, -2][Math.floor(R() * 6)]; this.bpm = style ? style.bpm : 92; this.lead = style ? style.lead : 'sine';
     this.prog = [0, [1, 2, 4][Math.floor(R() * 3)], 2, 3]; this.tune = Array.from({ length: 32 }, () => R() < 0.42 ? -1 : Math.floor(R() * 7));
   },
   stop(fade = 0.6) { this.on = false; this.mode = null; if (this.gain && Sfx.ctx) this.gain.gain.setTargetAtTime(0.0001, Sfx.now(), fade / 3); },
-  duck(t = 0.8) { if (!this.gain || !this.on) return; const n = Sfx.now(); this.gain.gain.cancelScheduledValues(n); this.gain.gain.setTargetAtTime(0.3, n, 0.03); this.gain.gain.setTargetAtTime(0.85, n + t, 0.3); },
+  duck(t = 0.8) { if (!this.gain || !this.on) return; const n = Sfx.now(); this.gain.gain.cancelScheduledValues(n); this.gain.gain.setTargetAtTime(Math.min(0.3, this.vol()), n, 0.03); this.gain.gain.setTargetAtTime(this.vol(), n + t, 0.3); },
+  vol() { return Save.data && Save.data.musicOff ? 0.0001 : 0.72; },   // a little under the sound effects
+  refresh() { if (this.gain && Sfx.ctx && this.on) { this.gain.gain.cancelScheduledValues(Sfx.now()); this.gain.gain.setTargetAtTime(this.vol(), Sfx.now(), 0.1); } },
   tick() {
     if (!this.on || !Sfx.ctx || Sfx.ctx.state !== 'running') return;
     const C = this.calm, spb = 60 / (C ? 74 : (this.bpm || 92) + this.heat * 22), e = spb / 2, out = this.gain, f0 = 130.81 * Math.pow(2, this.key / 12);

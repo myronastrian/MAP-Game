@@ -66,6 +66,7 @@ const Theme = {
   },
   _motes: null,
   motes(g, t, n = 34) {
+    if (this.lite) n = n >> 1;
     if (!this._motes) { const R = rng(77); this._motes = Array.from({ length: 60 }, () => ({ x: R() * VW, y: R() * VH, s: 0.5 + R() * 1.4, v: 3 + R() * 8, p: R() * TAU })); }
     g.save(); g.globalCompositeOperation = 'lighter';
     for (let i = 0; i < n; i++) { const m = this._motes[i], y = ((m.y - t * m.v) % VH + VH) % VH, x = m.x + Math.sin(t * 0.3 + m.p) * 10, a = 0.12 + 0.16 * Math.sin(t * 0.9 + m.p);
@@ -113,6 +114,7 @@ const Theme = {
   },
   // the final pass over every frame: drifting film grain, a warm light leak and a soft vignette
   post(g, t) {
+    if (this.lite) { this.vignette(g, 0.32); return; }   // smoother mode for phones that can't keep up
     g.save(); g.globalCompositeOperation = 'overlay'; g.globalAlpha = 0.16;
     const q = Math.floor(t * 12), R = rng(q * 13 + 1); g.translate(-R() * 128, -R() * 128);
     g.fillStyle = g.createPattern(this.grain(), 'repeat'); g.fillRect(0, 0, VW + 128, VH + 128); g.restore();
@@ -171,6 +173,9 @@ const Theme = {
       case 'search': g.beginPath(); g.arc(-2, -2, 6, 0, TAU); g.stroke(); P([[2.5, 2.5], [8, 8]]); g.stroke(); break;
       case 'wrench': g.beginPath(); g.arc(4, -4, 5, 0, TAU); g.stroke(); P([[0.5, -0.5], [-8, 8]]); g.lineWidth = 3.4; g.stroke(); break;
       case 'star': star(g, 0, 0, 9); break;
+      case 'gift': this.rr(g, -8, -2, 16, 10, 1.5); g.stroke(); P([[-9.5, -5], [9.5, -5]]); g.stroke(); P([[0, -5], [0, 8]]); g.stroke(); g.beginPath(); g.ellipse(-3.2, -7.5, 3.2, 2.2, 0.5, 0, TAU); g.stroke(); g.beginPath(); g.ellipse(3.2, -7.5, 3.2, 2.2, -0.5, 0, TAU); g.stroke(); break;
+      case 'question': g.beginPath(); g.arc(0, -3.5, 5.5, Math.PI * 1.05, Math.PI * 2.35); g.stroke(); P([[2.2, 1.2], [0, 3.2], [0, 4.6]]); g.stroke(); g.beginPath(); g.arc(0, 8.6, 1.7, 0, TAU); g.fill(); break;
+      case 'chart': g.fillRect(-8, 1, 4, 7); g.fillRect(-2, -4, 4, 12); g.fillRect(4, -8, 4, 16); break;
       case 'film': this.rr(g, -9, -7, 18, 14, 3); g.stroke(); P([[-2.5, -3.5], [4, 0], [-2.5, 3.5]], true); g.fill(); break;
       case 'pause': g.fillRect(-6, -7, 4, 14); g.fillRect(2, -7, 4, 14); break;
       case 'restart': g.beginPath(); g.arc(0, 0, 7, -2.4, 1.9); g.stroke(); P([[-6.6, -9], [-5.4, -4], [-0.6, -5.6]]); g.stroke(); break;

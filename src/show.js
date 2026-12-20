@@ -104,11 +104,11 @@ const Show = {
     yy += 20; g.fillStyle = UI.line; g.fillRect(x + 22, yy, w - 44, 1); yy += 14;
     // the curator's note: Michael's own words, with his face
     Michael.bust(g, x + 42, yy + 26, 17, 21);
-    Theme.kicker(g, 'CURATOR\u2019S NOTE', x + 68, yy + 12, 9.5, UI.gold, 'left', 2);
-    const q = '\u201c' + Michael.quote(b.id) + '\u201d', qf = 'italic 600 15.5px "Cormorant Garamond", Georgia, serif', fl = wrap(g, q, w - 90, qf);
-    fl.slice(0, 4).forEach((ln, k) => { g.font = qf; g.fillStyle = 'rgba(245,241,234,.94)'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(ln, x + 68, yy + 31 + k * 18); });
-    text(g, '\u2014 Michael Pollack', x + 68, yy + 35 + Math.min(4, fl.length) * 18, 13, UI.dim, 'left', 600);
-    { const py0 = y + h - 74; let by = yy + 66 + Math.min(4, fl.length) * 18;
+    text(g, 'Curator\u2019s Note', x + 68, yy + 11, 15, UI.goldHi, 'left', 700);
+    const q = '\u201c' + Michael.quote(b.id) + '\u201d', qf = 'italic 700 18.5px "Cormorant Garamond", Georgia, serif', fl = wrap(g, q, w - 90, qf), LH = 21;
+    fl.slice(0, 4).forEach((ln, k) => { g.font = qf; g.fillStyle = '#ffffff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(ln, x + 68, yy + 32 + k * LH); });
+    text(g, '\u2014 Michael Pollack', x + 68, yy + 36 + Math.min(4, fl.length) * LH, 14, UI.goldHi, 'left', 700);
+    { const py0 = y + h - 74; let by = yy + 68 + Math.min(4, fl.length) * LH;
       g.fillStyle = UI.line; g.fillRect(x + 22, by - 16, w - 44, 1);
       for (const ln of wrap(g, pieceNotes(b), w - 44, `500 14.5px ${FONT.ui}`)) { if (by > py0 + 6) break; text(g, ln, x + 22, by, 14.5, 'rgba(245,241,234,.9)', 'left', 500); by += 19; } }
     // collection progress

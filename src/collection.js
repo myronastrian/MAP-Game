@@ -25,7 +25,7 @@ function pieceNotes(b) {
   else if (!newer) out.push(`From ${b.y}, it’s one of the newest Barangers in the collection.`);
   else if (same.length) out.push(`Made in ${b.y}, the same year as “${same[0].t}”${same.length > 1 ? ` and ${same.length - 1} more` : ''}.`);
   else out.push(`Made in ${b.y}, the only Baranger in the collection from that year.`);
-  out.push(`It’s number ${k} of ${set.length} in its set, oldest first.`);
+  if (older && newer) out.push(`It’s older than ${newer} of the Barangers here and newer than ${older}.`);
   return out.join(' ');
 }
 

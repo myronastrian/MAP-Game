@@ -8,7 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Pollack&apos;s Treasure Hunt">
-<meta name="theme-color" content="#080c18">
+<meta name="theme-color" content="#0a0806">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
 <style>
 html,body{margin:0;height:100%;background:#0a0806;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
@@ -16,14 +16,20 @@ canvas#game{display:block;position:fixed;inset:0;touch-action:none}
 #rotate{display:none;position:fixed;inset:0;background:#0a0806;color:#f3ead5;font:600 22px system-ui,sans-serif;align-items:center;justify-content:center;flex-direction:column;gap:18px;text-align:center;padding:24px}
 #rotate .ph{width:46px;height:78px;border:4px solid #d9b25a;border-radius:10px;animation:rot 2.2s ease-in-out infinite}
 @keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+#splash{position:fixed;inset:0;z-index:5;background:radial-gradient(ellipse at 50% 40%,#2b2015 0%,#0a0806 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-family:-apple-system,system-ui,sans-serif;transition:opacity .5s}
+#splash .a{color:#f3ead5;font-weight:700;font-size:22px}
+#splash .b{font-weight:900;font-size:min(11vw,64px);letter-spacing:1px;background:linear-gradient(#fff4cf,#ffd56e 45%,#e09a2c);-webkit-background-clip:text;background-clip:text;color:transparent}
+#splash .c{width:120px;height:4px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}#splash .c i{display:block;height:100%;width:40%;background:#f2c45a;animation:ld 1.1s ease-in-out infinite}
+@keyframes ld{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
+<div id="splash"><div class="a">Michael Pollack&rsquo;s</div><div class="b">TREASURE HUNT</div><div class="c"><i></i></div></div>
 <script>
 // Pollack’s Treasure Hunt — core: constants, helpers, input (gamepad + keyboard + touch), save.
 'use strict';
-const BUILD_ID = 'OR-1216-0920';
+const BUILD_ID = 'OR-1220-0815';
 const VW = 960, VH = 540;            // logical view, 16:9 like a 1080p handheld
 const PX = 48;                       // pixels per metre (horizontal)
 const DEPTH = 0.78;                 // floor foreshortening
@@ -347,7 +353,7 @@ const BARANGERS = [
 const Smp = {
   buf: {}, loading: false, last: {},
   // one sprite file: name -> [start s, length s] (silence between sounds absorbs any decoder offset)
-  map: {"pop":[0.25,0.0805],"pop2":[0.5805,0.126],"clink":[0.9565,0.4695],"shoot":[1.676,0.223],"click":[2.149,0.016],"page":[2.415,0.54],"boom":[3.205,1.301],"coin":[4.756,2.0645],"register":[7.0705,0.9115],"coins":[8.2321,1.125],"sparkle":[9.6071,0.5295],"shimmer":[10.3866,1.109],"reveal":[11.7456,1.854],"applause":[13.8496,2.9375],"ovation":[17.0371,4.5765],"popper":[21.8636,0.953],"fireworks":[23.0666,3.334],"lose":[26.6506,0.535],"fanfare":[27.4356,0.5235],"vault":[28.2092,0.464],"shopbell":[28.9232,1.4145],"whoosh":[30.5877,0.5425],"riser":[31.3802,1.19],"clock":[32.8202,3.0365]},
+  map: {"pop":[0.25,0.0805],"pop2":[0.5805,0.126],"clink":[0.9565,0.4695],"shoot":[1.676,0.223],"click":[2.149,0.016],"page":[2.415,0.54],"boom":[3.205,1.301],"coin":[4.756,2.0645],"register":[7.0705,0.9115],"coins":[8.2321,1.125],"sparkle":[9.6071,0.5295],"shimmer":[10.3866,1.109],"reveal":[11.7456,1.854],"applause":[13.8496,2.9375],"ovation":[17.0371,4.5765],"popper":[21.8636,0.953],"fireworks":[23.0666,3.334],"lose":[26.6506,0.535],"fanfare":[27.4356,0.5235],"vault":[28.2092,0.464],"shopbell":[28.9232,1.4145],"whoosh":[30.5877,0.5425],"riser":[31.3802,1.19],"clock":[32.8202,3.0365],"wood":[36.1067,0.1275],"ratchet":[36.4842,0.398],"latch":[37.1322,0.112],"glass":[37.4942,0.645],"switch":[38.3893,0.032],"tap":[38.6713,0.016],"knock":[38.9373,0.1655],"swoosh":[39.3527,1.0485]},
   load() {
     if (this.loading || !Sfx.ctx || !window.fetch) return; this.loading = true; const c = Sfx.ctx;
     fetch('assets/sfx/sprite.mp3').then(r => r.ok ? r.arrayBuffer() : Promise.reject())
@@ -374,6 +380,7 @@ const Sfx = {
   start() {
     if (this.started) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}   // play even with the ringer switch on silent
     this.ctx = new AC(); this.started = true;
     const c = this.ctx;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
@@ -434,6 +441,7 @@ const Sfx = {
     this.nz(t + 0.01, 0.07, { type: 'bandpass', f: 1800 + Math.random() * 600, q: 0.8, gain: 0.035 * v, pan });
   },
   glassOpen() {
+    if (Smp.play('latch', { gain: 0.6 })) { Smp.play('glass', { gain: 0.6, at: this.now() + 0.08 }); return; }
     const t = this.now();
     this.nz(t, 0.05, { type: 'highpass', f: 2500, gain: 0.12 });           // latch
     this.tone(t, 0.02, { f: 1700, type: 'square', gain: 0.04 });
@@ -441,21 +449,25 @@ const Sfx = {
     this.tone(t + 0.62, 0.6, { f: 3950, gain: 0.025 });                     // faint ring
   },
   glassClose() {
+    if (Smp.play('glass', { gain: 0.55, rate: 1.1 })) { Smp.play('latch', { gain: 0.6, at: this.now() + 0.4 }); return; }
     const t = this.now();
     this.nz(t, 0.4, { type: 'bandpass', f: 1400, f2: 3000, q: 2, gain: 0.05 });
     this.nz(t + 0.4, 0.06, { type: 'lowpass', f: 700, gain: 0.2 }); this.tone(t + 0.41, 0.3, { f: 3600, gain: 0.02 });
   },
   toolOnWood() {
+    if (Smp.play('wood', { gain: 0.8, rate: 0.9 + Math.random() * 0.2 })) return;
     const t = this.now();
     this.nz(t, 0.08, { type: 'bandpass', f: 520, q: 2, gain: 0.25 }); this.tone(t, 0.06, { f: 190, gain: 0.12 });
     this.nz(t + 0.002, 0.03, { type: 'highpass', f: 4000, gain: 0.05 });
   },
   ratchet(pan = 0.3) {
+    if (Smp.play('ratchet', { gain: 0.5, pan, gap: 0.05, rate: 0.95 + Math.random() * 0.1 })) return;
     const t = this.now();
     this.nz(t, 0.018, { type: 'bandpass', f: 4200 + Math.random() * 400, q: 6, gain: 0.07, pan });
     this.tone(t, 0.012, { f: 2600, type: 'square', gain: 0.012, pan });
   },
   clack(pan = 0) {   // rod catching / binding
+    if (Smp.play('knock', { gain: 0.8, pan })) return;
     const t = this.now();
     this.nz(t, 0.06, { type: 'bandpass', f: 1500, q: 3, gain: 0.35, pan });
     this.tone(t, 0.09, { f: 620, f2: 420, type: 'triangle', gain: 0.12, pan });
@@ -468,8 +480,9 @@ const Sfx = {
     const t = this.now();
     for (let i = 0; i < 3; i++) this.nz(t + i * 0.028, 0.025, { type: 'bandpass', f: 2600 + i * 300, q: 4, gain: 0.16 - i * 0.04, pan });
   },
-  bump() { const t = this.now(); this.tone(t, 0.1, { f: 140, f2: 90, gain: 0.2 }); this.nz(t, 0.05, { type: 'lowpass', f: 500, gain: 0.12 }); },
+  bump() { if (Smp.play('knock', { gain: 0.6, rate: 0.85 })) return; const t = this.now(); this.tone(t, 0.1, { f: 140, f2: 90, gain: 0.2 }); this.nz(t, 0.05, { type: 'lowpass', f: 500, gain: 0.12 }); },
   seat() {   // pin / keeper seating home
+    Smp.play('latch', { gain: 0.6 });
     const t = this.now();
     this.nz(t, 0.02, { type: 'highpass', f: 3000, gain: 0.15 });
     this.tone(t, 0.35, { f: 2210, gain: 0.07 }); this.tone(t, 0.25, { f: 3310, gain: 0.04 }); this.tone(t + 0.04, 0.12, { f: 880, gain: 0.05 });
@@ -491,7 +504,7 @@ const Sfx = {
   },
   lightSwitch() {   // a chunky Bakelite switch, then the bulbs warming up
     const t = this.now();
-    this.nz(t, 0.03, { type: 'bandpass', f: 2400, q: 3, gain: 0.25 }); this.tone(t, 0.04, { f: 900, type: 'square', gain: 0.03 });
+    if (!Smp.play('switch', { gain: 0.7 })) this.nz(t, 0.03, { type: 'bandpass', f: 2400, q: 3, gain: 0.25 }); this.tone(t, 0.04, { f: 900, type: 'square', gain: 0.03 });
     this.nz(t + 0.02, 0.5, { type: 'bandpass', f: 6000, q: 0.7, gain: 0.012, attack: 0.2 });
   },
   musicBox(t, f, accent) {   // tine: bright fundamental, quick inharmonic shimmer, long soft decay
@@ -533,12 +546,14 @@ const Music = {
   play(seed, calm = false, style = null) {
     if (!Sfx.ctx || Sfx.ctx.state !== 'running') return; this.seed = seed; this.step = 0; this.on = true; this.next = Sfx.now() + 0.15; this.calm = calm; this.mode = calm ? 'calm' : 'level'; this.heat = 0;
     if (!this.gain) { this.gain = Sfx.ctx.createGain(); this.gain.connect(Sfx.bus); }
-    this.gain.gain.cancelScheduledValues(Sfx.now()); this.gain.gain.setTargetAtTime(0.85, Sfx.now(), 0.4);
+    this.gain.gain.cancelScheduledValues(Sfx.now()); this.gain.gain.setTargetAtTime(this.vol(), Sfx.now(), 0.4);
     const R = rng(seed * 131 + 7); this.key = style ? style.key : [0, 2, 3, 5, 7, -2][Math.floor(R() * 6)]; this.bpm = style ? style.bpm : 92; this.lead = style ? style.lead : 'sine';
     this.prog = [0, [1, 2, 4][Math.floor(R() * 3)], 2, 3]; this.tune = Array.from({ length: 32 }, () => R() < 0.42 ? -1 : Math.floor(R() * 7));
   },
   stop(fade = 0.6) { this.on = false; this.mode = null; if (this.gain && Sfx.ctx) this.gain.gain.setTargetAtTime(0.0001, Sfx.now(), fade / 3); },
-  duck(t = 0.8) { if (!this.gain || !this.on) return; const n = Sfx.now(); this.gain.gain.cancelScheduledValues(n); this.gain.gain.setTargetAtTime(0.3, n, 0.03); this.gain.gain.setTargetAtTime(0.85, n + t, 0.3); },
+  duck(t = 0.8) { if (!this.gain || !this.on) return; const n = Sfx.now(); this.gain.gain.cancelScheduledValues(n); this.gain.gain.setTargetAtTime(Math.min(0.3, this.vol()), n, 0.03); this.gain.gain.setTargetAtTime(this.vol(), n + t, 0.3); },
+  vol() { return Save.data && Save.data.musicOff ? 0.0001 : 0.72; },   // a little under the sound effects
+  refresh() { if (this.gain && Sfx.ctx && this.on) { this.gain.gain.cancelScheduledValues(Sfx.now()); this.gain.gain.setTargetAtTime(this.vol(), Sfx.now(), 0.1); } },
   tick() {
     if (!this.on || !Sfx.ctx || Sfx.ctx.state !== 'running') return;
     const C = this.calm, spb = 60 / (C ? 74 : (this.bpm || 92) + this.heat * 22), e = spb / 2, out = this.gain, f0 = 130.81 * Math.pow(2, this.key / 12);
@@ -945,6 +960,7 @@ const Theme = {
   },
   _motes: null,
   motes(g, t, n = 34) {
+    if (this.lite) n = n >> 1;
     if (!this._motes) { const R = rng(77); this._motes = Array.from({ length: 60 }, () => ({ x: R() * VW, y: R() * VH, s: 0.5 + R() * 1.4, v: 3 + R() * 8, p: R() * TAU })); }
     g.save(); g.globalCompositeOperation = 'lighter';
     for (let i = 0; i < n; i++) { const m = this._motes[i], y = ((m.y - t * m.v) % VH + VH) % VH, x = m.x + Math.sin(t * 0.3 + m.p) * 10, a = 0.12 + 0.16 * Math.sin(t * 0.9 + m.p);
@@ -992,6 +1008,7 @@ const Theme = {
   },
   // the final pass over every frame: drifting film grain, a warm light leak and a soft vignette
   post(g, t) {
+    if (this.lite) { this.vignette(g, 0.32); return; }   // smoother mode for phones that can't keep up
     g.save(); g.globalCompositeOperation = 'overlay'; g.globalAlpha = 0.16;
     const q = Math.floor(t * 12), R = rng(q * 13 + 1); g.translate(-R() * 128, -R() * 128);
     g.fillStyle = g.createPattern(this.grain(), 'repeat'); g.fillRect(0, 0, VW + 128, VH + 128); g.restore();
@@ -1050,6 +1067,9 @@ const Theme = {
       case 'search': g.beginPath(); g.arc(-2, -2, 6, 0, TAU); g.stroke(); P([[2.5, 2.5], [8, 8]]); g.stroke(); break;
       case 'wrench': g.beginPath(); g.arc(4, -4, 5, 0, TAU); g.stroke(); P([[0.5, -0.5], [-8, 8]]); g.lineWidth = 3.4; g.stroke(); break;
       case 'star': star(g, 0, 0, 9); break;
+      case 'gift': this.rr(g, -8, -2, 16, 10, 1.5); g.stroke(); P([[-9.5, -5], [9.5, -5]]); g.stroke(); P([[0, -5], [0, 8]]); g.stroke(); g.beginPath(); g.ellipse(-3.2, -7.5, 3.2, 2.2, 0.5, 0, TAU); g.stroke(); g.beginPath(); g.ellipse(3.2, -7.5, 3.2, 2.2, -0.5, 0, TAU); g.stroke(); break;
+      case 'question': g.beginPath(); g.arc(0, -3.5, 5.5, Math.PI * 1.05, Math.PI * 2.35); g.stroke(); P([[2.2, 1.2], [0, 3.2], [0, 4.6]]); g.stroke(); g.beginPath(); g.arc(0, 8.6, 1.7, 0, TAU); g.fill(); break;
+      case 'chart': g.fillRect(-8, 1, 4, 7); g.fillRect(-2, -4, 4, 12); g.fillRect(4, -8, 4, 16); break;
       case 'film': this.rr(g, -9, -7, 18, 14, 3); g.stroke(); P([[-2.5, -3.5], [4, 0], [-2.5, 3.5]], true); g.fill(); break;
       case 'pause': g.fillRect(-6, -7, 4, 14); g.fillRect(2, -7, 4, 14); break;
       case 'restart': g.beginPath(); g.arc(0, 0, 7, -2.4, 1.9); g.stroke(); P([[-6.6, -9], [-5.4, -4], [-0.6, -5.6]]); g.stroke(); break;
@@ -1245,7 +1265,7 @@ function pieceNotes(b) {
   else if (!newer) out.push(`From ${b.y}, it’s one of the newest Barangers in the collection.`);
   else if (same.length) out.push(`Made in ${b.y}, the same year as “${same[0].t}”${same.length > 1 ? ` and ${same.length - 1} more` : ''}.`);
   else out.push(`Made in ${b.y}, the only Baranger in the collection from that year.`);
-  out.push(`It’s number ${k} of ${set.length} in its set, oldest first.`);
+  if (older && newer) out.push(`It’s older than ${newer} of the Barangers here and newer than ${older}.`);
   return out.join(' ');
 }
 
@@ -1696,11 +1716,11 @@ const Show = {
     yy += 20; g.fillStyle = UI.line; g.fillRect(x + 22, yy, w - 44, 1); yy += 14;
     // the curator's note: Michael's own words, with his face
     Michael.bust(g, x + 42, yy + 26, 17, 21);
-    Theme.kicker(g, 'CURATOR\u2019S NOTE', x + 68, yy + 12, 9.5, UI.gold, 'left', 2);
-    const q = '\u201c' + Michael.quote(b.id) + '\u201d', qf = 'italic 600 15.5px "Cormorant Garamond", Georgia, serif', fl = wrap(g, q, w - 90, qf);
-    fl.slice(0, 4).forEach((ln, k) => { g.font = qf; g.fillStyle = 'rgba(245,241,234,.94)'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(ln, x + 68, yy + 31 + k * 18); });
-    text(g, '\u2014 Michael Pollack', x + 68, yy + 35 + Math.min(4, fl.length) * 18, 13, UI.dim, 'left', 600);
-    { const py0 = y + h - 74; let by = yy + 66 + Math.min(4, fl.length) * 18;
+    text(g, 'Curator\u2019s Note', x + 68, yy + 11, 15, UI.goldHi, 'left', 700);
+    const q = '\u201c' + Michael.quote(b.id) + '\u201d', qf = 'italic 700 18.5px "Cormorant Garamond", Georgia, serif', fl = wrap(g, q, w - 90, qf), LH = 21;
+    fl.slice(0, 4).forEach((ln, k) => { g.font = qf; g.fillStyle = '#ffffff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(ln, x + 68, yy + 32 + k * LH); });
+    text(g, '\u2014 Michael Pollack', x + 68, yy + 36 + Math.min(4, fl.length) * LH, 14, UI.goldHi, 'left', 700);
+    { const py0 = y + h - 74; let by = yy + 68 + Math.min(4, fl.length) * LH;
       g.fillStyle = UI.line; g.fillRect(x + 22, by - 16, w - 44, 1);
       for (const ln of wrap(g, pieceNotes(b), w - 44, `500 14.5px ${FONT.ui}`)) { if (by > py0 + 6) break; text(g, ln, x + 22, by, 14.5, 'rgba(245,241,234,.9)', 'left', 500); by += 19; } }
     // collection progress
@@ -1766,7 +1786,7 @@ const PW_TIPS = {
 };
 const SPAN = x => clamp((x - VW / 2) / 520, -0.8, 0.8);   // stereo position for a sound at screen x
 const BR = 16, BD = 32;   // jewel radius / diameter (px)
-const SHAPES = ['oval', 'arch', 'heart', 'zigzag', 'square', 'diamond', 'flower'];
+const SHAPES = ['oval', 'arch', 'heart', 'zigzag', 'square', 'diamond', 'flower', 'wave', 'clover'];
 // every level is played in a real room of the museum (assets/mus/room0..7); odd rooms get a neon-sign track
 const ROOM_NAMES = ['The Grand Gallery', 'The Baranger Wall', 'The Ice Cold Corner', 'Statue Row', 'Diamonds on Parade', 'The Hamm\u2019s Bear Hall', 'The Shelf of Wonders', 'The Whiskey Gentleman', 'The Restoration Workshop', 'The Flea Market at Dawn', 'The Jeweler\u2019s Vault'];
 const LEVEL_ART = n => 'assets/art/lv' + (n % 11) + '.webp';
@@ -1780,18 +1800,49 @@ const Puzzle = {
 
   // ---------- level setup ----------
   tkey() { return this.daily ? 'daily' : this.lvl; },
+  // pausing: the Menu button, or the phone locking, freezes the level behind a card instead of losing it
+  pause() {
+    if (Game.scene !== 'puzzle' || (this.state !== 'play' && this.state !== 'roll')) return false;
+    if (!this.paused) { this.paused = true; this.aiming = false; this.pauseT = 0; Music.stop(0.3); Sfx.select(); }
+    return true;
+  },
+  // level one: an animated finger shows where to tap, on a jewel that matches the one in the launcher
+  drawFinger(g, t) {
+    const B = this.balls.filter(b => b.s > 60 && b.s < this.L * 0.5), tg = B.find(b => b.c === this.cur) || B[0]; if (!tg) return;
+    const u = (t * 0.6) % 1, mv = Theme.ease.inOut(clamp(u / 0.45, 0, 1)), tap = clamp((u - 0.5) / 0.15, 0, 1), up = clamp((u - 0.75) / 0.25, 0, 1);
+    const sx = this.center.x + 60, sy = this.center.y + 40, x = lerp(sx, tg.x + 10, mv), y = lerp(sy, tg.y + 20, mv) + tap * 6 - up * 10, a = 1 - up;
+    g.save(); g.globalAlpha = a;
+    if (tap > 0) { g.strokeStyle = `rgba(255,236,170,${1 - tap})`; g.lineWidth = 3; g.beginPath(); g.arc(tg.x, tg.y, BR + 6 + tap * 16, 0, TAU); g.stroke(); }
+    g.strokeStyle = '#fff6dc'; g.lineWidth = 3; g.globalAlpha = a * (0.6 + 0.4 * Math.sin(t * 8)); g.beginPath(); g.arc(tg.x, tg.y, BR + 5, 0, TAU); g.stroke(); g.globalAlpha = a;
+    g.translate(x, y); g.rotate(-0.45); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 10; g.shadowOffsetY = 4;   // a simple white hand, pointing up-left
+    g.fillStyle = '#fff8ea'; Theme.rr(g, -7, -4, 14, 34, 7); g.fill(); Theme.rr(g, -9, 18, 30, 30, 10); g.fill();
+    for (let k = 0; k < 3; k++) { Theme.rr(g, 6 + k * 0.5, 12 + k * 7, 12, 10, 5); g.fill(); }
+    g.shadowColor = 'transparent'; g.strokeStyle = 'rgba(120,80,30,.45)'; g.lineWidth = 1.2; Theme.rr(g, -7, -4, 14, 34, 7); g.stroke();
+    g.restore();
+  },
+  drawPause(g) {
+    this.pauseT = (this.pauseT || 0) + 1 / 60; const a = Theme.ease.out(this.pauseT / 0.3);
+    g.fillStyle = `rgba(4,6,12,${0.66 * a})`; g.fillRect(0, 0, VW, VH);
+    g.save(); g.globalAlpha = a; Theme.panel(g, 290, 150, 380, 250, { r: 22 });
+    Theme.foil(g, 'Paused', 480, 198, 40, FONT.display, 700);
+    text(g, 'Your jewels will wait right here.', 480, 238, 17, UI.text, 'center', 600);
+    Theme.button(this.ui, g, 480, 294, 280, 60, 'Keep playing', () => { Sfx.select(); this.paused = false; }, { main: true, t: this.t, icon: 'play', size: 21 });
+    Theme.button(this.ui, g, 480, 362, 280, 50, 'Back to the menu', () => { this.paused = false; Game.toMenu(); }, { icon: 'back', size: 18 });
+    g.restore();
+  },
   params(n) {
-    const tries = Save.data.tries[this.tkey()] || 0, boss = this.boss;
+    const tries = Save.data.tries[this.tkey()] || 0, boss = this.boss, easy = !!Save.data.easy;
     return {
-      count: Math.min(84, 40 + Math.round(n * 1.6)) + (boss ? 12 : 0),
-      colors: n < 2 ? 3 : n < 10 ? 4 : 5,
-      speed: Math.min(54, 34 + n * 0.8) * Math.max(0.45, Math.pow(0.85, tries)),
+      // gentle all the way: the string stops growing at 72 jewels and the speed levels off (Easy mode slows it further)
+      count: Math.min(72, 40 + Math.round(n * 1.6)) + (boss ? 10 : 0) - (easy ? 8 : 0),
+      colors: Math.max(3, (n < 2 ? 3 : n < 16 ? 4 : 5) - (easy ? 1 : 0)),
+      speed: Math.min(48, 34 + n * 0.7) * Math.max(0.45, Math.pow(0.85, tries)) * (easy ? 0.75 : 1),
       powers: n < 1 ? 0.05 : 0.07,
       tries,
     };
   },
   start(n, daily = false) {
-    this.lvl = n; this.daily = daily; this.boss = !daily && (n + 1) % 10 === 0; const P = this.params(n);
+    this.lvl = n; this.daily = daily; this.paused = false; this.bestChain = 0; this.boss = !daily && (n + 1) % 10 === 0; const P = this.params(n);
     this.speed = P.speed; this.colors = P.colors; this.tries = P.tries;
     this.shape = SHAPES[n % SHAPES.length]; this.mirror = Math.floor(n / SHAPES.length) % 2 === 1;
     this.buildPath(); this.makeBoard(); this.makeSprites();
@@ -1818,9 +1869,9 @@ const Puzzle = {
     Sfx.tone(Sfx.now(), 0.4, { f: 196, f2: 392, type: 'triangle', gain: 0.04 });
   },
   buildPath() {
-    const raw = [], sh = this.shape, push = (x, y) => raw.push([this.mirror ? VW - x : x, y]);
+    const raw = [], sh = this.shape; let push = (x, y) => raw.push([this.mirror ? VW - x : x, y]);
     let launcher = [480, 296];
-    if (sh === 'oval' || sh === 'square' || sh === 'heart' || sh === 'diamond' || sh === 'flower') {
+    if (sh === 'oval' || sh === 'square' || sh === 'heart' || sh === 'diamond' || sh === 'flower' || sh === 'clover') {
       const cx = 480, cy = 298, N = 2600, turns = sh === 'heart' ? 1.3 : 1.62;
       const a0 = sh === 'square' || sh === 'diamond' ? -Math.PI / 2 : Math.PI;
       for (let i = 0; i <= N; i++) {
@@ -1839,6 +1890,9 @@ const Puzzle = {
         } else if (sh === 'flower') {   // a five-petal flower spiral: the track swells out and in like petals
           const k = lerp(1, 0.52, u) * (1 + 0.2 * Math.cos(5 * (a - Math.PI))), rx = 372, ry = 194;
           push(cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k);
+        } else if (sh === 'clover') {   // a four-leaf clover spiral
+          const k = lerp(1, 0.52, u) * (1 + 0.15 * Math.cos(4 * (a - Math.PI) + Math.PI)), rx = 384, ry = 200;
+          push(cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k);
         } else push(cx + Math.cos(a) * lerp(418, 158, u), cy + Math.sin(a) * lerp(214, 98, u));
       }
       launcher = [480, sh === 'heart' ? 292 : 298];
@@ -1853,8 +1907,9 @@ const Puzzle = {
         }
       });
       launcher = [480, 452];
-    } else if (sh === 'zigzag') {   // rows back and forth, flowing down toward the launcher
-      const rows = [96, 178, 260, 342], x0 = 110, x1 = 850, r = 41;
+    } else if (sh === 'zigzag' || sh === 'wave') {   // rows back and forth, flowing down toward the launcher (wave: the rows ripple)
+      const rows = [96, 178, 260, 342], x0 = 110, x1 = 850, r = 41, W = sh === 'wave' ? 13 : 0, push0 = push;
+      push = (x, y) => push0(x, y + W * Math.sin((x - x0) / (x1 - x0) * TAU * 3) * Math.max(0, Math.min(1, (x - x0) / 60, (x1 - x) / 60)));
       push(70, rows[0]);
       rows.forEach((y, i) => {
         const fwd = i % 2 === 0, last = i === rows.length - 1;
@@ -1885,7 +1940,16 @@ const Puzzle = {
     if (Math.random() < 0.5) { const front = B.filter(b => b.s > 0).slice(-8); if (front.length) return front[Math.floor(Math.random() * front.length)].c; }
     return live[Math.floor(Math.random() * live.length)];
   },
-  muzzle() { const c = this.center, a = Math.atan2(this.aim.y - c.y, this.aim.x - c.x), r = 34 - this.recoil * 8; return { a, x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r }; },
+  // gentle aim help: a shot that's a hair off a matching jewel (and has a clear line to it) is nudged onto it
+  assist(a) {
+    const c = this.center; let best = null, bd = 0.05;
+    for (const b of this.balls) { if (b.s < 0 || b.c !== this.cur) continue; const d = Math.abs(wrapAngle(Math.atan2(b.y - c.y, b.x - c.x) - a)); if (d < bd) { bd = d; best = b; } }
+    if (!best) return a;
+    const ta = Math.atan2(best.y - c.y, best.x - c.x), dist = Math.hypot(best.x - c.x, best.y - c.y), dx = Math.cos(ta), dy = Math.sin(ta);
+    for (const b of this.balls) { if (b === best || b.s < 0) continue; const px = b.x - c.x, py = b.y - c.y, along = px * dx + py * dy; if (along > 0 && along < dist - BD * 0.5 && Math.abs(px * dy - py * dx) < BD * 0.85) return a; }
+    return ta;
+  },
+  muzzle() { const c = this.center, a = this.assist(Math.atan2(this.aim.y - c.y, this.aim.x - c.x)), r = 34 - this.recoil * 8; return { a, x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r }; },
 
   // ---------- art, drawn once per level ----------
   makeBoard() {
@@ -1997,6 +2061,7 @@ const Puzzle = {
   // ---------- simulation ----------
   positions() { for (const b of this.balls) { const p = this.at(b.s); b.x = p[0]; b.y = p[1]; } },
   update(dt) {
+    if (this.paused) return;
     if (this.hitstop > 0) { this.hitstop -= dt; dt *= 0.3; }   // a moment of slow motion on a big chain
     this.flash = Math.max(0, this.flash - dt * 2.2); this.zoomP = Math.max(0, this.zoomP - dt * 3); this.intro = Math.max(0, this.intro - dt); this.muzzleFx = Math.max(0, this.muzzleFx - dt * 5);
     this.t += dt; this.stateT += dt; this.cool -= dt; this.shake = Math.max(0, this.shake - dt * 2.5); this.recoil = Math.max(0, this.recoil - dt * 6);
@@ -2158,6 +2223,7 @@ const Puzzle = {
     const t = Sfx.now(), base = [523.25, 659.25, 783.99, 1046.5, 1318.5][Math.min(4, combo)];
     [1, 1.26, 1.5].forEach((m, k) => Sfx.musicBox(t + k * 0.06, base * m, k === 0));
     if (!Smp.play(gone.length >= 5 || combo ? 'pop2' : 'pop', { gain: 0.9, rate: 1 + combo * 0.08, pan: SPAN(mx) })) Sfx.nz(t, 0.25, { type: 'highpass', f: 5000, gain: 0.05 });
+    this.bestChain = Math.max(this.bestChain || 0, combo);
     if (combo >= 1) Smp.play('sparkle', { gain: 0.45 + combo * 0.1, at: t + 0.05 });
     if (combo >= 1) { this.words.push({ s: combo >= 3 ? 'Spectacular!' : combo === 2 ? 'Wonderful!' : 'Chain!', x: mx, y: my - 34, t: 0 }); Sfx.bell(0, 0.5 + combo * 0.2); }
     else if (gone.length >= 5) this.words.push({ s: 'Splendid!', x: mx, y: my - 34, t: 0 });
@@ -2172,7 +2238,7 @@ const Puzzle = {
   },
   // a won level: the next level opens up (or today's daily puzzle is marked done) and a piece is chosen
   claim() {
-    if (this.daily) { if (this.prizes.length) { Daily.mark(); Save.data.choosing = 1; } Stats.add('daily'); Save.write(); }
+    if (this.daily) { if (this.prizes.length) { Daily.mark(); Save.data.choosing = 1; } Stats.add('daily'); Streak.win(); Save.write(); }
     else Collection.win(this.lvl);
     this.floater = null; this.starReady = false; this.undo = null;
   },
@@ -2289,6 +2355,7 @@ const Puzzle = {
   // ---------- input ----------
   pointer(type, x, y) {
     if (this.state === 'reveal') { if (type === 'down') this.revealTap(x, y); return; }
+    if (this.paused) { if (type === 'down') this.uiHit(x, y); return; }
     if (type === 'down' && this.uiHit(x, y)) return;
     if (this.state === 'retry' || this.state === 'won' || this.state === 'lost') return;
     const c = this.center;
@@ -2425,6 +2492,13 @@ const Puzzle = {
     }
     g.restore();
     this.drawConfetti(g);
+    if (this.state === 'won' && this.stateT > 0.7) {   // one line about how it went
+      const th = setOf(this.lvl), left = EXHIBITS.filter(e => e.b.th === th && !Collection.has(e)).length, st = Streak.now();
+      const bits = [this.bestChain >= 1 ? `Biggest chain: ×${this.bestChain + 1}` : null, this.daily && st >= 2 ? `${st} days in a row!` : null,
+        !this.daily && left ? `${left} ${THEMES[th]} piece${left === 1 ? '' : 's'} still to find` : null].filter(Boolean);
+      if (bits.length) { const s = bits.join('   ·   '), a = clamp((this.stateT - 0.7) / 0.4, 0, 1); g.save(); g.globalAlpha = a; g.font = `700 17px ${FONT.ui}`; const w = g.measureText(s).width + 44;
+        g.fillStyle = 'rgba(18,14,11,.88)'; Theme.rr(g, 480 - w / 2, 80, w, 40, 20); g.fill(); g.strokeStyle = UI.lineHi; g.lineWidth = 1; g.stroke(); text(g, s, 480, 100.5, 17, UI.goldHi, 'center', 700); g.restore(); }
+    }
     if (this.state === 'won') {   // Michael cheers you on
       const ma = clamp(this.stateT / 0.4, 0, 1), right = this.at(this.L)[0] < 480, msg = MICHAEL_CHEERS[this.lvl % MICHAEL_CHEERS.length]; g.save(); g.globalAlpha = ma; g.translate((1 - ma) * (right ? 60 : -60), 0);
       if (right) { Michael.bust(g, VW - 62, 474, 40, 48); Michael.bubble(g, VW - 368, 452, 250, msg, VW - 104, 474, 19, false); }
@@ -2434,12 +2508,13 @@ const Puzzle = {
     if (this.flash > 0) { g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(${this.flashCol},${this.flash * 0.3})`; g.fillRect(0, 0, VW, VH); g.restore(); }
     this.drawHeader(g);
     if (this.intro > 0 && this.state !== 'lost') {   // the room this level is played in
-      const a = Math.min(1, this.intro / 0.4, (2.6 - this.intro) / 0.3), y = 270 - (1 - a) * 20;
-      g.save(); g.globalAlpha = a; const sw = 300 + 140 * Theme.ease.expo(1 - (this.intro - 1.8) / 0.8);
-      Theme.panel(g, 480 - sw / 2, y - 58, sw, 116, { r: 20 });
-      text(g, this.daily ? 'Today’s puzzle' : this.boss ? 'Grand prize level!' : 'Now playing', 480, y - 36, 16, UI.goldHi, 'center', 700);
-      Theme.foil(g, this.daily ? Daily.label() : `Level ${this.lvl + 1}`, 480, y - 4, 40, FONT.display, 700);
-      text(g, this.boss ? 'Win it and choose TWO pieces' : this.daily && !this.prizes.length ? 'Already won today. Just for fun!' : THEMES[setOf(this.lvl)] + ' set', 480, y + 34, 17, UI.text, 'center', 600); g.restore();
+      // a compact card just above the launcher, so the launcher and track stay in view
+      const a = Math.min(1, this.intro / 0.4, (2.6 - this.intro) / 0.3), y = Math.max(150, this.center.y - 128) - (1 - a) * 16;
+      g.save(); g.globalAlpha = a; const sw = 260 + 110 * Theme.ease.expo(1 - (this.intro - 1.8) / 0.8);
+      Theme.panel(g, 480 - sw / 2, y - 46, sw, 92, { r: 18 });
+      text(g, this.daily ? 'Today’s puzzle' : this.boss ? 'Grand prize level!' : 'Now playing', 480, y - 27, 15, UI.goldHi, 'center', 700);
+      Theme.foil(g, this.daily ? Daily.label() : `Level ${this.lvl + 1}`, 480, y + 0, 34, FONT.display, 700);
+      text(g, this.boss ? 'Win it and choose TWO pieces' : this.daily && !this.prizes.length ? 'Already won today. Just for fun!' : THEMES[setOf(this.lvl)] + ' set', 480, y + 28, 16, UI.text, 'center', 600); g.restore();
     }
     if (this.freezeT > 0) {   // time stopped: a warm hush over the room
       g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(255,214,140,${0.05 + 0.03 * Math.sin(t * 4)})`; g.fillRect(0, 0, VW, VH); g.restore();
@@ -2457,13 +2532,15 @@ const Puzzle = {
     if (this.state === 'play' && !this.pwTip) { Save.data.seenPw = Save.data.seenPw || {}; const nb = this.balls.find(b => b.pw && b.s > 40 && !Save.data.seenPw[b.pw]); if (nb) { this.pwTip = { pw: nb.pw, t: 0, b: nb }; Save.data.seenPw[nb.pw] = 1; Save.write(); } }
     if (this.pwTip && !this.firstShot) { this.pwTip.t += 1 / 60; if (this.pwTip.t > 5 || this.state !== 'play') this.pwTip = null; }
     if (this.pwTip && !this.firstShot) { const P = this.pwTip, B = P.b; if (this.balls.includes(B)) { g.save(); g.strokeStyle = '#fff1c0'; g.lineWidth = 3; g.globalAlpha = 0.6 + 0.4 * Math.sin(t * 7); g.beginPath(); g.arc(B.x, B.y, BR + 9, 0, TAU); g.stroke(); g.restore(); } this.banner(g, PW_TIPS[P.pw], 600); }
-    else if (this.firstShot && this.lvl === 0 && this.state !== 'lost') this.banner(g, IS_TOUCH || Input.lastDevice === 'touch' ? 'Tap where you want the jewel to go.  Match 3 of a kind!' : 'Click where you want the jewel to go.  Match 3 of a kind!', 500);
+    if (this.firstShot && this.lvl === 0 && this.state === 'play' && this.intro <= 0) this.drawFinger(g, t);
+    if (this.pwTip && !this.firstShot) {} else if (this.firstShot && this.lvl === 0 && this.state !== 'lost') this.banner(g, IS_TOUCH || Input.lastDevice === 'touch' ? 'Tap where you want the jewel to go.  Match 3 of a kind!' : 'Click where you want the jewel to go.  Match 3 of a kind!', 500);
     else if (this.starReady && !Save.data.tipStar && this.state === 'play') this.banner(g, 'Showtime! Your next shot is a magic star. Fire it into the jewels!', 580)
     else if (this.floater && !this.floater.got && !Save.data.tipTreasure && this.state === 'play') this.banner(g, 'Hit the floating treasure with a jewel to stop time!', 480)
     else if (this.stateT < 3 && this.state === 'play' && this.tries > 0) this.banner(g, 'A little slower this time. You’ve got this!', 360);
     else if (this.lvl === 1 && this.stateT < 5 && this.state === 'play' && !this.swapped) this.banner(g, 'Tip: tap the middle to swap jewels. Gold-ringed jewels are magic!', 560);
     if (this.state === 'lost' && !this.balls.length) { this.state = 'retry'; this.stateT = 0; }
     if (this.state === 'retry') this.drawRetry(g);
+    if (this.paused) this.drawPause(g);
   },
   starGem(g, x, y, r, t) {   // a rainbow jewel with a white star in it
     g.save(); g.globalCompositeOperation = 'lighter'; const hg = g.createRadialGradient(x, y, r * 0.4, x, y, r * 2.4); hg.addColorStop(0, 'rgba(255,240,200,.55)'); hg.addColorStop(1, 'rgba(255,240,200,0)'); g.fillStyle = hg; g.fillRect(x - r * 2.4, y - r * 2.4, r * 4.8, r * 4.8); g.restore();
@@ -2488,7 +2565,7 @@ const Puzzle = {
     g.globalCompositeOperation = 'lighter'; glint(g, w * 0.35, top + 2, 4 + 3 * Math.sin(t * 6), 0.9);
     g.restore();
   },
-  banner(g, msg, w) { g.font = `600 14.5px ${FONT.ui}`; w = Math.min(w, g.measureText(msg).width + 44); const y = this.shape === 'zigzag' ? 219 : this.shape === 'arch' ? 524 : this.center.y > 400 ? 106 : 514; g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 16; g.shadowOffsetY = 4; g.fillStyle = 'rgba(18,14,11,.9)'; Theme.rr(g, 480 - w / 2, y - 18, w, 36, 18); g.fill(); g.restore(); g.strokeStyle = 'rgba(242,196,90,.45)'; g.lineWidth = 1; Theme.rr(g, 480 - w / 2 + 0.5, y - 17.5, w - 1, 35, 17.5); g.stroke(); text(g, msg, 480, y + 0.5, 14.5, UI.text, 'center', 600); },
+  banner(g, msg, w) { g.font = `600 14.5px ${FONT.ui}`; w = Math.min(w, g.measureText(msg).width + 44); const y = this.shape === 'zigzag' || this.shape === 'wave' ? 219 : this.shape === 'arch' ? 524 : this.center.y > 400 ? 106 : 514; g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 16; g.shadowOffsetY = 4; g.fillStyle = 'rgba(18,14,11,.9)'; Theme.rr(g, 480 - w / 2, y - 18, w, 36, 18); g.fill(); g.restore(); g.strokeStyle = 'rgba(242,196,90,.45)'; g.lineWidth = 1; Theme.rr(g, 480 - w / 2 + 0.5, y - 17.5, w - 1, 35, 17.5); g.stroke(); text(g, msg, 480, y + 0.5, 14.5, UI.text, 'center', 600); },
   drawHeader(g) {
     // a frosted-glass bar at the top centre: level, score, and the four pieces this level can win
     const n = this.prizes.length, w = 214 + n * 46, x0 = 480 - w / 2, y0 = 12, h = 52;
@@ -2541,6 +2618,7 @@ const Puzzle = {
   },
   updateReveal(dt) {
     const R = this.reveal; R.t += dt; if (R.chosen) R.ct += dt;
+    if (R.chosen && R.ct > 3.4 && Collection.allDone() && !Save.data.finaleSeen && !Game.fadeTo) { Game.go('finale', () => Finale.enter()); return; }   // the 147th piece: the grand finale
     if (this.boss && !R.second && R.chosen && R.ct > 2.6 && !Collection.allDone()) {   // grand prize: a second choice
       this.prizes = Collection.offer(setOf(this.lvl)); Save.data.choosing = 1; Save.write();
       this.reveal = { t: 0, chosen: null, ct: 0, hi: -1, second: true }; for (const e of this.prizes) Assets.img('assets/b/' + e.b.id + '.webp'); Sfx.bell(0, 0.8); Smp.play('shopbell', { gain: 0.6 }); return;
@@ -2554,11 +2632,11 @@ const Puzzle = {
     if (Input.hit('b') && (R.chosen || !n)) Game.toCollection(R.chosen || undefined);
   },
   revealLayout() {
-    const R = this.reveal, n = this.prizes.length, w = Math.min(220, 840 / Math.max(1, n)), x0 = 480 - (n * w) / 2;
+    const R = this.reveal, n = this.prizes.length, w = Math.min(220, 840 / Math.max(1, n)), x0 = 480 - (n * w) / 2;   // cards keep a margin round every silhouette
     const k = R.chosen ? clamp(R.ct / 0.8, 0, 1) : 0, e = k * k * (3 - 2 * k);
     return this.prizes.map((ex, i) => {
       const me = ex === R.chosen, cx0 = x0 + w * (i + 0.5);
-      return { e: ex, cx: me ? lerp(cx0, 480, e) : cx0, base: me ? lerp(320, 345, e) : 320, mw: (w - 40) * (me ? 1 + e * 0.9 : 1), mh: 160 * (me ? 1 + e * 0.35 : 1), alpha: me || !R.chosen ? 1 : 1 - e, me };
+      return { e: ex, cx: me ? lerp(cx0, 480, e) : cx0, base: me ? lerp(320, 345, e) : 320, mw: (w - 56) * (me ? 1 + e * 0.9 : 1), mh: 150 * (me ? 1 + e * 0.35 : 1), alpha: me || !R.chosen ? 1 : 1 - e, me };
     });
   },
   revealTap(x, y) {
@@ -2601,7 +2679,7 @@ const Puzzle = {
       const k = 0.5 + 0.5 * Math.sin(t * 3);
       grandButton(this.ui, g, 604, 494, Collection.allDone() ? 'Play a round' : `Play level ${Collection.nextLevel() + 1}`, () => Game.playNext(), true, k, 240);
       grandButton(this.ui, g, 356, 494, 'See my collection', () => Game.toCollection(R.chosen || undefined), false, 0, 240);
-      if (R.chosen) text(g, 'Tap it to take a closer look', 480, 453, 15, UI.text, 'center', 600);
+      if (R.chosen) text(g, 'Tap it to take a closer look', 480, 452, 18, '#ffffff', 'center', 700);
     }
     // Michael, in the corner, helping you choose
     if (!none) {
@@ -2710,11 +2788,11 @@ const Hub = {
       g.strokeStyle = 'rgba(242,196,90,.55)'; g.lineWidth = 1; Theme.rr(g, 480 - mw / 2 + 0.5, 88.5, mw - 1, 37, 18.5); g.stroke(); text(g, this.msg, 480, 107.5, 15, UI.text, 'center', 600); g.restore(); }
     // progress: a slim bar with the count, and a marker for where you are on the shelf
     const sx = 180, bw = 600, y = 522;
-    text(g, `${n} of ${this.list.length} collected`, sx, y - 13, 14, UI.text, 'left', 600);
-    text(g, `${this.sel + 1} / ${this.list.length}`, sx + bw, y - 13, 14, UI.dim, 'right', 600);
-    g.fillStyle = 'rgba(255,255,255,.1)'; Theme.rr(g, sx, y, bw, 4, 2); g.fill();
-    for (let i = 0; i < this.list.length; i++) if (Collection.has(this.list[i])) { g.fillStyle = UI.gold; g.fillRect(sx + i * bw / this.list.length, y, Math.max(1.5, bw / this.list.length - 0.6), 4); }
-    const mx = sx + (this.pos + 0.5) * bw / this.list.length; g.fillStyle = '#fff'; g.beginPath(); g.arc(mx, y + 2, 4.5, 0, TAU); g.fill(); g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 1; g.stroke();
+    text(g, `${n} of ${this.list.length} collected`, sx, y - 15, 18, '#ffffff', 'left', 700);
+    text(g, `${this.sel + 1} / ${this.list.length}`, sx + bw, y - 15, 16, UI.goldHi, 'right', 700);
+    g.fillStyle = 'rgba(255,255,255,.14)'; Theme.rr(g, sx, y, bw, 7, 3.5); g.fill();
+    for (let i = 0; i < this.list.length; i++) if (Collection.has(this.list[i])) { g.fillStyle = UI.gold; g.fillRect(sx + i * bw / this.list.length, y, Math.max(1.5, bw / this.list.length - 0.6), 7); }
+    const mx = sx + (this.pos + 0.5) * bw / this.list.length; g.fillStyle = '#fff'; g.beginPath(); g.arc(mx, y + 3.5, 6, 0, TAU); g.fill(); g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 1; g.stroke();
   },
   drawCard(g, k) {
     const ex = this.list[k], c = this.card(k), have = Collection.has(ex), isSel = k === this.sel;
@@ -2747,7 +2825,7 @@ const Hub = {
       T.lines.forEach((ln, i) => text(g, ln, x, cy + 6 * s + (i - (T.lines.length - 1) / 2) * T.size * 1.02 - (T.lines.length > 1 ? 2 * s : 0), T.size, UI.text, 'center', 700, 'display'));
       text(g, `${ex.b.m}  ·  ${ex.b.y}`, x, cy + 32 * s, Math.max(13, Math.round(15 * s)), UI.goldHi, 'center', 600);
     } else {
-      text(g, 'Still in the vault', x, cy + 6 * s, Math.max(14, Math.round(18 * s)), 'rgba(245,241,234,.82)', 'center', 700, 'display');
+      text(g, 'Still in the vault', x, cy + 6 * s, Math.max(16.5, Math.round(20 * s)), '#ffffff', 'center', 700, 'display');
       text(g, ex.b.m, x, cy + 32 * s, Math.max(13, Math.round(15 * s)), UI.goldHi, 'center', 600);
     }
     g.restore();
@@ -3169,11 +3247,11 @@ const Menu = {
     if (Input.hit('a') || Input.hit('start')) Game.resume();
   },
   openSettings() { Sfx.select(); this.panel = 'settings'; this.code = ''; this.codeMsg = ''; },
-  closePanel() { Sfx.page(); this.panel = null; this.code = ''; },
+  closePanel() { Sfx.page(); this.panel = this.panel === 'backup' || this.panel === 'reset' ? 'settings' : null; this.code = ''; },
   // the secret code: four digits on a brass keypad
   digit(d) {
     if (this.code.length >= 4) this.code = '';
-    this.code += d; Sfx.tone(Sfx.now(), 0.06, { f: 700 + Number(d) * 40, gain: 0.04 });
+    this.code += d; Smp.play('tap', { gain: 0.8, rate: 0.9 + Number(d) * 0.03 }) || Sfx.tone(Sfx.now(), 0.06, { f: 700 + Number(d) * 40, gain: 0.04 });
     if (this.code.length === 4) setTimeout(() => this.checkCode(), 250);
   },
   checkCode() {
@@ -3183,6 +3261,7 @@ const Menu = {
       this.codeMsg = 'Every piece is now in your collection!'; this.codeT = 4;
       const t = Sfx.now(); [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, k) => Sfx.musicBox(t + k * 0.09, f, k === 0)); Sfx.success(); Smp.play('register', { gain: 0.6 });
       this.feat = EXHIBITS[Math.floor(Math.random() * EXHIBITS.length)]; Assets.img('assets/b/' + this.feat.b.id + '.webp');
+    } else if (this.code === '0000') { this.code = ''; this.panel = 'reset'; Sfx.select(); return;
     } else { this.codeMsg = 'Not quite. Try again.'; this.codeT = 2; this.codeShake = 1; Sfx.tone(Sfx.now(), 0.2, { f: 200, gain: 0.05 }); }
     this.code = '';
   },
@@ -3193,15 +3272,22 @@ const Menu = {
     text(g, 'Settings', 222, 96, 26, UI.text, 'left', 700, 'display');
     Theme.roundButton(this.ui, g, 738, 94, 20, 'close', () => this.closePanel());
     g.fillStyle = UI.line; g.fillRect(204, 126, 552, 1);
-    // left column: sound and the story
-    const muted = !!Save.data.muted;
-    Theme.kicker(g, 'AUDIO', 222, 152, 10, UI.gold, 'left', 2.4);
-    Theme.button(this.ui, g, 320, 192, 200, 50, muted ? 'Sound is off' : 'Sound is on', () => { Game.toggleSound(); }, { icon: muted ? 'mute' : 'sound', size: 16, main: !muted, t });
-    text(g, 'Version ' + BUILD_ID, 222, 260, 14, 'rgba(245,241,234,.55)', 'left', 600);
-    Theme.button(this.ui, g, 320, 432, 200, 50, 'Done', () => this.closePanel(), { size: 16, main: true, t });
+    // left column: sound, music, easy mode and the backup code
+    const muted = !!Save.data.muted, mOff = !!Save.data.musicOff, easy = !!Save.data.easy;
+    const row = (y, label, on, fn, icon) => {
+      text(g, label, 222, y, 18, '#ffffff', 'left', 700);
+      Theme.button(this.ui, g, 382, y, 104, 42, on ? 'On' : 'Off', fn, { icon, size: 17, main: on, t });
+    };
+    row(166, 'Sound', !muted, () => Game.toggleSound(), muted ? 'mute' : 'sound');
+    row(220, 'Music', !mOff, () => { Save.data.musicOff = !mOff; Save.write(); Music.refresh(); Sfx.select(); }, 'film');
+    row(274, 'Easy mode', easy, () => { Save.data.easy = !easy; Save.write(); Sfx.select(); }, 'star');
+    text(g, easy ? 'Slower jewels and fewer colours.' : 'Turn on for slower jewels.', 222, 306, 14, UI.goldHi, 'left', 600);
+    Theme.button(this.ui, g, 320, 358, 200, 46, 'Backup code', () => { Sfx.select(); this.copied = false; this.panel = 'backup'; }, { icon: 'lock', size: 17, t });
+    Theme.button(this.ui, g, 320, 420, 200, 48, 'Done', () => this.closePanel(), { size: 17, main: true, t });
+    text(g, 'Version ' + BUILD_ID, 320, 466, 13, 'rgba(245,241,234,.55)', 'center', 600);
     // right column: the secret code keypad
     g.fillStyle = UI.line; g.fillRect(450, 146, 1, 316);
-    Theme.kicker(g, 'SECRET CODE', 616, 152, 10, UI.gold, 'center', 2.4);
+    text(g, 'Secret code', 616, 150, 16, UI.goldHi, 'center', 700);
     const sh = Math.sin(t * 50) * this.codeShake * 8;
     for (let k = 0; k < 4; k++) { const x = 562 + k * 36 + sh; g.fillStyle = 'rgba(255,255,255,.06)'; Theme.rr(g, x - 14, 168, 28, 34, 8); g.fill(); g.strokeStyle = k === this.code.length ? 'rgba(242,196,90,.8)' : UI.lineHi; g.lineWidth = 1; Theme.rr(g, x - 13.5, 168.5, 27, 33, 8); g.stroke(); if (k < this.code.length) { g.fillStyle = UI.gold; g.beginPath(); g.arc(x, 185, 5, 0, TAU); g.fill(); } }
     const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '\u2190', '0', ''];
@@ -3256,7 +3342,8 @@ const Menu = {
     const bt = (k, x, y, w, h, label, fn, opt) => { const a = bIn(k); Theme.button(this.ui, g, x, y, w, h, label, fn, Object.assign({ t, alpha: clamp(a, 0, 1), dy: (1 - a) * 30 }, opt)); };
     bt(0, 480, 256, 300, 84, 'Play', () => Game.resume(), { main: true, sub, size: 32, pulse: true, icon: 'play', r: 22 });
     bt(1, 480, 334, 300, 56, `My Collection  ·  ${n} of ${EXHIBITS.length}`, () => Game.toCollection(), { size: 20, icon: 'grid' });
-    bt(2, 326, 404, 158, 58, Daily.done() ? 'Done for today' : 'Daily Puzzle', () => Game.playDaily(), { size: 18, icon: 'star' });
+    bt(2, 316, 404, 178, 58, Daily.done() ? 'Done today' : 'Daily Puzzle', () => Game.playDaily(), { size: 19, icon: 'star' });
+    if (Streak.now() >= 2 && bIn(2) > 0.9) Theme.pill(g, 316, 371, `${Streak.now()} days in a row`, { size: 13, fill: 'rgba(40,26,10,.95)' });
     bt(3, 480, 404, 140, 58, 'Extras', () => { Sfx.select(); this.panel = 'extras'; }, { size: 19, icon: 'book' });
     bt(4, 634, 404, 158, 58, 'Settings', () => this.openSettings(), { size: 19, icon: 'gear' });
     // one of Michael's own sayings, changing every few seconds
@@ -3264,6 +3351,7 @@ const Menu = {
       const qf = `italic 700 25px ${FONT.book}`, ql = wrap(g, q, 440, qf).slice(0, 2), y0 = 470 - (ql.length - 1) * 14;
       g.globalAlpha = qa; ql.forEach((ln, k) => { g.font = qf; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(0,0,0,.75)'; g.fillText(ln, 481, y0 + k * 28 + 2); g.fillStyle = '#ffffff'; g.fillText(ln, 480, y0 + k * 28); });
       text(g, '— Michael Pollack', 480, y0 + ql.length * 28 + 2, 15, UI.goldHi, 'center', 700); g.globalAlpha = 1; }
+    Ready.draw(g);
     if (this.panel === 'settings') this.drawSettings(g);
     else if (this.panel && Panels[this.panel]) Panels[this.panel](this, g);
   },
@@ -3290,6 +3378,7 @@ const STORY = [
   { who: 'Michael', say: 'So the teacher was wrong. Let’s fill the hall again!', scene: 'finale' },
   { who: null, say: '', scene: 'title' },
 ];
+const TOP_CAPTION = ['dream', 'teacher'];   // shots whose important detail is at the bottom
 const CARD = 2.4;   // seconds a chapter card holds before the line begins
 const Story = {
   i: 0, t: 0, lt: 0, chars: 0, ui: [], thenPlay: true, parade: [], prev: -1, xf: 1, mPos: -260, nextNote: 0, step: 0, out: 0,
@@ -3314,6 +3403,7 @@ const Story = {
     const L = this.line(), sc = L.scene, t = Sfx.now();
     this.xf = sc === was ? 1 : 0;   // a new scene dissolves in over the old one
     if (L.ch) this.whoosh();
+    if (L.ch) Smp.play('swoosh', { gain: 0.35, rate: 1.1 });
     if (sc === 'vault') Smp.play('vault', { gain: 0.8, at: t + 1.5 + CARD });
     if (sc === 'vault') { Sfx.nz(t + 0.8 + CARD, 1.2, { type: 'lowpass', f: 300, f2: 80, gain: 0.25 }); Sfx.tone(t + 1.6 + CARD, 0.5, { f: 70, f2: 40, gain: 0.2 }); }
     if (sc === 'record') [523.25, 659.25, 783.99, 1046.5].forEach((f, k) => Sfx.musicBox(t + CARD + 2.4 + k * 0.12, f, k === 0));
@@ -3322,7 +3412,7 @@ const Story = {
     if (sc === 'finale') Sfx.success();
     if (sc === 'title') { [392, 523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, k) => Sfx.musicBox(t + 0.5 + k * 0.11, f, k === 0)); Sfx.nz(t + 0.3, 1.6, { type: 'bandpass', f: 5000, f2: 9000, q: 0.6, gain: 0.03, attack: 0.5 }); }
   },
-  whoosh() { const t = Sfx.now(); Sfx.nz(t + 0.05, 0.9, { type: 'bandpass', f: 300, f2: 2400, q: 0.8, gain: 0.06, attack: 0.35 }); Sfx.tone(t + 0.55, 1.4, { f: 196, gain: 0.03, attack: 0.2 }); },
+  whoosh() { const t = Sfx.now(); if (Smp.play('swoosh', { gain: 0.5 })) { Sfx.tone(t + 0.55, 1.4, { f: 196, gain: 0.02, attack: 0.4 }); return; } Sfx.nz(t + 0.05, 0.9, { type: 'bandpass', f: 300, f2: 2400, q: 0.8, gain: 0.06, attack: 0.35 }); Sfx.tone(t + 0.55, 1.4, { f: 196, gain: 0.03, attack: 0.2 }); },
   finish() { Save.data.storySeen = 1; Save.write(); if (this.thenPlay) Game.playNext(); else Game.toMenu(); },
   // a gentle music-box waltz under the whole film; it darkens for the vault
   music() {
@@ -3591,16 +3681,18 @@ const Story = {
       g.restore(); g.strokeStyle = goldFill(g, fy - 44, fy + 44); g.lineWidth = 3.5; g.beginPath(); g.arc(fx, fy, 43, 0, TAU); g.stroke();
       const tx = bx + 122;
       text(g, 'Michael Pollack', tx, by + 26, 17, '#f6dc96', 'left', 800, 'display');
-      const font = `700 20px ${FONT.ui}`, lines = wrap(g, L.say, bw - 150, font); let left = Math.floor(this.chars);
+      const font = `700 22px ${FONT.ui}`, lines = wrap(g, L.say, bw - 150, font); let left = Math.floor(this.chars);
       g.font = font; g.fillStyle = CREAM; g.textAlign = 'left'; g.textBaseline = 'middle';
-      lines.forEach((ln, k) => { const part = ln.slice(0, Math.max(0, left)); left -= ln.length + 1; g.fillText(part, tx, by + 56 + k * 27); });
+      lines.forEach((ln, k) => { const part = ln.slice(0, Math.max(0, left)); left -= ln.length + 1; g.fillText(part, tx, by + 56 + k * 28); });
       if (this.chars >= L.say.length) this.more(g, bx + bw - 30, by + bh - 26);
       g.restore();
     } else if (typing) {   // the narrator: a film subtitle across the bottom
-      const font = `italic 600 25px ${FONT.book}`, lines = wrap(g, L.say, 720, font), y0 = VH - 92 - (lines.length - 1) * 16;
-      const sh = g.createLinearGradient(0, y0 - 60, 0, VH); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(0.35, 'rgba(6,4,3,.82)'); sh.addColorStop(1, 'rgba(6,4,3,.92)'); g.fillStyle = sh; g.fillRect(0, y0 - 60, VW, VH - y0 + 60);
-      Theme.caption(g, lines, 480, y0, font, 25, Math.floor(this.chars));
-      if (this.chars >= L.say.length) this.more(g, 480, VH - 22);
+      // big, bold words on a dark glass plate; on shots with writing at the bottom (the school report) it sits up top
+      const font = `700 26px ${FONT.ui}`, lines = wrap(g, L.say, 760, font), top = TOP_CAPTION.includes(sc), lh = 26 * 1.3, ph = lines.length * lh + 30;
+      const py = top ? 48 : VH - 46 - ph, y0 = py + 15 + lh / 2, a = Theme.ease.out((lt - this.delay()) / 0.3);
+      g.save(); g.globalAlpha = a; g.fillStyle = 'rgba(8,6,4,.86)'; Theme.rr(g, 80, py, 800, ph, 16); g.fill(); g.strokeStyle = 'rgba(242,196,90,.3)'; g.lineWidth = 1; g.stroke(); g.restore();
+      Theme.caption(g, lines, 480, y0, font, 26, Math.floor(this.chars), a);
+      if (this.chars >= L.say.length) this.more(g, 860, py + ph - 16);
     }
     if (L.ch) this.card(g, L, lt);
     // progress: a fine gold line in the bottom bar; skip, top right
@@ -3673,6 +3765,7 @@ const Xmas = {
     Theme.panel(g, -130, -170, 260, 340, { r: 22, accent: true });
     const ph = Assets.img(MUS('michael_bosch2'));
     if (ph) { g.save(); Theme.rr(g, -120, -160, 240, 320, 16); g.clip(); Photo.cover(g, ph, -120, -160, 240, 320, 1.02, 0.66, 0.25); g.restore(); }
+    Theme.pill(g, 0, 136, 'Christmas 2026', { size: 16, fill: 'rgba(20,14,8,.88)', stroke: 'rgba(242,196,90,.8)' });
     g.restore();
     // the message
     const a2 = E.out((t - 0.6) / 0.9); g.save(); g.globalAlpha = a2; g.translate(0, (1 - a2) * 16);
@@ -3867,9 +3960,9 @@ const Panels = {
     const items = [
       ['Show a Friend', 'Big slideshow', 'play', () => Game.goExtra('slides')],
       ['My Shelves', 'Every set', 'grid', () => Game.goExtra('shelves')],
-      ['Baranger Quiz', 'Test yourself', 'star', () => Game.goExtra('quiz')],
-      ['My Stats', 'Your numbers', 'book', () => { Sfx.select(); M.panel = 'stats'; }],
-      ['Christmas Card', 'See it again', 'star', () => Game.goExtra('xmas')],
+      ['Baranger Quiz', 'Test yourself', 'question', () => Game.goExtra('quiz')],
+      ['My Stats', 'Your numbers', 'chart', () => { Sfx.select(); M.panel = 'stats'; }],
+      ['Christmas Card', 'See it again', 'gift', () => Game.goExtra('xmas')],
       ['The Story', 'Watch again', 'film', () => { M.panel = null; Game.playStory(false); }],
     ];
     items.forEach(([lbl, sub, icon, fn], k) => {
@@ -3893,7 +3986,7 @@ const Panels = {
   },
   stats(M, g) {
     const { x, y } = this.frame(M, g, 'My Stats', 680), S = Stats.d(), sets = THEMES.filter((_, th) => EXHIBITS.filter(e => e.b.th === th).every(e => Collection.has(e))).length;
-    const mins = Math.round((S.time || 0) / 60), time = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins} min`;
+    const mins = Math.round((S.time || 0) / 60), time = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : mins < 1 ? 'Just started' : `${mins} min`;
     const tiles = [
       [`${Collection.count()}`, `of ${EXHIBITS.length} pieces`, 'grid'], [`${S.wins || 0}`, 'levels won'], [`${sets} of 6`, 'sets complete'], [`${(S.best || 0).toLocaleString()}`, 'best score'],
       [`${(S.popped || 0).toLocaleString()}`, 'jewels popped'], [`${S.showtimes || 0}`, 'Showtime stars'], [`${S.treasures || 0}`, 'treasures caught'], [`${S.daily || 0}`, 'daily puzzles'],
@@ -3901,6 +3994,8 @@ const Panels = {
     ];
     const keep = [0, 10, 11], shown = tiles.filter((T, k) => keep.includes(k) || !/^0( |$)|^0 of/.test(T[0]));
     if (shown.length <= 4) text(g, 'Play a few levels and more numbers will appear here.', 480, y + 330, 17, UI.goldHi, 'center', 600);
+    if (Save.data.finaleSeen) Theme.button(M.ui, g, 480, y + 402, 260, 48, 'My certificate', () => Certificate.open(), { main: true, size: 17, icon: 'star', t: M.t });
+    if (Save.data.streak && Streak.now() >= 2) shown.push([`${Streak.now()} days`, 'daily streak']);
     shown.forEach(([v, l], k) => {
       const tx = x + 28 + (k % 4) * 158, ty = y + 92 + Math.floor(k / 4) * 110;
       const tg = g.createLinearGradient(0, ty, 0, ty + 96); tg.addColorStop(0, 'rgba(255,230,180,.09)'); tg.addColorStop(1, 'rgba(255,255,255,.02)'); g.fillStyle = tg; Theme.rr(g, tx, ty, 146, 96, 14); g.fill(); g.strokeStyle = 'rgba(242,196,90,.3)'; g.lineWidth = 1; Theme.rr(g, tx + 0.5, ty + 0.5, 145, 95, 14); g.stroke();
@@ -3922,6 +4017,201 @@ const Panels = {
   },
 };
 
+// Pollack’s Treasure Hunt — delivery-day safety and the grand finale:
+// a backup code, a fresh start for Nick, the offline "getting ready" bar, a smoother mode for older phones,
+// the daily streak, the Master Collector finale and its certificate.
+'use strict';
+
+// ---------- backup code: the collection and level, in 36 easy-to-read characters ----------
+const Backup = {
+  A: '23456789ABCDEFGHJKLMNPQRSTUVWXYZ',   // no 0/O or 1/I, so it can be typed back in without mistakes
+  bytes() {
+    const lv = Save.data.level || 0, n = EXHIBITS.length, B = [1, lv & 255, (lv >> 8) & 255];
+    for (let k = 0; k < Math.ceil(n / 8); k++) { let v = 0; for (let j = 0; j < 8; j++) { const e = EXHIBITS[k * 8 + j]; if (e && Collection.has(e)) v |= 1 << j; } B.push(v); }
+    let sum = 0; B.forEach(b => sum = (sum * 31 + b) % 251); B.push(sum); return B;
+  },
+  code() {
+    const B = this.bytes(); let bits = '', s = '';
+    for (const b of B) bits += b.toString(2).padStart(8, '0');
+    while (bits.length % 5) bits += '0';
+    for (let k = 0; k < bits.length; k += 5) s += this.A[parseInt(bits.slice(k, k + 5), 2)];
+    return s.match(/.{1,4}/g).join('-');
+  },
+  restore(str) {
+    const s = String(str || '').toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/I/g, '1');
+    let bits = ''; for (const ch of s) { const v = this.A.indexOf(ch); if (v < 0) return false; bits += v.toString(2).padStart(5, '0'); }
+    const B = []; for (let k = 0; k + 8 <= bits.length; k += 8) B.push(parseInt(bits.slice(k, k + 8), 2));
+    const nb = Math.ceil(EXHIBITS.length / 8); if (B.length < nb + 4 || B[0] !== 1) return false;
+    let sum = 0; B.slice(0, nb + 3).forEach(b => sum = (sum * 31 + b) % 251); if (sum !== B[nb + 3]) return false;
+    const got = {}; let order = 1;
+    EXHIBITS.forEach((e, i) => { if (B[3 + (i >> 3)] & (1 << (i & 7))) got[e.b.id] = ++order; });
+    Save.data.got = got; Save.data.gotN = order; Save.data.level = Math.max(B[1] | (B[2] << 8), 0);
+    Save.data.xmasSeen = 1; Save.data.storySeen = 1; delete Save.data.offer; delete Save.data.choosing; Save.write();
+    return true;
+  },
+};
+
+// ---------- fresh start (secret code 0000): clears every bit of progress, for handing the phone over ----------
+function freshStart() { try { localStorage.removeItem(Save.key); } catch (e) {} Save.data = {}; location.reload(); }
+
+// ---------- "getting ready for offline play": counts what the service worker has saved so far ----------
+const Ready = {
+  pct: null, shown: false, doneAt: 0, total: Number('241') || 0,
+  init() {
+    if (!this.total || !('caches' in window) || !navigator.serviceWorker || location.protocol !== 'https:') return;
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
+    this.poll();
+  },
+  poll() {
+    caches.open('treasure-hunt-' + BUILD_ID).then(c => c.keys()).then(k => {
+      this.pct = Math.min(1, k.length / this.total);
+      if (this.pct < 0.98) { this.shown = true; setTimeout(() => this.poll(), 1200); } else if (!this.doneAt) this.doneAt = performance.now();
+    }).catch(() => {});
+  },
+  draw(g) {   // a small glass pill in the top-left corner of the menu
+    if (!this.shown || this.pct === null) return;
+    const done = this.pct >= 0.98, age = done ? (performance.now() - this.doneAt) / 1000 : 0; if (age > 6) return;
+    const a = done ? clamp((6 - age) / 0.6, 0, 1) : 1, x = 16, y = 14, w = 262, h = 46;
+    g.save(); g.globalAlpha = a; g.fillStyle = 'rgba(20,16,13,.84)'; Theme.rr(g, x, y, w, h, 14); g.fill(); g.strokeStyle = UI.lineHi; g.lineWidth = 1; g.stroke();
+    text(g, done ? 'Ready to play, even offline' : `Getting ready to play offline · ${Math.round(this.pct * 100)}%`, x + 14, y + 17, 13.5, '#ffffff', 'left', 700);
+    g.fillStyle = 'rgba(255,255,255,.12)'; Theme.rr(g, x + 16, y + 31, w - 32, 5, 2.5); g.fill();
+    g.fillStyle = UI.gold; Theme.rr(g, x + 16, y + 31, (w - 32) * this.pct, 5, 2.5); g.fill();
+    g.restore();
+  },
+};
+
+// ---------- smoother mode: if an older phone can't keep up, the film effects step aside ----------
+const Perf = {
+  acc: 0, n: 0, t: 0,
+  sample(raw) {
+    if (Theme.lite) return; this.t += raw; if (this.t < 3) return;   // let things settle first
+    this.acc += raw; this.n++;
+    if (this.n >= 180) { if (this.acc / this.n > 1 / 44) { Theme.lite = true; Save.data.lite = 1; Save.write(); } this.acc = 0; this.n = 0; }
+  },
+};
+
+// ---------- the daily streak ----------
+const Streak = {
+  win() {
+    const d = Daily.day(), last = Save.data.streakDay;
+    if (last === d) return; Save.data.streak = last === d - 1 ? (Save.data.streak || 0) + 1 : 1; Save.data.streakDay = d;
+    const st = Stats.d(); st.bestStreak = Math.max(st.bestStreak || 0, Save.data.streak);
+  },
+  now() { const d = Daily.day(), last = Save.data.streakDay; return last === d || last === d - 1 ? Save.data.streak || 0 : 0; },
+};
+
+// ---------- the certificate: an image he can keep, print or show off ----------
+const Certificate = {
+  make() {
+    const W = 1600, H = 1000, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+    const bg = g.createRadialGradient(W / 2, H * 0.4, 50, W / 2, H / 2, W * 0.7); bg.addColorStop(0, '#2b2015'); bg.addColorStop(1, '#0b0806'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    const gold = g.createLinearGradient(0, 0, 0, H); gold.addColorStop(0, '#fff0bf'); gold.addColorStop(0.5, '#e8b54a'); gold.addColorStop(1, '#b07a22');
+    g.strokeStyle = gold; g.lineWidth = 10; g.strokeRect(40, 40, W - 80, H - 80); g.lineWidth = 2; g.strokeRect(64, 64, W - 128, H - 128);
+    const T = (s, y, size, font, col = '#fff6dc', weight = 700) => { g.font = `${weight} ${size}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = col; g.fillText(s, W / 2, y); };
+    T('POLLACK’S TREASURE HUNT', 150, 34, FONT.ui, '#e8c26a', 800);
+    g.save(); g.shadowColor = 'rgba(255,190,80,.5)'; g.shadowBlur = 30; T('Master Collector', 270, 120, FONT.display, gold); g.restore();
+    T('This certifies that', 390, 38, FONT.ui, '#e9dcc0', 600);
+    T('Michael Pollack', 480, 92, FONT.display, '#ffffff');
+    T(`collected all ${EXHIBITS.length} Barangers in the game.`, 575, 40, FONT.ui, '#e9dcc0', 600);
+    // a row of his pieces
+    const have = EXHIBITS.filter(e => Assets.img('assets/b/' + e.b.id + '.webp')).slice(0, 9);
+    have.forEach((e, k) => { const im = Assets.img('assets/b/' + e.b.id + '.webp'), bw = 150, bh = 130, cx = W / 2 + (k - (have.length - 1) / 2) * 160, a = im.width / im.height; let w = bw, h = w / a; if (h > bh) { h = bh; w = h * a; } g.drawImage(im, cx - w / 2, 790 - h, w, h); });
+    const day = Save.data.finaleDay ? new Date(Save.data.finaleDay) : new Date();
+    T(day.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }), 860, 30, FONT.ui, '#e8c26a', 700);
+    g.font = `italic 700 40px ${FONT.book}`; g.fillStyle = '#e8c26a'; g.textAlign = 'center'; g.fillText('With love, Nick', W / 2, 912);
+    return c;
+  },
+  open() {
+    Sfx.select(); const c = this.make(), url = c.toDataURL('image/jpeg', 0.92);
+    const o = document.createElement('div'); o.id = 'cert';
+    o.style.cssText = 'position:fixed;inset:0;z-index:9;background:rgba(5,4,3,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;font:700 17px -apple-system,system-ui,sans-serif;color:#fff6dc;text-align:center';
+    const im = new Image(); im.src = url; im.style.cssText = 'max-width:92vw;max-height:70vh;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.6);-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto';
+    const tip = document.createElement('div'); tip.textContent = 'Press and hold the picture to save it to your Photos.';
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:14px';
+    const btn = (label, main, fn) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = `font:700 18px -apple-system,system-ui,sans-serif;padding:12px 26px;border-radius:14px;border:1px solid #e8b54a;background:${main ? '#f2c45a' : 'rgba(255,255,255,.06)'};color:${main ? '#241505' : '#fff6dc'}`; b.onclick = fn; row.appendChild(b); };
+    if (navigator.share && navigator.canShare) c.toBlob(bl => { try { const f = new File([bl], 'Master-Collector.jpg', { type: 'image/jpeg' }); if (navigator.canShare({ files: [f] })) { btn('Share or save', true, () => navigator.share({ files: [f], title: 'Master Collector' }).catch(() => {})); row.insertBefore(row.lastChild, row.firstChild); } } catch (e) {} }, 'image/jpeg', 0.92);
+    btn('Close', false, () => o.remove());
+    o.append(im, tip, row); document.body.appendChild(o);
+  },
+};
+
+// ---------- the grand finale: all 147 collected ----------
+const Finale = {
+  t: 0, ui: [], conf: [], boom: 0, i: 0,
+  enter() {
+    this.t = 0; this.conf = []; this.boom = 0.2; this.i = 0;
+    if (!Save.data.finaleSeen) { Save.data.finaleSeen = 1; Save.data.finaleDay = Date.now(); Save.write(); }
+    for (const e of EXHIBITS.slice(0, 24)) Assets.img('assets/b/' + e.b.id + '.webp');
+  },
+  burst(x, y) {
+    const cols = ['#ffd56e', '#ff6a6a', '#7ad0ff', '#9bff9b', '#ffffff', '#d58cff'];
+    for (let k = 0; k < 70; k++) { const a = Math.random() * TAU, v = 80 + Math.random() * 260; this.conf.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, t: 0, life: 1.4 + Math.random(), c: cols[k % cols.length] }); }
+  },
+  update(dt) {
+    this.t += dt; this.boom -= dt;
+    if (this.boom <= 0 && this.t < 40) { this.boom = 2.2 + Math.random() * 1.6; this.burst(160 + Math.random() * 640, 90 + Math.random() * 200); if (this.t < 14) Smp.play('fireworks', { gain: 0.5 }); }
+    if (this.t > 0.3 && !this.cheered) { this.cheered = true; Smp.play('ovation', { gain: 0.6 }); Sfx.success(); }
+    for (const c of this.conf) { c.t += dt; c.vy += 140 * dt; c.vx *= 1 - dt; c.x += c.vx * dt; c.y += c.vy * dt; }
+    this.conf = this.conf.filter(c => c.t < c.life);
+    if (Input.hit('b')) Game.toMenu();
+  },
+  pointer(type, x, y) { if (type === 'down') uiTap(this.ui, x, y); },
+  draw(g) {
+    this.ui = []; const t = this.t, E = Theme.ease;
+    const art = Assets.img('assets/art/menu.webp');
+    if (art) Photo.cover(g, art, 0, 0, VW, VH, 1.05 + Math.sin(t * 0.1) * 0.01, 0.5, 0.5); else { g.fillStyle = '#0b0806'; g.fillRect(0, 0, VW, VH); }
+    g.fillStyle = 'rgba(5,4,3,.6)'; g.fillRect(0, 0, VW, VH); Theme.rays(g, 480, 40, t, 0.8); Theme.motes(g, t, 30); Theme.vignette(g, 0.6);
+    g.save(); g.globalCompositeOperation = 'lighter'; for (const c of this.conf) { g.globalAlpha = clamp(1 - c.t / c.life, 0, 1); g.fillStyle = c.c; g.beginPath(); g.arc(c.x, c.y, 2.4, 0, TAU); g.fill(); } g.restore(); g.globalAlpha = 1;
+    const a1 = E.back((t - 0.2) / 0.8);
+    g.save(); g.globalAlpha = clamp(a1, 0, 1); g.translate(480, 92); g.scale(0.7 + 0.3 * a1, 0.7 + 0.3 * a1);
+    text(g, 'You did it!', 0, -40, 22, UI.goldHi, 'center', 700); Theme.foil(g, 'Master Collector', 0, 6, 62, FONT.display, 700, '', t); g.restore();
+    const a2 = E.out((t - 0.9) / 0.8); g.globalAlpha = a2;
+    text(g, `Michael Pollack collected all ${EXHIBITS.length} Barangers!`, 480, 158, 23, '#ffffff', 'center', 700);
+    // his photo, left
+    g.save(); g.translate(250, 318); g.rotate(-0.03); Theme.panel(g, -110, -130, 220, 260, { r: 20, accent: true });
+    const ph = Assets.img(MUS('michael_bosch2')); if (ph) { g.save(); Theme.rr(g, -100, -120, 200, 240, 14); g.clip(); Photo.cover(g, ph, -100, -120, 200, 240, 1.02, 0.66, 0.25); g.restore(); }
+    g.restore();
+    // a parade of his pieces, right
+    const k = Math.floor(t / 1.6), u = t / 1.6 - k, ex = EXHIBITS[k % EXHIBITS.length], fa = Math.min(1, u * 5, (1 - u) * 5);
+    Theme.panel(g, 600, 188, 250, 260, { r: 20 });
+    g.save(); g.globalAlpha = a2 * fa; drawPiece(g, ex, 725, 392, 210, 180, false, a2 * fa); g.globalAlpha = a2 * fa;
+    const T = Decor.fitTitle(g, ex.b.t, 226, 18); text(g, T.lines[0], 725, 420, T.size, '#ffffff', 'center', 700, 'display'); g.restore();
+    g.globalAlpha = a2;
+    text(g, 'Every piece is on display. Thank you for playing!', 480, 474, 18, UI.goldHi, 'center', 600);
+    g.globalAlpha = 1;
+    const a3 = clamp(E.back((t - 1.8) / 0.6), 0, 1), o = { t, alpha: a3, dy: (1 - a3) * 20 };
+    Theme.button(this.ui, g, 270, 512, 250, 50, 'My certificate', () => Certificate.open(), Object.assign({ main: true, size: 19, icon: 'star' }, o));
+    Theme.button(this.ui, g, 530, 512, 230, 50, 'My collection', () => Game.toCollection(), Object.assign({ size: 18, icon: 'grid' }, o));
+    Theme.button(this.ui, g, 748, 512, 160, 50, 'Menu', () => Game.toMenu(), Object.assign({ size: 18, icon: 'back' }, o));
+  },
+};
+
+// ---------- extra menu panels: backup, restore and fresh start ----------
+Object.assign(Panels, {
+  backup(M, g) {
+    const { x, y } = this.frame(M, g, 'Backup code', 620, 420), t = M.t;
+    text(g, 'Write this down or take a screenshot. It brings back', 480, y + 112, 18, '#ffffff', 'center', 600);
+    text(g, 'this collection if the game is ever deleted.', 480, y + 138, 18, '#ffffff', 'center', 600);
+    const code = Backup.code(), parts = code.split('-');
+    g.fillStyle = 'rgba(255,255,255,.06)'; Theme.rr(g, x + 40, y + 166, 540, 96, 14); g.fill(); g.strokeStyle = 'rgba(242,196,90,.4)'; g.lineWidth = 1; g.stroke();
+    [parts.slice(0, 5).join('-'), parts.slice(5).join('-')].forEach((ln, k) => text(g, ln, 480, y + 196 + k * 36, 26, UI.goldHi, 'center', 700, 'display'));
+    text(g, `${Collection.count()} of ${EXHIBITS.length} pieces · Level ${Collection.nextLevel() + 1}`, 480, y + 290, 16, 'rgba(245,241,234,.75)', 'center', 600);
+    Theme.button(M.ui, g, 480 - 125, y + 358, 220, 54, M.copied ? 'Copied!' : 'Copy code', () => { try { navigator.clipboard.writeText(code).then(() => { M.copied = true; }); } catch (e) {} }, { main: true, size: 18, t });
+    Theme.button(M.ui, g, 480 + 125, y + 358, 220, 54, 'Restore a code', () => {
+      const s = prompt('Type in the backup code:'); if (!s) return;
+      if (Backup.restore(s)) { M.codeMsg = 'Collection restored!'; Game.toMenu(); } else alert('That code didn’t work. Check each letter and try again.');
+    }, { size: 17, t });
+  },
+  reset(M, g) {
+    const { x, y } = this.frame(M, g, 'Start fresh?', 560, 340), t = M.t;
+    text(g, 'This clears every piece, level and score', 480, y + 118, 19, '#ffffff', 'center', 600);
+    text(g, 'so the game starts brand new, Christmas card first.', 480, y + 146, 19, '#ffffff', 'center', 600);
+    text(g, 'It can’t be undone.', 480, y + 186, 19, '#ff9a8a', 'center', 700);
+    Theme.button(M.ui, g, 480 - 120, y + 268, 210, 56, 'Keep my game', () => M.closePanel(), { main: true, size: 18, t });
+    Theme.button(M.ui, g, 480 + 120, y + 268, 210, 56, 'Start fresh', () => freshStart(), { size: 18, t });
+  },
+});
+
 // Pollack’s Treasure Hunt — game loop, scenes, touch/mouse/keyboard, HUD.
 // Scenes: 'hub' (the collection), 'puzzle' (play a level), 'show' (close-up of one piece), 'casey' (fix Casey Jones).
 'use strict';
@@ -3930,7 +4220,7 @@ const Game = {
   scene: 'hub', fade: 0, press: null, mx: -99, my: -99, fadeTo: null, fadeCb: null, hud: [], showFrom: 'hub',
 
   init() {
-    Save.load(); Collection.init(); Sfx.muted = !!Save.data.muted; Input.init();
+    Save.load(); Collection.init(); Sfx.muted = !!Save.data.muted; Input.init(); Theme.lite = !!Save.data.lite; Ready.init();
     this.canvas = document.getElementById('game'); this.g = this.canvas.getContext('2d');
     Assets.preload(['assets/atlas.webp']);
     Hub.list = []; Hub.enter(EXHIBITS.find(e => e.b.id === Save.data.hubId));
@@ -3952,12 +4242,12 @@ const Game = {
     addEventListener('keydown', () => Sfx.start());
     document.addEventListener('gesturestart', e => e.preventDefault());
     document.addEventListener('visibilitychange', () => {   // save, and let the phone rest, while the game is out of sight
-      if (document.hidden) { Save.write(); if (Sfx.ctx && Sfx.ctx.state === 'running') Sfx.ctx.suspend(); }
+      if (document.hidden) { if (this.scene === 'puzzle') Puzzle.pause(); Save.write(); if (Sfx.ctx && Sfx.ctx.state === 'running') Sfx.ctx.suspend(); }
       else if (Sfx.ctx && Sfx.ctx.state === 'suspended') Sfx.ctx.resume();
     });
     addEventListener('pagehide', () => Save.write());
     let last = performance.now();
-    const loop = now => { const dt = Math.min(0.05, (now - last) / 1000); last = now; this.frame(dt); requestAnimationFrame(loop); };
+    const loop = now => { const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now; if (raw < 0.5) Perf.sample(raw); this.frame(dt); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   },
   resize() {
@@ -4014,18 +4304,21 @@ const Game = {
     else if (s === 'menu') Menu.update(dt);
     else if (s === 'story') Story.update(dt);
     else if (s === 'hub') { Hub.update(dt); if (Input.hit('b')) this.toMenu(); }
-    else if (s === 'puzzle') { Puzzle.update(dt); if (Input.hit('b') && Puzzle.state !== 'reveal') this.toMenu(); }
+    else if (s === 'puzzle') { Puzzle.update(dt); if (Input.hit('b') && Puzzle.state !== 'reveal' && !Puzzle.pause()) this.toMenu(); }
     else if (s === 'show') { Show.update(dt); if (Input.hit('b') || Input.hit('y')) this.backFromShow(); }
     else if (XS[s]) XS[s].update(dt);
     else this.updateCasey(dt);
     if (!this.fadeTo) Stats.add('time', dt);
     if (s !== 'puzzle' && !this.fadeTo) {   // soft lounge music in the menu and collection; silence in the story and workshop
-      const want = s === 'menu' || s === 'hub' || s === 'show' || s === 'slides' || s === 'shelves' || s === 'quiz';
+      const want = s === 'menu' || s === 'hub' || s === 'show' || s === 'slides' || s === 'shelves' || s === 'quiz' || s === 'finale';
       if (want && Music.mode !== 'calm') Music.play(7, true); else if (!want && Music.on) Music.stop();
     }
     if (s === 'puzzle' && Music.mode === 'calm') Music.stop(0.3);
     Music.tick();
     this.render();
+    if (!this.splashGone && (Assets.img('assets/art/menu.webp') || performance.now() > 5000)) {   // the HTML launch screen fades once the first painted frame is up
+      this.splashGone = true; const sp = document.getElementById('splash'); if (sp) { sp.style.opacity = '0'; setTimeout(() => sp.remove(), 600); }
+    }
     Input.endFrame();
   },
   toggleSound() { Save.data.muted = !Save.data.muted; Sfx.setMuted(Save.data.muted); Save.write(); },
@@ -4073,7 +4366,7 @@ const Game = {
     const muted = Save.data.muted;
     const s = this.scene;
     if (s === 'story' || s === 'inspect' || s === 'xmas') return;   // these draw their own buttons
-    if (s === 'puzzle' && Puzzle.state !== 'reveal') chip(16, 14, 124, 48, 'Menu', () => this.toMenu(), 'back');
+    if (s === 'puzzle' && Puzzle.state !== 'reveal') chip(16, 14, 124, 48, 'Menu', () => { if (!Puzzle.pause()) this.toMenu(); }, 'back');
     else if (s === 'hub' || s === 'slides' || s === 'shelves' || s === 'quiz') chip(16, 14, 124, 48, 'Menu', () => this.toMenu(), 'back');
     else if (s === 'show') chip(16, 14, this.showFrom === 'reveal' ? 116 : 164, 48, this.showFrom === 'reveal' ? 'Back' : 'Collection', () => this.backFromShow(), 'back');
     else if (s === 'casey') chip(16, 14, 116, 48, 'Back', () => this.backToGallery(), 'back');
@@ -4100,7 +4393,7 @@ const Game = {
     g.restore();
   },
 };
-const XS = { xmas: Xmas, slides: Slides, shelves: Shelves, quiz: Quiz };
+const XS = { xmas: Xmas, slides: Slides, shelves: Shelves, quiz: Quiz, finale: Finale };
 addEventListener('load', () => Game.init());
 
 if("serviceWorker" in navigator&&location.protocol==="https:"){navigator.serviceWorker.register("sw.js").catch(()=>{});}

@@ -59,6 +59,7 @@ const Xmas = {
     Theme.panel(g, -130, -170, 260, 340, { r: 22, accent: true });
     const ph = Assets.img(MUS('michael_bosch2'));
     if (ph) { g.save(); Theme.rr(g, -120, -160, 240, 320, 16); g.clip(); Photo.cover(g, ph, -120, -160, 240, 320, 1.02, 0.66, 0.25); g.restore(); }
+    Theme.pill(g, 0, 136, 'Christmas 2026', { size: 16, fill: 'rgba(20,14,8,.88)', stroke: 'rgba(242,196,90,.8)' });
     g.restore();
     // the message
     const a2 = E.out((t - 0.6) / 0.9); g.save(); g.globalAlpha = a2; g.translate(0, (1 - a2) * 16);
@@ -253,9 +254,9 @@ const Panels = {
     const items = [
       ['Show a Friend', 'Big slideshow', 'play', () => Game.goExtra('slides')],
       ['My Shelves', 'Every set', 'grid', () => Game.goExtra('shelves')],
-      ['Baranger Quiz', 'Test yourself', 'star', () => Game.goExtra('quiz')],
-      ['My Stats', 'Your numbers', 'book', () => { Sfx.select(); M.panel = 'stats'; }],
-      ['Christmas Card', 'See it again', 'star', () => Game.goExtra('xmas')],
+      ['Baranger Quiz', 'Test yourself', 'question', () => Game.goExtra('quiz')],
+      ['My Stats', 'Your numbers', 'chart', () => { Sfx.select(); M.panel = 'stats'; }],
+      ['Christmas Card', 'See it again', 'gift', () => Game.goExtra('xmas')],
       ['The Story', 'Watch again', 'film', () => { M.panel = null; Game.playStory(false); }],
     ];
     items.forEach(([lbl, sub, icon, fn], k) => {
@@ -279,7 +280,7 @@ const Panels = {
   },
   stats(M, g) {
     const { x, y } = this.frame(M, g, 'My Stats', 680), S = Stats.d(), sets = THEMES.filter((_, th) => EXHIBITS.filter(e => e.b.th === th).every(e => Collection.has(e))).length;
-    const mins = Math.round((S.time || 0) / 60), time = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins} min`;
+    const mins = Math.round((S.time || 0) / 60), time = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : mins < 1 ? 'Just started' : `${mins} min`;
     const tiles = [
       [`${Collection.count()}`, `of ${EXHIBITS.length} pieces`, 'grid'], [`${S.wins || 0}`, 'levels won'], [`${sets} of 6`, 'sets complete'], [`${(S.best || 0).toLocaleString()}`, 'best score'],
       [`${(S.popped || 0).toLocaleString()}`, 'jewels popped'], [`${S.showtimes || 0}`, 'Showtime stars'], [`${S.treasures || 0}`, 'treasures caught'], [`${S.daily || 0}`, 'daily puzzles'],
@@ -287,6 +288,8 @@ const Panels = {
     ];
     const keep = [0, 10, 11], shown = tiles.filter((T, k) => keep.includes(k) || !/^0( |$)|^0 of/.test(T[0]));
     if (shown.length <= 4) text(g, 'Play a few levels and more numbers will appear here.', 480, y + 330, 17, UI.goldHi, 'center', 600);
+    if (Save.data.finaleSeen) Theme.button(M.ui, g, 480, y + 402, 260, 48, 'My certificate', () => Certificate.open(), { main: true, size: 17, icon: 'star', t: M.t });
+    if (Save.data.streak && Streak.now() >= 2) shown.push([`${Streak.now()} days`, 'daily streak']);
     shown.forEach(([v, l], k) => {
       const tx = x + 28 + (k % 4) * 158, ty = y + 92 + Math.floor(k / 4) * 110;
       const tg = g.createLinearGradient(0, ty, 0, ty + 96); tg.addColorStop(0, 'rgba(255,230,180,.09)'); tg.addColorStop(1, 'rgba(255,255,255,.02)'); g.fillStyle = tg; Theme.rr(g, tx, ty, 146, 96, 14); g.fill(); g.strokeStyle = 'rgba(242,196,90,.3)'; g.lineWidth = 1; Theme.rr(g, tx + 0.5, ty + 0.5, 145, 95, 14); g.stroke();

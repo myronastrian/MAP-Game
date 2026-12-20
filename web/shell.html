@@ -8,7 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Pollack&apos;s Treasure Hunt">
-<meta name="theme-color" content="#080c18">
+<meta name="theme-color" content="#0a0806">
 <!--PWA-->
 <style>
 html,body{margin:0;height:100%;background:#0a0806;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
@@ -16,10 +16,16 @@ canvas#game{display:block;position:fixed;inset:0;touch-action:none}
 #rotate{display:none;position:fixed;inset:0;background:#0a0806;color:#f3ead5;font:600 22px system-ui,sans-serif;align-items:center;justify-content:center;flex-direction:column;gap:18px;text-align:center;padding:24px}
 #rotate .ph{width:46px;height:78px;border:4px solid #d9b25a;border-radius:10px;animation:rot 2.2s ease-in-out infinite}
 @keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+#splash{position:fixed;inset:0;z-index:5;background:radial-gradient(ellipse at 50% 40%,#2b2015 0%,#0a0806 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-family:-apple-system,system-ui,sans-serif;transition:opacity .5s}
+#splash .a{color:#f3ead5;font-weight:700;font-size:22px}
+#splash .b{font-weight:900;font-size:min(11vw,64px);letter-spacing:1px;background:linear-gradient(#fff4cf,#ffd56e 45%,#e09a2c);-webkit-background-clip:text;background-clip:text;color:transparent}
+#splash .c{width:120px;height:4px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}#splash .c i{display:block;height:100%;width:40%;background:#f2c45a;animation:ld 1.1s ease-in-out infinite}
+@keyframes ld{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
+<div id="splash"><div class="a">Michael Pollack&rsquo;s</div><div class="b">TREASURE HUNT</div><div class="c"><i></i></div></div>
 <script>
 /*GAME*/
 </script>

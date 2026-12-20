@@ -93,11 +93,11 @@ const Hub = {
       g.strokeStyle = 'rgba(242,196,90,.55)'; g.lineWidth = 1; Theme.rr(g, 480 - mw / 2 + 0.5, 88.5, mw - 1, 37, 18.5); g.stroke(); text(g, this.msg, 480, 107.5, 15, UI.text, 'center', 600); g.restore(); }
     // progress: a slim bar with the count, and a marker for where you are on the shelf
     const sx = 180, bw = 600, y = 522;
-    text(g, `${n} of ${this.list.length} collected`, sx, y - 13, 14, UI.text, 'left', 600);
-    text(g, `${this.sel + 1} / ${this.list.length}`, sx + bw, y - 13, 14, UI.dim, 'right', 600);
-    g.fillStyle = 'rgba(255,255,255,.1)'; Theme.rr(g, sx, y, bw, 4, 2); g.fill();
-    for (let i = 0; i < this.list.length; i++) if (Collection.has(this.list[i])) { g.fillStyle = UI.gold; g.fillRect(sx + i * bw / this.list.length, y, Math.max(1.5, bw / this.list.length - 0.6), 4); }
-    const mx = sx + (this.pos + 0.5) * bw / this.list.length; g.fillStyle = '#fff'; g.beginPath(); g.arc(mx, y + 2, 4.5, 0, TAU); g.fill(); g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 1; g.stroke();
+    text(g, `${n} of ${this.list.length} collected`, sx, y - 15, 18, '#ffffff', 'left', 700);
+    text(g, `${this.sel + 1} / ${this.list.length}`, sx + bw, y - 15, 16, UI.goldHi, 'right', 700);
+    g.fillStyle = 'rgba(255,255,255,.14)'; Theme.rr(g, sx, y, bw, 7, 3.5); g.fill();
+    for (let i = 0; i < this.list.length; i++) if (Collection.has(this.list[i])) { g.fillStyle = UI.gold; g.fillRect(sx + i * bw / this.list.length, y, Math.max(1.5, bw / this.list.length - 0.6), 7); }
+    const mx = sx + (this.pos + 0.5) * bw / this.list.length; g.fillStyle = '#fff'; g.beginPath(); g.arc(mx, y + 3.5, 6, 0, TAU); g.fill(); g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 1; g.stroke();
   },
   drawCard(g, k) {
     const ex = this.list[k], c = this.card(k), have = Collection.has(ex), isSel = k === this.sel;
@@ -130,7 +130,7 @@ const Hub = {
       T.lines.forEach((ln, i) => text(g, ln, x, cy + 6 * s + (i - (T.lines.length - 1) / 2) * T.size * 1.02 - (T.lines.length > 1 ? 2 * s : 0), T.size, UI.text, 'center', 700, 'display'));
       text(g, `${ex.b.m}  ·  ${ex.b.y}`, x, cy + 32 * s, Math.max(13, Math.round(15 * s)), UI.goldHi, 'center', 600);
     } else {
-      text(g, 'Still in the vault', x, cy + 6 * s, Math.max(14, Math.round(18 * s)), 'rgba(245,241,234,.82)', 'center', 700, 'display');
+      text(g, 'Still in the vault', x, cy + 6 * s, Math.max(16.5, Math.round(20 * s)), '#ffffff', 'center', 700, 'display');
       text(g, ex.b.m, x, cy + 32 * s, Math.max(13, Math.round(15 * s)), UI.goldHi, 'center', 600);
     }
     g.restore();

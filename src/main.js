@@ -6,7 +6,7 @@ const Game = {
   scene: 'hub', fade: 0, press: null, mx: -99, my: -99, fadeTo: null, fadeCb: null, hud: [], showFrom: 'hub',
 
   init() {
-    Save.load(); Collection.init(); Sfx.muted = !!Save.data.muted; Input.init();
+    Save.load(); Collection.init(); Sfx.muted = !!Save.data.muted; Input.init(); Theme.lite = !!Save.data.lite; Ready.init();
     this.canvas = document.getElementById('game'); this.g = this.canvas.getContext('2d');
     Assets.preload(['assets/atlas.webp']);
     Hub.list = []; Hub.enter(EXHIBITS.find(e => e.b.id === Save.data.hubId));
@@ -28,12 +28,12 @@ const Game = {
     addEventListener('keydown', () => Sfx.start());
     document.addEventListener('gesturestart', e => e.preventDefault());
     document.addEventListener('visibilitychange', () => {   // save, and let the phone rest, while the game is out of sight
-      if (document.hidden) { Save.write(); if (Sfx.ctx && Sfx.ctx.state === 'running') Sfx.ctx.suspend(); }
+      if (document.hidden) { if (this.scene === 'puzzle') Puzzle.pause(); Save.write(); if (Sfx.ctx && Sfx.ctx.state === 'running') Sfx.ctx.suspend(); }
       else if (Sfx.ctx && Sfx.ctx.state === 'suspended') Sfx.ctx.resume();
     });
     addEventListener('pagehide', () => Save.write());
     let last = performance.now();
-    const loop = now => { const dt = Math.min(0.05, (now - last) / 1000); last = now; this.frame(dt); requestAnimationFrame(loop); };
+    const loop = now => { const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now; if (raw < 0.5) Perf.sample(raw); this.frame(dt); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   },
   resize() {
@@ -90,18 +90,21 @@ const Game = {
     else if (s === 'menu') Menu.update(dt);
     else if (s === 'story') Story.update(dt);
     else if (s === 'hub') { Hub.update(dt); if (Input.hit('b')) this.toMenu(); }
-    else if (s === 'puzzle') { Puzzle.update(dt); if (Input.hit('b') && Puzzle.state !== 'reveal') this.toMenu(); }
+    else if (s === 'puzzle') { Puzzle.update(dt); if (Input.hit('b') && Puzzle.state !== 'reveal' && !Puzzle.pause()) this.toMenu(); }
     else if (s === 'show') { Show.update(dt); if (Input.hit('b') || Input.hit('y')) this.backFromShow(); }
     else if (XS[s]) XS[s].update(dt);
     else this.updateCasey(dt);
     if (!this.fadeTo) Stats.add('time', dt);
     if (s !== 'puzzle' && !this.fadeTo) {   // soft lounge music in the menu and collection; silence in the story and workshop
-      const want = s === 'menu' || s === 'hub' || s === 'show' || s === 'slides' || s === 'shelves' || s === 'quiz';
+      const want = s === 'menu' || s === 'hub' || s === 'show' || s === 'slides' || s === 'shelves' || s === 'quiz' || s === 'finale';
       if (want && Music.mode !== 'calm') Music.play(7, true); else if (!want && Music.on) Music.stop();
     }
     if (s === 'puzzle' && Music.mode === 'calm') Music.stop(0.3);
     Music.tick();
     this.render();
+    if (!this.splashGone && (Assets.img('assets/art/menu.webp') || performance.now() > 5000)) {   // the HTML launch screen fades once the first painted frame is up
+      this.splashGone = true; const sp = document.getElementById('splash'); if (sp) { sp.style.opacity = '0'; setTimeout(() => sp.remove(), 600); }
+    }
     Input.endFrame();
   },
   toggleSound() { Save.data.muted = !Save.data.muted; Sfx.setMuted(Save.data.muted); Save.write(); },
@@ -149,7 +152,7 @@ const Game = {
     const muted = Save.data.muted;
     const s = this.scene;
     if (s === 'story' || s === 'inspect' || s === 'xmas') return;   // these draw their own buttons
-    if (s === 'puzzle' && Puzzle.state !== 'reveal') chip(16, 14, 124, 48, 'Menu', () => this.toMenu(), 'back');
+    if (s === 'puzzle' && Puzzle.state !== 'reveal') chip(16, 14, 124, 48, 'Menu', () => { if (!Puzzle.pause()) this.toMenu(); }, 'back');
     else if (s === 'hub' || s === 'slides' || s === 'shelves' || s === 'quiz') chip(16, 14, 124, 48, 'Menu', () => this.toMenu(), 'back');
     else if (s === 'show') chip(16, 14, this.showFrom === 'reveal' ? 116 : 164, 48, this.showFrom === 'reveal' ? 'Back' : 'Collection', () => this.backFromShow(), 'back');
     else if (s === 'casey') chip(16, 14, 116, 48, 'Back', () => this.backToGallery(), 'back');
@@ -176,5 +179,5 @@ const Game = {
     g.restore();
   },
 };
-const XS = { xmas: Xmas, slides: Slides, shelves: Shelves, quiz: Quiz };
+const XS = { xmas: Xmas, slides: Slides, shelves: Shelves, quiz: Quiz, finale: Finale };
 addEventListener('load', () => Game.init());

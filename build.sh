@@ -6,7 +6,8 @@ ID="${BUILD_ID:-OR-$(date -u +%m%d-%H%M)}"
 mkdir -p dist
 node -e '
 const fs=require("fs"); const id=process.argv[1];
-const js=["core","data","audio","decor","theme","collection","fix","show","shooter","hub","anim","anim2","rigs","inspect","story","extras","main"].map(f=>fs.readFileSync(`src/${f}.js`,"utf8")).join("\n").replace(/__BUILD_ID__/g,id);
+const assets=["assets/atlas.webp","assets/sfx/sprite.mp3",...fs.readdirSync("assets/art").map(f=>"assets/art/"+f),...fs.readdirSync("assets/fonts").map(f=>"assets/fonts/"+f),...fs.readdirSync("assets/fig").map(f=>"assets/fig/"+f),...fs.readdirSync("assets/b").map(f=>"assets/b/"+f),...fs.readdirSync("assets/m").map(f=>"assets/m/"+f),...fs.readdirSync("assets/mus").map(f=>"assets/mus/"+f),...fs.readdirSync("assets/anim").filter(f=>f.endsWith(".webp")&&!f.includes("_lb")&&!f.includes("_rig")).map(f=>"assets/anim/"+f),...[7127,7257,7208,7221,7199,7235].map(i=>`assets/hd/${i}.webp`)];
+const js=["core","data","audio","decor","theme","collection","fix","show","shooter","hub","anim","anim2","rigs","inspect","story","extras","final","main"].map(f=>fs.readFileSync(`src/${f}.js`,"utf8")).join("\n").replace(/__BUILD_ID__/g,id).replace(/__ASSET_TOTAL__/g,String(assets.length+5));
 let html=fs.readFileSync("web/shell.html","utf8");
 const pwa=`<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">`;
 const reg=`\nif("serviceWorker" in navigator&&location.protocol==="https:"){navigator.serviceWorker.register("sw.js").catch(()=>{});}\n`;
@@ -16,7 +17,6 @@ fs.writeFileSync("dist/play.html", html.replace("<!--PWA-->","").replace("/*GAME
 const style=html.match(/<style>[\s\S]*?<\/style>/)[0];
 fs.writeFileSync("dist/artifact.html", `<title>Pollack’s Treasure Hunt</title>\n${style}\n<canvas id="game"></canvas>\n<script>\n${js}\n</script>\n`);
 // every photo is precached so the home-screen app works with no connection
-const assets=["assets/atlas.webp","assets/sfx/sprite.mp3",...fs.readdirSync("assets/art").map(f=>"assets/art/"+f),...fs.readdirSync("assets/fonts").map(f=>"assets/fonts/"+f),...fs.readdirSync("assets/fig").map(f=>"assets/fig/"+f),...fs.readdirSync("assets/b").map(f=>"assets/b/"+f),...fs.readdirSync("assets/m").map(f=>"assets/m/"+f),...fs.readdirSync("assets/mus").map(f=>"assets/mus/"+f),...fs.readdirSync("assets/anim").filter(f=>f.endsWith(".webp")&&!f.includes("_lb")&&!f.includes("_rig")).map(f=>"assets/anim/"+f),...[7127,7257,7208,7221,7199,7235].map(i=>`assets/hd/${i}.webp`)];
 // the other sharp close-up photos are cached the first time they are opened
 fs.writeFileSync("dist/sw.js", fs.readFileSync("web/sw.js","utf8").replace(/__BUILD_ID__/g,id).replace("/*ASSETS*/", assets.map(a=>JSON.stringify("./"+a)).join(",")));
 fs.copyFileSync("web/manifest.webmanifest","dist/manifest.webmanifest");
