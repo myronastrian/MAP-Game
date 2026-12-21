@@ -65,9 +65,10 @@ const Ready = {
 const Perf = {
   acc: 0, n: 0, t: 0,
   sample(raw) {
-    if (Theme.lite) return; this.t += raw; if (this.t < 3) return;   // let things settle first
+    // step one: the film effects step aside; step two (this visit only): a 2x canvas instead of 3x. Sharpness goes last.
+    if (Game.lowRes) return; this.t += raw; if (this.t < 3) return;   // let things settle first
     this.acc += raw; this.n++;
-    if (this.n >= 180) { if (this.acc / this.n > 1 / 44) { Theme.lite = true; Save.data.lite = 1; Save.write(); } this.acc = 0; this.n = 0; }
+    if (this.n >= 180) { if (this.acc / this.n > 1 / 44) { if (!Theme.lite) { Theme.lite = true; Save.data.lite = 1; Save.write(); } else Game.lowRes = true; } this.acc = 0; this.n = 0; }
   },
 };
 

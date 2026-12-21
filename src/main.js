@@ -38,7 +38,7 @@ const Game = {
   },
   resize() {
     const vv = window.visualViewport, w = Math.round(vv ? vv.width : innerWidth), h = Math.round(vv ? vv.height : innerHeight);
-    this.dpr = Math.min(Theme.lite ? 2 : 3, devicePixelRatio || 1);   // the screen's full sharpness (3x on iPhone); smoother mode settles for 2x
+    this.dpr = Math.min(this.lowRes ? 2 : 3, devicePixelRatio || 1);   // the screen's full sharpness (3x on iPhone); smoother mode settles for 2x
     this.sizeKey = w + 'x' + h + '@' + this.dpr;
     this.canvas.width = Math.round(w * this.dpr); this.canvas.height = Math.round(h * this.dpr);
     this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px';
@@ -84,7 +84,7 @@ const Game = {
   // ---------- frame ----------
   frame(dt) {
     {   // a home-screen app can open before iOS has settled its size: check every frame so the canvas is never stretched
-      const vv = window.visualViewport, k = Math.round(vv ? vv.width : innerWidth) + 'x' + Math.round(vv ? vv.height : innerHeight) + '@' + Math.min(Theme.lite ? 2 : 3, devicePixelRatio || 1);
+      const vv = window.visualViewport, k = Math.round(vv ? vv.width : innerWidth) + 'x' + Math.round(vv ? vv.height : innerHeight) + '@' + Math.min(this.lowRes ? 2 : 3, devicePixelRatio || 1);
       if (k !== this.sizeKey) this.resize();
     }
     Input.poll();
