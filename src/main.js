@@ -6,7 +6,7 @@ const Game = {
   scene: 'hub', fade: 0, press: null, mx: -99, my: -99, fadeTo: null, fadeCb: null, hud: [], showFrom: 'hub',
 
   init() {
-    Save.load(); Collection.init(); Sfx.muted = !!Save.data.muted; Input.init(); Theme.lite = !!Save.data.lite; Ready.init();
+    Save.load(); Collection.init(); Sfx.muted = !!Save.data.muted; Input.init(); Theme.lite = Save.data.lite === BUILD_ID;   // each new version re-checks the phone's speed Ready.init();
     this.canvas = document.getElementById('game'); this.g = this.canvas.getContext('2d');
     Assets.preload(['assets/atlas.webp']);
     Hub.list = []; Hub.enter(EXHIBITS.find(e => e.b.id === Save.data.hubId));
@@ -38,7 +38,7 @@ const Game = {
   },
   resize() {
     const vv = window.visualViewport, w = Math.round(vv ? vv.width : innerWidth), h = Math.round(vv ? vv.height : innerHeight);
-    this.dpr = Math.min(this.lowRes ? 2 : 3, devicePixelRatio || 1);   // the screen's full sharpness (3x on iPhone); smoother mode settles for 2x
+    this.dpr = Math.min(3, devicePixelRatio || 1);   // always the screen's full sharpness (3x on iPhone)
     this.sizeKey = w + 'x' + h + '@' + this.dpr;
     this.canvas.width = Math.round(w * this.dpr); this.canvas.height = Math.round(h * this.dpr);
     this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px';
@@ -84,7 +84,7 @@ const Game = {
   // ---------- frame ----------
   frame(dt) {
     {   // a home-screen app can open before iOS has settled its size: check every frame so the canvas is never stretched
-      const vv = window.visualViewport, k = Math.round(vv ? vv.width : innerWidth) + 'x' + Math.round(vv ? vv.height : innerHeight) + '@' + Math.min(this.lowRes ? 2 : 3, devicePixelRatio || 1);
+      const vv = window.visualViewport, k = Math.round(vv ? vv.width : innerWidth) + 'x' + Math.round(vv ? vv.height : innerHeight) + '@' + Math.min(3, devicePixelRatio || 1);
       if (k !== this.sizeKey) this.resize();
     }
     Input.poll();
@@ -184,6 +184,7 @@ const Game = {
       const bw = this.ox * this.dpr, bh = this.oy * this.dpr, ew = (this.rot ? c.height : c.width), eh = (this.rot ? c.width : c.height);
       if ((bw > 2 || bh > 2) && Assets.img('assets/art/menu.webp')) { g.save(); if (this.rot) { g.translate(0, c.height); g.rotate(-Math.PI / 2); } g.globalAlpha = 0.55; g.drawImage(Photo.backdrop(0, 0.6, 3), -ew * 0.1, -eh * 0.1, ew * 1.2, eh * 1.2); g.restore(); }
     }
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     if (this.rot) { g.translate(0, this.vh); g.rotate(-Math.PI / 2); }
     g.translate(this.ox, this.oy); g.scale(this.scale, this.scale);

@@ -29,7 +29,7 @@ canvas#game{display:block;position:fixed;inset:0;touch-action:none}
 <script>
 // Pollack’s Treasure Hunt — core: constants, helpers, input (gamepad + keyboard + touch), save.
 'use strict';
-const BUILD_ID = 'OR-1221-0445';
+const BUILD_ID = 'OR-1221-0515';
 const VW = 960, VH = 540;            // logical view, 16:9 like a 1080p handheld
 const PX = 48;                       // pixels per metre (horizontal)
 const DEPTH = 0.78;                 // floor foreshortening
@@ -3293,7 +3293,7 @@ const Menu = {
     text(g, easy ? 'Slower jewels and fewer colours.' : 'Turn on for slower jewels.', 222, 306, 14, UI.goldHi, 'left', 600);
     Theme.button(this.ui, g, 320, 358, 200, 46, 'Backup code', () => { Sfx.select(); this.copied = false; this.panel = 'backup'; }, { icon: 'lock', size: 17, t });
     Theme.button(this.ui, g, 320, 420, 200, 48, 'Done', () => this.closePanel(), { size: 17, main: true, t });
-    text(g, 'Version ' + BUILD_ID, 320, 466, 13, 'rgba(245,241,234,.55)', 'center', 600);
+    text(g, 'Version ' + BUILD_ID + '  ·  ' + Math.round(Game.dpr * 10) / 10 + 'x sharp', 320, 466, 13, 'rgba(245,241,234,.55)', 'center', 600);
     // right column: the secret code keypad
     g.fillStyle = UI.line; g.fillRect(450, 146, 1, 316);
     text(g, 'Secret code', 616, 150, 16, UI.goldHi, 'center', 700);
@@ -4094,10 +4094,10 @@ const Ready = {
 const Perf = {
   acc: 0, n: 0, t: 0,
   sample(raw) {
-    // step one: the film effects step aside; step two (this visit only): a 2x canvas instead of 3x. Sharpness goes last.
-    if (Game.lowRes) return; this.t += raw; if (this.t < 3) return;   // let things settle first
+    // only the film effects ever step aside: the canvas always stays at the screen's full sharpness
+    if (Theme.lite) return; this.t += raw; if (this.t < 3) return;   // let things settle first
     this.acc += raw; this.n++;
-    if (this.n >= 180) { if (this.acc / this.n > 1 / 44) { if (!Theme.lite) { Theme.lite = true; Save.data.lite = 1; Save.write(); } else Game.lowRes = true; } this.acc = 0; this.n = 0; }
+    if (this.n >= 180) { if (this.acc / this.n > 1 / 44) { Theme.lite = true; Save.data.lite = BUILD_ID; Save.write(); } this.acc = 0; this.n = 0; }
   },
 };
 
@@ -4234,7 +4234,7 @@ const Game = {
   scene: 'hub', fade: 0, press: null, mx: -99, my: -99, fadeTo: null, fadeCb: null, hud: [], showFrom: 'hub',
 
   init() {
-    Save.load(); Collection.init(); Sfx.muted = !!Save.data.muted; Input.init(); Theme.lite = !!Save.data.lite; Ready.init();
+    Save.load(); Collection.init(); Sfx.muted = !!Save.data.muted; Input.init(); Theme.lite = Save.data.lite === BUILD_ID;   // each new version re-checks the phone's speed Ready.init();
     this.canvas = document.getElementById('game'); this.g = this.canvas.getContext('2d');
     Assets.preload(['assets/atlas.webp']);
     Hub.list = []; Hub.enter(EXHIBITS.find(e => e.b.id === Save.data.hubId));
@@ -4266,7 +4266,7 @@ const Game = {
   },
   resize() {
     const vv = window.visualViewport, w = Math.round(vv ? vv.width : innerWidth), h = Math.round(vv ? vv.height : innerHeight);
-    this.dpr = Math.min(this.lowRes ? 2 : 3, devicePixelRatio || 1);   // the screen's full sharpness (3x on iPhone); smoother mode settles for 2x
+    this.dpr = Math.min(3, devicePixelRatio || 1);   // always the screen's full sharpness (3x on iPhone)
     this.sizeKey = w + 'x' + h + '@' + this.dpr;
     this.canvas.width = Math.round(w * this.dpr); this.canvas.height = Math.round(h * this.dpr);
     this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px';
@@ -4312,7 +4312,7 @@ const Game = {
   // ---------- frame ----------
   frame(dt) {
     {   // a home-screen app can open before iOS has settled its size: check every frame so the canvas is never stretched
-      const vv = window.visualViewport, k = Math.round(vv ? vv.width : innerWidth) + 'x' + Math.round(vv ? vv.height : innerHeight) + '@' + Math.min(this.lowRes ? 2 : 3, devicePixelRatio || 1);
+      const vv = window.visualViewport, k = Math.round(vv ? vv.width : innerWidth) + 'x' + Math.round(vv ? vv.height : innerHeight) + '@' + Math.min(3, devicePixelRatio || 1);
       if (k !== this.sizeKey) this.resize();
     }
     Input.poll();
@@ -4412,6 +4412,7 @@ const Game = {
       const bw = this.ox * this.dpr, bh = this.oy * this.dpr, ew = (this.rot ? c.height : c.width), eh = (this.rot ? c.width : c.height);
       if ((bw > 2 || bh > 2) && Assets.img('assets/art/menu.webp')) { g.save(); if (this.rot) { g.translate(0, c.height); g.rotate(-Math.PI / 2); } g.globalAlpha = 0.55; g.drawImage(Photo.backdrop(0, 0.6, 3), -ew * 0.1, -eh * 0.1, ew * 1.2, eh * 1.2); g.restore(); }
     }
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     if (this.rot) { g.translate(0, this.vh); g.rotate(-Math.PI / 2); }
     g.translate(this.ox, this.oy); g.scale(this.scale, this.scale);

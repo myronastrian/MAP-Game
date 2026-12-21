@@ -65,7 +65,7 @@ const Menu = {
     text(g, easy ? 'Slower jewels and fewer colours.' : 'Turn on for slower jewels.', 222, 306, 14, UI.goldHi, 'left', 600);
     Theme.button(this.ui, g, 320, 358, 200, 46, 'Backup code', () => { Sfx.select(); this.copied = false; this.panel = 'backup'; }, { icon: 'lock', size: 17, t });
     Theme.button(this.ui, g, 320, 420, 200, 48, 'Done', () => this.closePanel(), { size: 17, main: true, t });
-    text(g, 'Version ' + BUILD_ID, 320, 466, 13, 'rgba(245,241,234,.55)', 'center', 600);
+    text(g, 'Version ' + BUILD_ID + '  ·  ' + Math.round(Game.dpr * 10) / 10 + 'x sharp', 320, 466, 13, 'rgba(245,241,234,.55)', 'center', 600);
     // right column: the secret code keypad
     g.fillStyle = UI.line; g.fillRect(450, 146, 1, 316);
     text(g, 'Secret code', 616, 150, 16, UI.goldHi, 'center', 700);
