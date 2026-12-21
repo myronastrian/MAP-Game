@@ -86,16 +86,17 @@ const Puzzle = {
   params(n) {
     const tries = Save.data.tries[this.tkey()] || 0, boss = this.boss, easy = !!Save.data.easy;
     return {
-      // gentle all the way: the string stops growing at 72 jewels and the speed levels off (Easy mode slows it further)
-      count: Math.min(72, 40 + Math.round(n * 1.6)) + (boss ? 10 : 0) - (easy ? 8 : 0),
-      colors: Math.max(3, (n < 2 ? 3 : n < 16 ? 4 : 5) - (easy ? 1 : 0)),
-      speed: Math.min(48, 34 + n * 0.7) * Math.max(0.45, Math.pow(0.85, tries)) * (easy ? 0.75 : 1),
-      powers: n < 1 ? 0.05 : 0.07,
+      // 500 levels that get steadily harder: the first 20 ramp up quickly, then every level adds a little more
+      // (longer strings, faster jewels, a sixth colour from level 181). Losses still slow a level down; Easy mode slows all of them.
+      count: Math.round(Math.min(72, 40 + n * 1.6) + 14 * clamp((n - 20) / 380, 0, 1)) + (boss ? 10 : 0) - (easy ? 8 : 0),
+      colors: Math.max(3, (n < 2 ? 3 : n < 16 ? 4 : n < 180 ? 5 : 6) - (easy ? 1 : 0)),
+      speed: (Math.min(48, 34 + n * 0.7) + 12 * clamp((n - 20) / 480, 0, 1)) * Math.max(0.45, Math.pow(0.85, tries)) * (easy ? 0.75 : 1),
+      powers: n < 1 ? 0.05 : lerp(0.07, 0.05, clamp(n / 500, 0, 1)),
       tries,
     };
   },
   start(n, daily = false) {
-    this.lvl = n; this.daily = daily; this.paused = false; this.bestChain = 0; this.boss = !daily && (n + 1) % 10 === 0; const P = this.params(n);
+    this.lvl = n; this.daily = daily; this.paused = false; this.champGo = false; this.bestChain = 0; this.boss = !daily && (n + 1) % 10 === 0; const P = this.params(n);
     this.speed = P.speed; this.colors = P.colors; this.tries = P.tries;
     this.shape = SHAPES[n % SHAPES.length]; this.mirror = Math.floor(n / SHAPES.length) % 2 === 1;
     this.buildPath(); this.makeBoard(); this.makeSprites();
@@ -103,7 +104,7 @@ const Puzzle = {
     const list = []; let c = Math.floor(R() * P.colors), run = 0, lastPw = -9;
     for (let i = 0; i < P.count; i++) {
       // short runs of the same jewel, so there's always something easy to aim at
-      if (run <= 0) { let nc; do nc = Math.floor(R() * P.colors); while (nc === c && P.colors > 1); c = nc; run = 1 + Math.floor(R() * (n < 6 ? 3 : 2.4)); }
+      if (run <= 0) { let nc; do nc = Math.floor(R() * P.colors); while (nc === c && P.colors > 1); c = nc; run = 1 + Math.floor(R() * (n < 6 ? 3 : lerp(2.4, 1.9, clamp(n / 500, 0, 1)))); }
       run--;
       const b = { s: 0, c, x: 0, y: 0 };
       if (i > 4 && i - lastPw > 7 && R() < P.powers) { b.pw = ['slow', 'back', 'bomb', 'sparkle', 'paint', 'magnet'][Math.floor(R() * (n < 3 ? 4 : 6))]; lastPw = i; }
@@ -206,7 +207,7 @@ const Puzzle = {
 
   // ---------- art, drawn once per level ----------
   makeBoard() {
-    const c = document.createElement('canvas'), S = 2; c.width = VW * S; c.height = VH * S;
+    const c = document.createElement('canvas'), S = HI(); c.width = Math.round(VW * S); c.height = Math.round(VH * S);
     const g = c.getContext('2d'); g.scale(S, S);
     // behind the track: a real photograph of the museum, softened and dimmed so the jewels stand out
     // behind the track: this level's own painted room
@@ -405,6 +406,7 @@ const Puzzle = {
     }
   },
   win() {
+    if (!this.daily && this.lvl === LEVEL_COUNT - 1 && !Save.data.champion) { Save.data.champion = 1; this.champGo = true; }   // level 500!
     this.state = 'won'; this.stateT = 0; this.claim(); Stats.add('wins'); const st = Stats.d(); st.best = Math.max(st.best || 0, this.score); Music.stop(0.25); Haptic.tap(true); this.floater = null; this.starReady = false;
     this.words.push({ s: this.boss ? 'Grand prize!' : this.daily ? 'Daily puzzle done!' : 'Magnificent!', x: 480, y: 230, t: 0, big: true });
     this.confetti(120, VH + 10, 70, 0.7); this.confetti(840, VH + 10, 70, 0.7); setTimeout(() => this.state === 'won' && this.confetti(480, VH + 10, 80, 0.9), 450);
@@ -871,6 +873,7 @@ const Puzzle = {
   },
   updateReveal(dt) {
     const R = this.reveal; R.t += dt; if (R.chosen) R.ct += dt;
+    if (this.champGo && (R.chosen ? R.ct > 3.4 : !this.prizes.length && R.t > 2.2) && !Game.fadeTo && !(Collection.allDone() && !Save.data.finaleSeen)) { this.champGo = false; Game.go('finale', () => Finale.enter('champ')); return; }
     if (R.chosen && R.ct > 3.4 && Collection.allDone() && !Save.data.finaleSeen && !Game.fadeTo) { Game.go('finale', () => Finale.enter()); return; }   // the 147th piece: the grand finale
     if (this.boss && !R.second && R.chosen && R.ct > 2.6 && !Collection.allDone()) {   // grand prize: a second choice
       this.prizes = Collection.offer(setOf(this.lvl)); Save.data.choosing = 1; Save.write();
@@ -930,7 +933,7 @@ const Puzzle = {
     this.drawConfetti(g);
     if (done || none) {
       const k = 0.5 + 0.5 * Math.sin(t * 3);
-      grandButton(this.ui, g, 604, 494, Collection.allDone() ? 'Play a round' : `Play level ${Collection.nextLevel() + 1}`, () => Game.playNext(), true, k, 240);
+      grandButton(this.ui, g, 604, 494, Collection.label(), () => Game.playNext(), true, k, 240);
       grandButton(this.ui, g, 356, 494, 'See my collection', () => Game.toCollection(R.chosen || undefined), false, 0, 240);
       if (R.chosen) text(g, 'Tap it to take a closer look', 480, 452, 18, '#ffffff', 'center', 700);
     }

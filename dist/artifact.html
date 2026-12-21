@@ -15,7 +15,7 @@ canvas#game{display:block;position:fixed;inset:0;touch-action:none}
 <script>
 // Pollack’s Treasure Hunt — core: constants, helpers, input (gamepad + keyboard + touch), save.
 'use strict';
-const BUILD_ID = 'OR-1220-0815';
+const BUILD_ID = 'OR-1221-0430';
 const VW = 960, VH = 540;            // logical view, 16:9 like a 1080p handheld
 const PX = 48;                       // pixels per metre (horizontal)
 const DEPTH = 0.78;                 // floor foreshortening
@@ -165,6 +165,8 @@ function prompt(g, label, words, x, y, align = 'left') {
   return w;
 }
 const IS_TOUCH = matchMedia('(pointer: coarse)').matches;
+// device pixels per game pixel, so cached drawings (boards, gold titles) are made at the screen's real sharpness
+const HI = () => typeof Game !== 'undefined' && Game.dpr ? clamp(Math.ceil(Game.dpr * Game.scale * 4) / 4, 1.5, 3) : 2;
 
 // ---------- Photo assets (bundled next to the page; cached for offline by the service worker) ----------
 const Assets = {
@@ -1066,13 +1068,13 @@ const Theme = {
   // gold text: a clean gradient with a soft glow and a shine that sweeps across now and then
   foil(g, s, x, y, size, font = FONT.display, weight = 700, style = '', t = 0, track = 0) {
     if (font === FONT.serif || font === FONT.display) { font = FONT.display; weight = 700; style = ''; }
-    const key = [s, size, font, weight, style, track].join('|');
+    const S = HI(), key = [s, size, font, weight, style, track, S].join('|');
     let c = this._c[key];
     if (!c || c.fontGen !== this.fontGen()) {
       c = document.createElement('canvas'); const b = c.getContext('2d'), f = `${style} ${weight} ${size}px ${font}`.trim();
       b.font = f; if (track) b.letterSpacing = track + 'px';
-      const w = Math.ceil(b.measureText(s).width + size * 0.8 + Math.abs(track) * s.length), h = Math.ceil(size * 1.7), S = 2;
-      c.width = w * S; c.height = h * S; c.w = w; c.h = h; b.scale(S, S); b.font = f; if (track) b.letterSpacing = track + 'px'; b.textAlign = 'center'; b.textBaseline = 'middle';
+      const w = Math.ceil(b.measureText(s).width + size * 0.8 + Math.abs(track) * s.length), h = Math.ceil(size * 1.7);
+      c.width = Math.ceil(w * S); c.height = Math.ceil(h * S); c.w = w; c.h = h; b.scale(S, S); b.font = f; if (track) b.letterSpacing = track + 'px'; b.textAlign = 'center'; b.textBaseline = 'middle';
       b.save(); b.shadowColor = 'rgba(0,0,0,.55)'; b.shadowBlur = size * 0.25; b.shadowOffsetY = size * 0.06; b.fillStyle = '#b07a22'; b.fillText(s, w / 2, h / 2); b.restore();
       const gr = b.createLinearGradient(0, h / 2 - size * 0.5, 0, h / 2 + size * 0.5); gr.addColorStop(0, '#fff4cf'); gr.addColorStop(0.45, '#ffd56e'); gr.addColorStop(1, '#e09a2c');
       b.fillStyle = gr; b.fillText(s, w / 2, h / 2);
@@ -1256,12 +1258,14 @@ function pieceNotes(b) {
 }
 
 // One piece per level: after each win Michael picks one of four silhouettes.
-const LEVEL_COUNT = 40;   // distinct level layouts; play continues past this (layouts repeat, harder) until every piece is collected
+const LEVEL_COUNT = 500;   // 500 levels, each a little harder; a piece after every win until all 147 are in, then on to level 500
 const Collection = {
   init() { Save.data.got = Save.data.got || {}; Save.data.level = Save.data.level || 0; Save.data.tries = Save.data.tries || {}; },
   has(ex) { return !!Save.data.got[ex.b.id]; },
   count() { return Object.keys(Save.data.got).length; },
   nextLevel() { return Save.data.level; },
+  free() { return Save.data.level >= LEVEL_COUNT; },   // all 500 beaten: any level, just for fun
+  label() { return this.free() ? 'Play a round' : `Play level ${Save.data.level + 1}`; },
   // the ways Michael can line up his collection; the choice is remembered
   SORTS: [['m', 'M number'], ['y', 'Year'], ['az', 'A to Z'], ['za', 'Z to A'], ['got', 'Order unlocked']],
   sortKey() { return this.SORTS.some(s => s[0] === Save.data.sort) ? Save.data.sort : 'm'; },
@@ -1294,7 +1298,7 @@ const Collection = {
     }
     return ids.map(id => EXHIBITS.find(e => e.b.id === id));
   },
-  win(n) { if (n >= Save.data.level) Save.data.level = n + 1; delete Save.data.tries[n]; Save.data.choosing = 1; Save.write(); },
+  win(n) { if (n >= Save.data.level) Save.data.level = Math.min(LEVEL_COUNT, n + 1); delete Save.data.tries[n]; if (!this.allDone()) Save.data.choosing = 1; Save.write(); },
   pick(ex) { Save.data.gotN = (Save.data.gotN || 1) + 1; Save.data.got[ex.b.id] = Save.data.gotN; delete Save.data.offer; delete Save.data.choosing; Save.write(); },
 };
 
@@ -1319,7 +1323,7 @@ const Silhouette = {
   of(b) {   // a sharp one from the full photo, falling back to the small atlas copy while it loads
     let c = this.cache.get(b.id); if (c) return c;
     const im = Assets.img('assets/b/' + b.id + '.webp'); if (!im) return null;
-    c = document.createElement('canvas'); c.width = 320; c.height = Math.round(320 * im.height / im.width);
+    c = document.createElement('canvas'); c.width = 640; c.height = Math.round(640 * im.height / im.width);
     const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height); g.globalCompositeOperation = 'source-in';
     const f = g.createLinearGradient(0, 0, 0, c.height); f.addColorStop(0, '#2c2a34'); f.addColorStop(0.6, '#121118'); f.addColorStop(1, '#07070b'); g.fillStyle = f; g.fillRect(0, 0, c.width, c.height);
     // a gold rim of light along the top edges, as if lit from above
@@ -1331,6 +1335,8 @@ const Silhouette = {
     return c;
   },
 };
+// the sharpest photo of a piece that's loaded: the HD one where we have it, else the standard one
+const bigImg = b => { const hd = Assets.img('assets/hd/' + b.id + '.webp'); return hd || Assets.img('assets/b/' + b.id + '.webp'); };
 // Draw a piece into a box (bottom-centred): its photo if collected, its silhouette if not.
 function drawPiece(g, ex, cx, base, maxW, maxH, locked, alpha = 1) {
   const b = ex.b, asp = b.w / b.h; let w = maxW, h = w / asp; if (h > maxH) { h = maxH; w = h * asp; }
@@ -1611,7 +1617,7 @@ const Show = {
   enter(i) { this.i = i; this.reset(); },
   reset() { this.on = true; this.lit = 0.2; this.t = 0; this.sparks = []; this.step = 0; this.burst = 0.6; Sfx.motorOff(); this.nextNote = Sfx.now() + 0.7; this.preload(); },
   ex() { return Hub.list[this.i]; },
-  preload() { for (const d of [0, 1, -1, 2]) { const e = Hub.list[(this.i + d + Hub.list.length) % Hub.list.length]; Assets.img('assets/b/' + e.b.id + '.webp'); } const b = this.ex().b; if (Anim.has(b)) Anim.preload(b); },
+  preload() { for (const d of [0, 1, -1, 2]) { const e = Hub.list[(this.i + d + Hub.list.length) % Hub.list.length]; Assets.img('assets/b/' + e.b.id + '.webp'); Assets.img('assets/hd/' + e.b.id + '.webp'); } const b = this.ex().b; if (Anim.has(b)) Anim.preload(b); },
   leave() { Sfx.motorOff(); },
   go(d) {   // step to the next piece you've collected
     for (let k = 1; k <= Hub.list.length; k++) { const j = (this.i + d * k + Hub.list.length * k) % Hub.list.length; if (Collection.has(Hub.list[j])) { if (j !== this.i) { this.i = j; Sfx.page(); this.reset(); } return; } }
@@ -1663,7 +1669,7 @@ const Show = {
     { const fl = g.createLinearGradient(0, L.base - 6, 0, VH); fl.addColorStop(0, 'rgba(0,0,0,0)'); fl.addColorStop(0.08, 'rgba(6,5,4,.55)'); fl.addColorStop(1, 'rgba(2,2,2,.85)'); g.fillStyle = fl; g.fillRect(0, L.base - 6, 640, VH - L.base + 6);
       const ln = g.createLinearGradient(L.cx - 300, 0, L.cx + 300, 0); ln.addColorStop(0, 'rgba(255,210,130,0)'); ln.addColorStop(0.5, 'rgba(255,210,130,.45)'); ln.addColorStop(1, 'rgba(255,210,130,0)'); g.fillStyle = ln; g.fillRect(L.cx - 300, L.base + 2, 600, 1); }
     // the piece itself (a real photograph, cut out), breathing gently in the light
-    const im = Assets.img('assets/b/' + b.id + '.webp');
+    const im = bigImg(b);
     const breathe = 1 + Math.sin(t * 1.6) * 0.004;
     const dw = L.w * breathe, dh = L.h * breathe, x0 = L.cx - dw / 2, y0 = L.base + 2 - dh;
     g.fillStyle = 'rgba(20,8,4,.5)'; g.beginPath(); g.ellipse(L.cx, L.base + 3, dw * 0.5, 7, 0, 0, TAU); g.fill();
@@ -1819,16 +1825,17 @@ const Puzzle = {
   params(n) {
     const tries = Save.data.tries[this.tkey()] || 0, boss = this.boss, easy = !!Save.data.easy;
     return {
-      // gentle all the way: the string stops growing at 72 jewels and the speed levels off (Easy mode slows it further)
-      count: Math.min(72, 40 + Math.round(n * 1.6)) + (boss ? 10 : 0) - (easy ? 8 : 0),
-      colors: Math.max(3, (n < 2 ? 3 : n < 16 ? 4 : 5) - (easy ? 1 : 0)),
-      speed: Math.min(48, 34 + n * 0.7) * Math.max(0.45, Math.pow(0.85, tries)) * (easy ? 0.75 : 1),
-      powers: n < 1 ? 0.05 : 0.07,
+      // 500 levels that get steadily harder: the first 20 ramp up quickly, then every level adds a little more
+      // (longer strings, faster jewels, a sixth colour from level 181). Losses still slow a level down; Easy mode slows all of them.
+      count: Math.round(Math.min(72, 40 + n * 1.6) + 14 * clamp((n - 20) / 380, 0, 1)) + (boss ? 10 : 0) - (easy ? 8 : 0),
+      colors: Math.max(3, (n < 2 ? 3 : n < 16 ? 4 : n < 180 ? 5 : 6) - (easy ? 1 : 0)),
+      speed: (Math.min(48, 34 + n * 0.7) + 12 * clamp((n - 20) / 480, 0, 1)) * Math.max(0.45, Math.pow(0.85, tries)) * (easy ? 0.75 : 1),
+      powers: n < 1 ? 0.05 : lerp(0.07, 0.05, clamp(n / 500, 0, 1)),
       tries,
     };
   },
   start(n, daily = false) {
-    this.lvl = n; this.daily = daily; this.paused = false; this.bestChain = 0; this.boss = !daily && (n + 1) % 10 === 0; const P = this.params(n);
+    this.lvl = n; this.daily = daily; this.paused = false; this.champGo = false; this.bestChain = 0; this.boss = !daily && (n + 1) % 10 === 0; const P = this.params(n);
     this.speed = P.speed; this.colors = P.colors; this.tries = P.tries;
     this.shape = SHAPES[n % SHAPES.length]; this.mirror = Math.floor(n / SHAPES.length) % 2 === 1;
     this.buildPath(); this.makeBoard(); this.makeSprites();
@@ -1836,7 +1843,7 @@ const Puzzle = {
     const list = []; let c = Math.floor(R() * P.colors), run = 0, lastPw = -9;
     for (let i = 0; i < P.count; i++) {
       // short runs of the same jewel, so there's always something easy to aim at
-      if (run <= 0) { let nc; do nc = Math.floor(R() * P.colors); while (nc === c && P.colors > 1); c = nc; run = 1 + Math.floor(R() * (n < 6 ? 3 : 2.4)); }
+      if (run <= 0) { let nc; do nc = Math.floor(R() * P.colors); while (nc === c && P.colors > 1); c = nc; run = 1 + Math.floor(R() * (n < 6 ? 3 : lerp(2.4, 1.9, clamp(n / 500, 0, 1)))); }
       run--;
       const b = { s: 0, c, x: 0, y: 0 };
       if (i > 4 && i - lastPw > 7 && R() < P.powers) { b.pw = ['slow', 'back', 'bomb', 'sparkle', 'paint', 'magnet'][Math.floor(R() * (n < 3 ? 4 : 6))]; lastPw = i; }
@@ -1939,7 +1946,7 @@ const Puzzle = {
 
   // ---------- art, drawn once per level ----------
   makeBoard() {
-    const c = document.createElement('canvas'), S = 2; c.width = VW * S; c.height = VH * S;
+    const c = document.createElement('canvas'), S = HI(); c.width = Math.round(VW * S); c.height = Math.round(VH * S);
     const g = c.getContext('2d'); g.scale(S, S);
     // behind the track: a real photograph of the museum, softened and dimmed so the jewels stand out
     // behind the track: this level's own painted room
@@ -2138,6 +2145,7 @@ const Puzzle = {
     }
   },
   win() {
+    if (!this.daily && this.lvl === LEVEL_COUNT - 1 && !Save.data.champion) { Save.data.champion = 1; this.champGo = true; }   // level 500!
     this.state = 'won'; this.stateT = 0; this.claim(); Stats.add('wins'); const st = Stats.d(); st.best = Math.max(st.best || 0, this.score); Music.stop(0.25); Haptic.tap(true); this.floater = null; this.starReady = false;
     this.words.push({ s: this.boss ? 'Grand prize!' : this.daily ? 'Daily puzzle done!' : 'Magnificent!', x: 480, y: 230, t: 0, big: true });
     this.confetti(120, VH + 10, 70, 0.7); this.confetti(840, VH + 10, 70, 0.7); setTimeout(() => this.state === 'won' && this.confetti(480, VH + 10, 80, 0.9), 450);
@@ -2604,6 +2612,7 @@ const Puzzle = {
   },
   updateReveal(dt) {
     const R = this.reveal; R.t += dt; if (R.chosen) R.ct += dt;
+    if (this.champGo && (R.chosen ? R.ct > 3.4 : !this.prizes.length && R.t > 2.2) && !Game.fadeTo && !(Collection.allDone() && !Save.data.finaleSeen)) { this.champGo = false; Game.go('finale', () => Finale.enter('champ')); return; }
     if (R.chosen && R.ct > 3.4 && Collection.allDone() && !Save.data.finaleSeen && !Game.fadeTo) { Game.go('finale', () => Finale.enter()); return; }   // the 147th piece: the grand finale
     if (this.boss && !R.second && R.chosen && R.ct > 2.6 && !Collection.allDone()) {   // grand prize: a second choice
       this.prizes = Collection.offer(setOf(this.lvl)); Save.data.choosing = 1; Save.write();
@@ -2663,7 +2672,7 @@ const Puzzle = {
     this.drawConfetti(g);
     if (done || none) {
       const k = 0.5 + 0.5 * Math.sin(t * 3);
-      grandButton(this.ui, g, 604, 494, Collection.allDone() ? 'Play a round' : `Play level ${Collection.nextLevel() + 1}`, () => Game.playNext(), true, k, 240);
+      grandButton(this.ui, g, 604, 494, Collection.label(), () => Game.playNext(), true, k, 240);
       grandButton(this.ui, g, 356, 494, 'See my collection', () => Game.toCollection(R.chosen || undefined), false, 0, 240);
       if (R.chosen) text(g, 'Tap it to take a closer look', 480, 452, 18, '#ffffff', 'center', 700);
     }
@@ -2700,7 +2709,7 @@ const Hub = {
     this.pos = this.sel; this.preload();
   },
   ex() { return this.list[this.sel]; },
-  preload() { for (let d = -4; d <= 4; d++) { const e = this.list[this.sel + d]; if (e) Assets.img('assets/b/' + e.b.id + '.webp'); } },
+  preload() { for (let d = -4; d <= 4; d++) { const e = this.list[this.sel + d]; if (e) { Assets.img('assets/b/' + e.b.id + '.webp'); if (Math.abs(d) <= 1) Assets.img('assets/hd/' + e.b.id + '.webp'); } } },
   go(d) {
     const n = clamp(this.sel + d, 0, this.list.length - 1); if (n === this.sel) { this.nudge = d * 0.25; return; }
     this.sel = n; Sfx.page(); this.preload(); Save.data.hubId = this.ex().b.id;
@@ -2764,7 +2773,7 @@ const Hub = {
     g.font = `600 15px ${FONT.ui}`; const sw = g.measureText('Sort: ' + sk).width + 62;
     Theme.button(this.ui, g, VW - 156 - sw / 2, 38, sw, 44, 'Sort: ' + sk, () => this.cycleSort(), { t, size: 15, icon: 'sort', r: 20 });
     const ex = this.ex(), have = Collection.has(ex), done = Collection.allDone();
-    const playLbl = done ? 'Play a round' : `Play level ${Collection.nextLevel() + 1}`;
+    const playLbl = Collection.label();
     if (have) {
       Theme.button(this.ui, g, 366, 464, 212, 52, 'Take a closer look', () => Game.openShow(ex, 'hub'), { t, icon: 'search', size: 17 });
       Theme.button(this.ui, g, 594, 464, 212, 52, playLbl, () => Game.playNext(), { main: true, t, icon: 'play', size: 17 });
@@ -3324,7 +3333,7 @@ const Menu = {
     // the title
     Theme.logo(g, 480, 100, t, 1, t);
     // buttons rise in one after another
-    const bIn = k => E.back((t - 0.9 - k * 0.12) / 0.55), sub = Save.data.choosing ? 'Choose your new piece' : n === 0 && !Save.data.storySeen ? 'Start here' : `Level ${Collection.nextLevel() + 1}`;
+    const bIn = k => E.back((t - 0.9 - k * 0.12) / 0.55), sub = Save.data.choosing ? 'Choose your new piece' : n === 0 && !Save.data.storySeen ? 'Start here' : Collection.free() ? 'Any level you like' : `Level ${Collection.nextLevel() + 1} of ${LEVEL_COUNT}`;
     const bt = (k, x, y, w, h, label, fn, opt) => { const a = bIn(k); Theme.button(this.ui, g, x, y, w, h, label, fn, Object.assign({ t, alpha: clamp(a, 0, 1), dy: (1 - a) * 30 }, opt)); };
     bt(0, 480, 256, 300, 84, 'Play', () => Game.resume(), { main: true, sub, size: 32, pulse: true, icon: 'play', r: 22 });
     bt(1, 480, 334, 300, 56, `My Collection  ·  ${n} of ${EXHIBITS.length}`, () => Game.toCollection(), { size: 20, icon: 'grid' });
@@ -3774,7 +3783,7 @@ const Slides = {
   t: 0, k: 0, i: 0, list: [], ui: [], auto: true, prev: -1,
   enter() { this.list = Collection.sorted('got').filter(e => Collection.has(e)); this.i = 0; this.t = 0; this.k = 0; this.auto = true; this.prev = -1; this.load(); },
   ex() { return this.list[this.i]; },
-  load() { const n = this.list.length; for (const d of [0, 1, 2]) { if (!n) return; const e = this.list[(this.i + d) % n]; Assets.img('assets/b/' + e.b.id + '.webp'); if (Anim.has(e.b)) Anim.preload(e.b); } },
+  load() { const n = this.list.length; for (const d of [0, 1, 2]) { if (!n) return; const e = this.list[(this.i + d) % n]; Assets.img('assets/b/' + e.b.id + '.webp'); Assets.img('assets/hd/' + e.b.id + '.webp'); if (Anim.has(e.b)) Anim.preload(e.b); } },
   go(d) { const n = this.list.length; if (n < 2) return; this.prev = this.i; this.i = (this.i + d + n) % n; this.k = 0; Sfx.page(); this.load(); },
   update(dt) {
     this.t += dt; this.k += dt;
@@ -3789,7 +3798,7 @@ const Slides = {
     g.save(); g.globalAlpha = a;
     Decor.spot(g, 480, 404, Math.max(dw, 320) + 60, 0.9);
     g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.ellipse(480, 406, dw * 0.5, 9, 0, 0, TAU); g.fill();
-    const im = Assets.img('assets/b/' + b.id + '.webp');
+    const im = bigImg(b);
     if (!(Anim.has(b) && Anim.draw(g, b, x0, y0, dw, dh, k)) && im) g.drawImage(im, x0, y0, dw, dh);
     g.restore();
   },
@@ -3976,11 +3985,12 @@ const Panels = {
     const tiles = [
       [`${Collection.count()}`, `of ${EXHIBITS.length} pieces`, 'grid'], [`${S.wins || 0}`, 'levels won'], [`${sets} of 6`, 'sets complete'], [`${(S.best || 0).toLocaleString()}`, 'best score'],
       [`${(S.popped || 0).toLocaleString()}`, 'jewels popped'], [`${S.showtimes || 0}`, 'Showtime stars'], [`${S.treasures || 0}`, 'treasures caught'], [`${S.daily || 0}`, 'daily puzzles'],
-      [`${S.quizRight || 0}`, 'quiz answers right'], [`${(S.shots || 0).toLocaleString()}`, 'jewels fired'], [`Level ${Collection.nextLevel() + 1}`, 'up next'], [time, 'time played'],
+      [`${S.quizRight || 0}`, 'quiz answers right'], [`${(S.shots || 0).toLocaleString()}`, 'jewels fired'], [Collection.free() ? 'All 500' : `Level ${Collection.nextLevel() + 1}`, Collection.free() ? 'levels beaten' : `up next, of ${LEVEL_COUNT}`], [time, 'time played'],
     ];
     const keep = [0, 10, 11], shown = tiles.filter((T, k) => keep.includes(k) || !/^0( |$)|^0 of/.test(T[0]));
     if (shown.length <= 4) text(g, 'Play a few levels and more numbers will appear here.', 480, y + 330, 17, UI.goldHi, 'center', 600);
-    if (Save.data.finaleSeen) Theme.button(M.ui, g, 480, y + 402, 260, 48, 'My certificate', () => Certificate.open(), { main: true, size: 17, icon: 'star', t: M.t });
+    if (Save.data.finaleSeen) Theme.button(M.ui, g, Save.data.champion ? 350 : 480, y + 402, 240, 48, 'My certificate', () => Certificate.open(), { main: true, size: 17, icon: 'star', t: M.t });
+    if (Save.data.champion) Theme.button(M.ui, g, Save.data.finaleSeen ? 610 : 480, y + 402, 240, 48, 'Champion certificate', () => Certificate.open('champ'), { main: true, size: 16, icon: 'star', t: M.t });
     if (Save.data.streak && Streak.now() >= 2) shown.push([`${Streak.now()} days`, 'daily streak']);
     shown.forEach(([v, l], k) => {
       const tx = x + 28 + (k % 4) * 158, ty = y + 92 + Math.floor(k / 4) * 110;
@@ -4088,45 +4098,48 @@ const Streak = {
 
 // ---------- the certificate: an image he can keep, print or show off ----------
 const Certificate = {
-  make() {
+  make(kind = 'all') {
+    const champ = kind === 'champ';
     const W = 1600, H = 1000, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
     const bg = g.createRadialGradient(W / 2, H * 0.4, 50, W / 2, H / 2, W * 0.7); bg.addColorStop(0, '#2b2015'); bg.addColorStop(1, '#0b0806'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
     const gold = g.createLinearGradient(0, 0, 0, H); gold.addColorStop(0, '#fff0bf'); gold.addColorStop(0.5, '#e8b54a'); gold.addColorStop(1, '#b07a22');
     g.strokeStyle = gold; g.lineWidth = 10; g.strokeRect(40, 40, W - 80, H - 80); g.lineWidth = 2; g.strokeRect(64, 64, W - 128, H - 128);
     const T = (s, y, size, font, col = '#fff6dc', weight = 700) => { g.font = `${weight} ${size}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = col; g.fillText(s, W / 2, y); };
     T('POLLACK’S TREASURE HUNT', 150, 34, FONT.ui, '#e8c26a', 800);
-    g.save(); g.shadowColor = 'rgba(255,190,80,.5)'; g.shadowBlur = 30; T('Master Collector', 270, 120, FONT.display, gold); g.restore();
+    g.save(); g.shadowColor = 'rgba(255,190,80,.5)'; g.shadowBlur = 30; T(champ ? 'Grand Champion' : 'Master Collector', 270, 120, FONT.display, gold); g.restore();
     T('This certifies that', 390, 38, FONT.ui, '#e9dcc0', 600);
     T('Michael Pollack', 480, 92, FONT.display, '#ffffff');
-    T(`collected all ${EXHIBITS.length} Barangers in the game.`, 575, 40, FONT.ui, '#e9dcc0', 600);
+    T(champ ? `beat all ${LEVEL_COUNT} levels of the game.` : `collected all ${EXHIBITS.length} Barangers in the game.`, 575, 40, FONT.ui, '#e9dcc0', 600);
     // a row of his pieces
     const have = EXHIBITS.filter(e => Assets.img('assets/b/' + e.b.id + '.webp')).slice(0, 9);
     have.forEach((e, k) => { const im = Assets.img('assets/b/' + e.b.id + '.webp'), bw = 150, bh = 130, cx = W / 2 + (k - (have.length - 1) / 2) * 160, a = im.width / im.height; let w = bw, h = w / a; if (h > bh) { h = bh; w = h * a; } g.drawImage(im, cx - w / 2, 790 - h, w, h); });
-    const day = Save.data.finaleDay ? new Date(Save.data.finaleDay) : new Date();
+    const dd = champ ? Save.data.champDay : Save.data.finaleDay, day = dd ? new Date(dd) : new Date();
     T(day.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }), 860, 30, FONT.ui, '#e8c26a', 700);
     g.font = `italic 700 40px ${FONT.book}`; g.fillStyle = '#e8c26a'; g.textAlign = 'center'; g.fillText('With love, Nick', W / 2, 912);
     return c;
   },
-  open() {
-    Sfx.select(); const c = this.make(), url = c.toDataURL('image/jpeg', 0.92);
+  open(kind = 'all') {
+    Sfx.select(); const c = this.make(kind), url = c.toDataURL('image/jpeg', 0.92);
     const o = document.createElement('div'); o.id = 'cert';
     o.style.cssText = 'position:fixed;inset:0;z-index:9;background:rgba(5,4,3,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;font:700 17px -apple-system,system-ui,sans-serif;color:#fff6dc;text-align:center';
     const im = new Image(); im.src = url; im.style.cssText = 'max-width:92vw;max-height:70vh;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.6);-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto';
     const tip = document.createElement('div'); tip.textContent = 'Press and hold the picture to save it to your Photos.';
     const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:14px';
     const btn = (label, main, fn) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = `font:700 18px -apple-system,system-ui,sans-serif;padding:12px 26px;border-radius:14px;border:1px solid #e8b54a;background:${main ? '#f2c45a' : 'rgba(255,255,255,.06)'};color:${main ? '#241505' : '#fff6dc'}`; b.onclick = fn; row.appendChild(b); };
-    if (navigator.share && navigator.canShare) c.toBlob(bl => { try { const f = new File([bl], 'Master-Collector.jpg', { type: 'image/jpeg' }); if (navigator.canShare({ files: [f] })) { btn('Share or save', true, () => navigator.share({ files: [f], title: 'Master Collector' }).catch(() => {})); row.insertBefore(row.lastChild, row.firstChild); } } catch (e) {} }, 'image/jpeg', 0.92);
+    if (navigator.share && navigator.canShare) c.toBlob(bl => { try { const f = new File([bl], champ2(kind), { type: 'image/jpeg' }); if (navigator.canShare({ files: [f] })) { btn('Share or save', true, () => navigator.share({ files: [f], title: 'Master Collector' }).catch(() => {})); row.insertBefore(row.lastChild, row.firstChild); } } catch (e) {} }, 'image/jpeg', 0.92);
     btn('Close', false, () => o.remove());
     o.append(im, tip, row); document.body.appendChild(o);
   },
 };
 
+const champ2 = kind => kind === 'champ' ? 'Grand-Champion.jpg' : 'Master-Collector.jpg';
 // ---------- the grand finale: all 147 collected ----------
 const Finale = {
   t: 0, ui: [], conf: [], boom: 0, i: 0,
-  enter() {
-    this.t = 0; this.conf = []; this.boom = 0.2; this.i = 0;
-    if (!Save.data.finaleSeen) { Save.data.finaleSeen = 1; Save.data.finaleDay = Date.now(); Save.write(); }
+  enter(kind = 'all') {
+    this.kind = kind; this.t = 0; this.conf = []; this.boom = 0.2; this.i = 0; this.cheered = false;
+    if (kind === 'champ') { if (!Save.data.champDay) { Save.data.champDay = Date.now(); Save.write(); } }
+    else if (!Save.data.finaleSeen) { Save.data.finaleSeen = 1; Save.data.finaleDay = Date.now(); Save.write(); }
     for (const e of EXHIBITS.slice(0, 24)) Assets.img('assets/b/' + e.b.id + '.webp');
   },
   burst(x, y) {
@@ -4150,9 +4163,9 @@ const Finale = {
     g.save(); g.globalCompositeOperation = 'lighter'; for (const c of this.conf) { g.globalAlpha = clamp(1 - c.t / c.life, 0, 1); g.fillStyle = c.c; g.beginPath(); g.arc(c.x, c.y, 2.4, 0, TAU); g.fill(); } g.restore(); g.globalAlpha = 1;
     const a1 = E.back((t - 0.2) / 0.8);
     g.save(); g.globalAlpha = clamp(a1, 0, 1); g.translate(480, 92); g.scale(0.7 + 0.3 * a1, 0.7 + 0.3 * a1);
-    text(g, 'You did it!', 0, -40, 22, UI.goldHi, 'center', 700); Theme.foil(g, 'Master Collector', 0, 6, 62, FONT.display, 700, '', t); g.restore();
+    const champ = this.kind === 'champ'; text(g, champ ? 'All 500 levels!' : 'You did it!', 0, -40, 22, UI.goldHi, 'center', 700); Theme.foil(g, champ ? 'Grand Champion' : 'Master Collector', 0, 6, 62, FONT.display, 700, '', t); g.restore();
     const a2 = E.out((t - 0.9) / 0.8); g.globalAlpha = a2;
-    text(g, `Michael Pollack collected all ${EXHIBITS.length} Barangers!`, 480, 158, 23, '#ffffff', 'center', 700);
+    text(g, this.kind === 'champ' ? `Michael Pollack beat all ${LEVEL_COUNT} levels!` : `Michael Pollack collected all ${EXHIBITS.length} Barangers!`, 480, 158, 23, '#ffffff', 'center', 700);
     // his photo, left
     g.save(); g.translate(250, 318); g.rotate(-0.03); Theme.panel(g, -110, -130, 220, 260, { r: 20, accent: true });
     const ph = Assets.img(MUS('michael_bosch2')); if (ph) { g.save(); Theme.rr(g, -100, -120, 200, 240, 14); g.clip(); Photo.cover(g, ph, -100, -120, 200, 240, 1.02, 0.66, 0.25); g.restore(); }
@@ -4163,10 +4176,10 @@ const Finale = {
     g.save(); g.globalAlpha = a2 * fa; drawPiece(g, ex, 725, 392, 210, 180, false, a2 * fa); g.globalAlpha = a2 * fa;
     const T = Decor.fitTitle(g, ex.b.t, 226, 18); text(g, T.lines[0], 725, 420, T.size, '#ffffff', 'center', 700, 'display'); g.restore();
     g.globalAlpha = a2;
-    text(g, 'Every piece is on display. Thank you for playing!', 480, 474, 18, UI.goldHi, 'center', 600);
+    text(g, this.kind === 'champ' ? 'Every level is beaten. Play any one again, just for fun!' : 'Every piece is on display. Thank you for playing!', 480, 474, 18, UI.goldHi, 'center', 600);
     g.globalAlpha = 1;
     const a3 = clamp(E.back((t - 1.8) / 0.6), 0, 1), o = { t, alpha: a3, dy: (1 - a3) * 20 };
-    Theme.button(this.ui, g, 270, 512, 250, 50, 'My certificate', () => Certificate.open(), Object.assign({ main: true, size: 19, icon: 'star' }, o));
+    Theme.button(this.ui, g, 270, 512, 250, 50, 'My certificate', () => Certificate.open(this.kind), Object.assign({ main: true, size: 19, icon: 'star' }, o));
     Theme.button(this.ui, g, 530, 512, 230, 50, 'My collection', () => Game.toCollection(), Object.assign({ size: 18, icon: 'grid' }, o));
     Theme.button(this.ui, g, 748, 512, 160, 50, 'Menu', () => Game.toMenu(), Object.assign({ size: 18, icon: 'back' }, o));
   },
@@ -4181,7 +4194,7 @@ Object.assign(Panels, {
     const code = Backup.code(), parts = code.split('-');
     g.fillStyle = 'rgba(255,255,255,.06)'; Theme.rr(g, x + 40, y + 166, 540, 96, 14); g.fill(); g.strokeStyle = 'rgba(242,196,90,.4)'; g.lineWidth = 1; g.stroke();
     [parts.slice(0, 5).join('-'), parts.slice(5).join('-')].forEach((ln, k) => text(g, ln, 480, y + 196 + k * 36, 26, UI.goldHi, 'center', 700, 'display'));
-    text(g, `${Collection.count()} of ${EXHIBITS.length} pieces · Level ${Collection.nextLevel() + 1}`, 480, y + 290, 16, 'rgba(245,241,234,.75)', 'center', 600);
+    text(g, `${Collection.count()} of ${EXHIBITS.length} pieces · Level ${Math.min(LEVEL_COUNT, Collection.nextLevel() + 1)}`, 480, y + 290, 16, 'rgba(245,241,234,.75)', 'center', 600);
     Theme.button(M.ui, g, 480 - 125, y + 358, 220, 54, M.copied ? 'Copied!' : 'Copy code', () => { try { navigator.clipboard.writeText(code).then(() => { M.copied = true; }); } catch (e) {} }, { main: true, size: 18, t });
     Theme.button(M.ui, g, 480 + 125, y + 358, 220, 54, 'Restore a code', () => {
       const s = prompt('Type in the backup code:'); if (!s) return;
@@ -4213,7 +4226,7 @@ const Game = {
     // first time: straight into the first puzzle. After that: open on the collection.
     Assets.preload(['assets/m/suit.webp', 'assets/m/face.webp']); Photo.preload();
     if (!Save.data.xmasSeen) { this.scene = 'xmas'; Xmas.enter(); } else { this.scene = 'menu'; Menu.enter(); }   // a Christmas card the very first time, then always the main menu
-    addEventListener('resize', () => this.resize()); this.resize();
+    addEventListener('resize', () => this.resize()); if (window.visualViewport) visualViewport.addEventListener('resize', () => this.resize()); addEventListener('orientationchange', () => setTimeout(() => this.resize(), 120)); this.resize();
     const c = this.canvas;
     const pos = e => {
       const r = c.getBoundingClientRect(); let x = e.clientX - r.left, y = e.clientY - r.top;
@@ -4237,7 +4250,9 @@ const Game = {
     requestAnimationFrame(loop);
   },
   resize() {
-    const w = innerWidth, h = innerHeight; this.dpr = Math.min(2, devicePixelRatio || 1);   // 2x is sharp on every iPhone and saves battery over 3x
+    const vv = window.visualViewport, w = Math.round(vv ? vv.width : innerWidth), h = Math.round(vv ? vv.height : innerHeight);
+    this.dpr = Math.min(Theme.lite ? 2 : 3, devicePixelRatio || 1);   // the screen's full sharpness (3x on iPhone); smoother mode settles for 2x
+    this.sizeKey = w + 'x' + h + '@' + this.dpr;
     this.canvas.width = Math.round(w * this.dpr); this.canvas.height = Math.round(h * this.dpr);
     this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px';
     // On a phone held upright (or an app view that won't rotate) draw the game sideways so it fills the screen.
@@ -4250,7 +4265,7 @@ const Game = {
 
   // ---------- moving between scenes ----------
   playNext() {
-    const n = Collection.allDone() ? Math.floor(Math.random() * LEVEL_COUNT) : Collection.nextLevel();
+    const n = Collection.free() ? Math.floor(Math.random() * LEVEL_COUNT) : Collection.nextLevel();
     Sfx.select(); Show.leave(); this.go('puzzle', () => Puzzle.start(n));
   },
   // the big Play button: finish a pending choice, watch the story the first time, otherwise the next level
@@ -4281,10 +4296,15 @@ const Game = {
 
   // ---------- frame ----------
   frame(dt) {
+    {   // a home-screen app can open before iOS has settled its size: check every frame so the canvas is never stretched
+      const vv = window.visualViewport, k = Math.round(vv ? vv.width : innerWidth) + 'x' + Math.round(vv ? vv.height : innerHeight) + '@' + Math.min(Theme.lite ? 2 : 3, devicePixelRatio || 1);
+      if (k !== this.sizeKey) this.resize();
+    }
     Input.poll();
     if (Input.hit('select')) this.toggleSound();
     if (this.fadeTo) { this.fade = Math.min(1, this.fade + dt / 0.36); if (this.fade >= 1) { this.scene = this.fadeTo; this.fadeTo = null; if (this.fadeCb) this.fadeCb(); this.fadeCb = null; } }
-    else this.fade = Math.max(0, this.fade - dt / 0.4);
+    else if (this.fade > 0 && !this.ready() && (this.holdT = (this.holdT || 0) + dt) < 1.6) this.fade = 1;   // doors stay shut until the photos are sharp
+    else { this.fade = Math.max(0, this.fade - dt / 0.4); if (this.fade <= 0) this.holdT = 0; }
     const s = this.scene;
     if (s === 'inspect') Inspect.update(dt);
     else if (s === 'menu') Menu.update(dt);
@@ -4302,10 +4322,20 @@ const Game = {
     if (s === 'puzzle' && Music.mode === 'calm') Music.stop(0.3);
     Music.tick();
     this.render();
-    if (!this.splashGone && (Assets.img('assets/art/menu.webp') || performance.now() > 5000)) {   // the HTML launch screen fades once the first painted frame is up
+    if (!this.splashGone && ((this.ready() && Assets.img('assets/art/menu.webp')) || performance.now() > 6000)) {   // the HTML launch screen fades once the first painted frame is up
       this.splashGone = true; const sp = document.getElementById('splash'); if (sp) { sp.style.opacity = '0'; setTimeout(() => sp.remove(), 600); }
     }
     Input.endFrame();
+  },
+  // the photos a screen needs before it's shown, so nothing appears blurry and then sharpens
+  ready() {
+    const s = this.scene, ok = p => !!Assets.img(p), b = e => e && ok('assets/b/' + e.b.id + '.webp');
+    if (s === 'menu') return ok('assets/art/menu.webp') && ok(MUS('michael_bosch2')) && b(Menu.feat) && Theme.fontGen() !== 1;
+    if (s === 'hub') { const e = Hub.ex && Hub.ex(); return !e || b(e) || !Collection.has(e); }
+    if (s === 'show') { const e = Show.ex(); return !e || ok('assets/hd/' + e.b.id + '.webp'); }
+    if (s === 'puzzle') return ok(LEVEL_ART(Puzzle.lvl)) && (Puzzle.state !== 'reveal' || Puzzle.prizes.every(b));
+    if (s === 'xmas' || s === 'finale') return ok('assets/art/menu.webp') && ok(MUS('michael_bosch2'));
+    return true;
   },
   toggleSound() { Save.data.muted = !Save.data.muted; Sfx.setMuted(Save.data.muted); Save.write(); },
   updateCasey(dt) {

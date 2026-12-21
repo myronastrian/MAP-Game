@@ -13,7 +13,7 @@ const Game = {
     // first time: straight into the first puzzle. After that: open on the collection.
     Assets.preload(['assets/m/suit.webp', 'assets/m/face.webp']); Photo.preload();
     if (!Save.data.xmasSeen) { this.scene = 'xmas'; Xmas.enter(); } else { this.scene = 'menu'; Menu.enter(); }   // a Christmas card the very first time, then always the main menu
-    addEventListener('resize', () => this.resize()); this.resize();
+    addEventListener('resize', () => this.resize()); if (window.visualViewport) visualViewport.addEventListener('resize', () => this.resize()); addEventListener('orientationchange', () => setTimeout(() => this.resize(), 120)); this.resize();
     const c = this.canvas;
     const pos = e => {
       const r = c.getBoundingClientRect(); let x = e.clientX - r.left, y = e.clientY - r.top;
@@ -37,7 +37,9 @@ const Game = {
     requestAnimationFrame(loop);
   },
   resize() {
-    const w = innerWidth, h = innerHeight; this.dpr = Math.min(2, devicePixelRatio || 1);   // 2x is sharp on every iPhone and saves battery over 3x
+    const vv = window.visualViewport, w = Math.round(vv ? vv.width : innerWidth), h = Math.round(vv ? vv.height : innerHeight);
+    this.dpr = Math.min(Theme.lite ? 2 : 3, devicePixelRatio || 1);   // the screen's full sharpness (3x on iPhone); smoother mode settles for 2x
+    this.sizeKey = w + 'x' + h + '@' + this.dpr;
     this.canvas.width = Math.round(w * this.dpr); this.canvas.height = Math.round(h * this.dpr);
     this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px';
     // On a phone held upright (or an app view that won't rotate) draw the game sideways so it fills the screen.
@@ -50,7 +52,7 @@ const Game = {
 
   // ---------- moving between scenes ----------
   playNext() {
-    const n = Collection.allDone() ? Math.floor(Math.random() * LEVEL_COUNT) : Collection.nextLevel();
+    const n = Collection.free() ? Math.floor(Math.random() * LEVEL_COUNT) : Collection.nextLevel();
     Sfx.select(); Show.leave(); this.go('puzzle', () => Puzzle.start(n));
   },
   // the big Play button: finish a pending choice, watch the story the first time, otherwise the next level
@@ -81,10 +83,15 @@ const Game = {
 
   // ---------- frame ----------
   frame(dt) {
+    {   // a home-screen app can open before iOS has settled its size: check every frame so the canvas is never stretched
+      const vv = window.visualViewport, k = Math.round(vv ? vv.width : innerWidth) + 'x' + Math.round(vv ? vv.height : innerHeight) + '@' + Math.min(Theme.lite ? 2 : 3, devicePixelRatio || 1);
+      if (k !== this.sizeKey) this.resize();
+    }
     Input.poll();
     if (Input.hit('select')) this.toggleSound();
     if (this.fadeTo) { this.fade = Math.min(1, this.fade + dt / 0.36); if (this.fade >= 1) { this.scene = this.fadeTo; this.fadeTo = null; if (this.fadeCb) this.fadeCb(); this.fadeCb = null; } }
-    else this.fade = Math.max(0, this.fade - dt / 0.4);
+    else if (this.fade > 0 && !this.ready() && (this.holdT = (this.holdT || 0) + dt) < 1.6) this.fade = 1;   // doors stay shut until the photos are sharp
+    else { this.fade = Math.max(0, this.fade - dt / 0.4); if (this.fade <= 0) this.holdT = 0; }
     const s = this.scene;
     if (s === 'inspect') Inspect.update(dt);
     else if (s === 'menu') Menu.update(dt);
@@ -102,10 +109,20 @@ const Game = {
     if (s === 'puzzle' && Music.mode === 'calm') Music.stop(0.3);
     Music.tick();
     this.render();
-    if (!this.splashGone && (Assets.img('assets/art/menu.webp') || performance.now() > 5000)) {   // the HTML launch screen fades once the first painted frame is up
+    if (!this.splashGone && ((this.ready() && Assets.img('assets/art/menu.webp')) || performance.now() > 6000)) {   // the HTML launch screen fades once the first painted frame is up
       this.splashGone = true; const sp = document.getElementById('splash'); if (sp) { sp.style.opacity = '0'; setTimeout(() => sp.remove(), 600); }
     }
     Input.endFrame();
+  },
+  // the photos a screen needs before it's shown, so nothing appears blurry and then sharpens
+  ready() {
+    const s = this.scene, ok = p => !!Assets.img(p), b = e => e && ok('assets/b/' + e.b.id + '.webp');
+    if (s === 'menu') return ok('assets/art/menu.webp') && ok(MUS('michael_bosch2')) && b(Menu.feat) && Theme.fontGen() !== 1;
+    if (s === 'hub') { const e = Hub.ex && Hub.ex(); return !e || b(e) || !Collection.has(e); }
+    if (s === 'show') { const e = Show.ex(); return !e || ok('assets/hd/' + e.b.id + '.webp'); }
+    if (s === 'puzzle') return ok(LEVEL_ART(Puzzle.lvl)) && (Puzzle.state !== 'reveal' || Puzzle.prizes.every(b));
+    if (s === 'xmas' || s === 'finale') return ok('assets/art/menu.webp') && ok(MUS('michael_bosch2'));
+    return true;
   },
   toggleSound() { Save.data.muted = !Save.data.muted; Sfx.setMuted(Save.data.muted); Save.write(); },
   updateCasey(dt) {

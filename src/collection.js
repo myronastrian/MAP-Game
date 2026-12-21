@@ -30,12 +30,14 @@ function pieceNotes(b) {
 }
 
 // One piece per level: after each win Michael picks one of four silhouettes.
-const LEVEL_COUNT = 40;   // distinct level layouts; play continues past this (layouts repeat, harder) until every piece is collected
+const LEVEL_COUNT = 500;   // 500 levels, each a little harder; a piece after every win until all 147 are in, then on to level 500
 const Collection = {
   init() { Save.data.got = Save.data.got || {}; Save.data.level = Save.data.level || 0; Save.data.tries = Save.data.tries || {}; },
   has(ex) { return !!Save.data.got[ex.b.id]; },
   count() { return Object.keys(Save.data.got).length; },
   nextLevel() { return Save.data.level; },
+  free() { return Save.data.level >= LEVEL_COUNT; },   // all 500 beaten: any level, just for fun
+  label() { return this.free() ? 'Play a round' : `Play level ${Save.data.level + 1}`; },
   // the ways Michael can line up his collection; the choice is remembered
   SORTS: [['m', 'M number'], ['y', 'Year'], ['az', 'A to Z'], ['za', 'Z to A'], ['got', 'Order unlocked']],
   sortKey() { return this.SORTS.some(s => s[0] === Save.data.sort) ? Save.data.sort : 'm'; },
@@ -68,7 +70,7 @@ const Collection = {
     }
     return ids.map(id => EXHIBITS.find(e => e.b.id === id));
   },
-  win(n) { if (n >= Save.data.level) Save.data.level = n + 1; delete Save.data.tries[n]; Save.data.choosing = 1; Save.write(); },
+  win(n) { if (n >= Save.data.level) Save.data.level = Math.min(LEVEL_COUNT, n + 1); delete Save.data.tries[n]; if (!this.allDone()) Save.data.choosing = 1; Save.write(); },
   pick(ex) { Save.data.gotN = (Save.data.gotN || 1) + 1; Save.data.got[ex.b.id] = Save.data.gotN; delete Save.data.offer; delete Save.data.choosing; Save.write(); },
 };
 
@@ -93,7 +95,7 @@ const Silhouette = {
   of(b) {   // a sharp one from the full photo, falling back to the small atlas copy while it loads
     let c = this.cache.get(b.id); if (c) return c;
     const im = Assets.img('assets/b/' + b.id + '.webp'); if (!im) return null;
-    c = document.createElement('canvas'); c.width = 320; c.height = Math.round(320 * im.height / im.width);
+    c = document.createElement('canvas'); c.width = 640; c.height = Math.round(640 * im.height / im.width);
     const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height); g.globalCompositeOperation = 'source-in';
     const f = g.createLinearGradient(0, 0, 0, c.height); f.addColorStop(0, '#2c2a34'); f.addColorStop(0.6, '#121118'); f.addColorStop(1, '#07070b'); g.fillStyle = f; g.fillRect(0, 0, c.width, c.height);
     // a gold rim of light along the top edges, as if lit from above
@@ -105,6 +107,8 @@ const Silhouette = {
     return c;
   },
 };
+// the sharpest photo of a piece that's loaded: the HD one where we have it, else the standard one
+const bigImg = b => { const hd = Assets.img('assets/hd/' + b.id + '.webp'); return hd || Assets.img('assets/b/' + b.id + '.webp'); };
 // Draw a piece into a box (bottom-centred): its photo if collected, its silhouette if not.
 function drawPiece(g, ex, cx, base, maxW, maxH, locked, alpha = 1) {
   const b = ex.b, asp = b.w / b.h; let w = maxW, h = w / asp; if (h > maxH) { h = maxH; w = h * asp; }

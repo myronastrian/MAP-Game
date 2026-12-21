@@ -13,7 +13,7 @@ const Show = {
   enter(i) { this.i = i; this.reset(); },
   reset() { this.on = true; this.lit = 0.2; this.t = 0; this.sparks = []; this.step = 0; this.burst = 0.6; Sfx.motorOff(); this.nextNote = Sfx.now() + 0.7; this.preload(); },
   ex() { return Hub.list[this.i]; },
-  preload() { for (const d of [0, 1, -1, 2]) { const e = Hub.list[(this.i + d + Hub.list.length) % Hub.list.length]; Assets.img('assets/b/' + e.b.id + '.webp'); } const b = this.ex().b; if (Anim.has(b)) Anim.preload(b); },
+  preload() { for (const d of [0, 1, -1, 2]) { const e = Hub.list[(this.i + d + Hub.list.length) % Hub.list.length]; Assets.img('assets/b/' + e.b.id + '.webp'); Assets.img('assets/hd/' + e.b.id + '.webp'); } const b = this.ex().b; if (Anim.has(b)) Anim.preload(b); },
   leave() { Sfx.motorOff(); },
   go(d) {   // step to the next piece you've collected
     for (let k = 1; k <= Hub.list.length; k++) { const j = (this.i + d * k + Hub.list.length * k) % Hub.list.length; if (Collection.has(Hub.list[j])) { if (j !== this.i) { this.i = j; Sfx.page(); this.reset(); } return; } }
@@ -65,7 +65,7 @@ const Show = {
     { const fl = g.createLinearGradient(0, L.base - 6, 0, VH); fl.addColorStop(0, 'rgba(0,0,0,0)'); fl.addColorStop(0.08, 'rgba(6,5,4,.55)'); fl.addColorStop(1, 'rgba(2,2,2,.85)'); g.fillStyle = fl; g.fillRect(0, L.base - 6, 640, VH - L.base + 6);
       const ln = g.createLinearGradient(L.cx - 300, 0, L.cx + 300, 0); ln.addColorStop(0, 'rgba(255,210,130,0)'); ln.addColorStop(0.5, 'rgba(255,210,130,.45)'); ln.addColorStop(1, 'rgba(255,210,130,0)'); g.fillStyle = ln; g.fillRect(L.cx - 300, L.base + 2, 600, 1); }
     // the piece itself (a real photograph, cut out), breathing gently in the light
-    const im = Assets.img('assets/b/' + b.id + '.webp');
+    const im = bigImg(b);
     const breathe = 1 + Math.sin(t * 1.6) * 0.004;
     const dw = L.w * breathe, dh = L.h * breathe, x0 = L.cx - dw / 2, y0 = L.base + 2 - dh;
     g.fillStyle = 'rgba(20,8,4,.5)'; g.beginPath(); g.ellipse(L.cx, L.base + 3, dw * 0.5, 7, 0, 0, TAU); g.fill();

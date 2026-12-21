@@ -186,13 +186,13 @@ const Theme = {
   // gold text: a clean gradient with a soft glow and a shine that sweeps across now and then
   foil(g, s, x, y, size, font = FONT.display, weight = 700, style = '', t = 0, track = 0) {
     if (font === FONT.serif || font === FONT.display) { font = FONT.display; weight = 700; style = ''; }
-    const key = [s, size, font, weight, style, track].join('|');
+    const S = HI(), key = [s, size, font, weight, style, track, S].join('|');
     let c = this._c[key];
     if (!c || c.fontGen !== this.fontGen()) {
       c = document.createElement('canvas'); const b = c.getContext('2d'), f = `${style} ${weight} ${size}px ${font}`.trim();
       b.font = f; if (track) b.letterSpacing = track + 'px';
-      const w = Math.ceil(b.measureText(s).width + size * 0.8 + Math.abs(track) * s.length), h = Math.ceil(size * 1.7), S = 2;
-      c.width = w * S; c.height = h * S; c.w = w; c.h = h; b.scale(S, S); b.font = f; if (track) b.letterSpacing = track + 'px'; b.textAlign = 'center'; b.textBaseline = 'middle';
+      const w = Math.ceil(b.measureText(s).width + size * 0.8 + Math.abs(track) * s.length), h = Math.ceil(size * 1.7);
+      c.width = Math.ceil(w * S); c.height = Math.ceil(h * S); c.w = w; c.h = h; b.scale(S, S); b.font = f; if (track) b.letterSpacing = track + 'px'; b.textAlign = 'center'; b.textBaseline = 'middle';
       b.save(); b.shadowColor = 'rgba(0,0,0,.55)'; b.shadowBlur = size * 0.25; b.shadowOffsetY = size * 0.06; b.fillStyle = '#b07a22'; b.fillText(s, w / 2, h / 2); b.restore();
       const gr = b.createLinearGradient(0, h / 2 - size * 0.5, 0, h / 2 + size * 0.5); gr.addColorStop(0, '#fff4cf'); gr.addColorStop(0.45, '#ffd56e'); gr.addColorStop(1, '#e09a2c');
       b.fillStyle = gr; b.fillText(s, w / 2, h / 2);

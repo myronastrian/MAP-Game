@@ -19,7 +19,7 @@ const Hub = {
     this.pos = this.sel; this.preload();
   },
   ex() { return this.list[this.sel]; },
-  preload() { for (let d = -4; d <= 4; d++) { const e = this.list[this.sel + d]; if (e) Assets.img('assets/b/' + e.b.id + '.webp'); } },
+  preload() { for (let d = -4; d <= 4; d++) { const e = this.list[this.sel + d]; if (e) { Assets.img('assets/b/' + e.b.id + '.webp'); if (Math.abs(d) <= 1) Assets.img('assets/hd/' + e.b.id + '.webp'); } } },
   go(d) {
     const n = clamp(this.sel + d, 0, this.list.length - 1); if (n === this.sel) { this.nudge = d * 0.25; return; }
     this.sel = n; Sfx.page(); this.preload(); Save.data.hubId = this.ex().b.id;
@@ -83,7 +83,7 @@ const Hub = {
     g.font = `600 15px ${FONT.ui}`; const sw = g.measureText('Sort: ' + sk).width + 62;
     Theme.button(this.ui, g, VW - 156 - sw / 2, 38, sw, 44, 'Sort: ' + sk, () => this.cycleSort(), { t, size: 15, icon: 'sort', r: 20 });
     const ex = this.ex(), have = Collection.has(ex), done = Collection.allDone();
-    const playLbl = done ? 'Play a round' : `Play level ${Collection.nextLevel() + 1}`;
+    const playLbl = Collection.label();
     if (have) {
       Theme.button(this.ui, g, 366, 464, 212, 52, 'Take a closer look', () => Game.openShow(ex, 'hub'), { t, icon: 'search', size: 17 });
       Theme.button(this.ui, g, 594, 464, 212, 52, playLbl, () => Game.playNext(), { main: true, t, icon: 'play', size: 17 });

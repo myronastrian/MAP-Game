@@ -83,45 +83,48 @@ const Streak = {
 
 // ---------- the certificate: an image he can keep, print or show off ----------
 const Certificate = {
-  make() {
+  make(kind = 'all') {
+    const champ = kind === 'champ';
     const W = 1600, H = 1000, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
     const bg = g.createRadialGradient(W / 2, H * 0.4, 50, W / 2, H / 2, W * 0.7); bg.addColorStop(0, '#2b2015'); bg.addColorStop(1, '#0b0806'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
     const gold = g.createLinearGradient(0, 0, 0, H); gold.addColorStop(0, '#fff0bf'); gold.addColorStop(0.5, '#e8b54a'); gold.addColorStop(1, '#b07a22');
     g.strokeStyle = gold; g.lineWidth = 10; g.strokeRect(40, 40, W - 80, H - 80); g.lineWidth = 2; g.strokeRect(64, 64, W - 128, H - 128);
     const T = (s, y, size, font, col = '#fff6dc', weight = 700) => { g.font = `${weight} ${size}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = col; g.fillText(s, W / 2, y); };
     T('POLLACK’S TREASURE HUNT', 150, 34, FONT.ui, '#e8c26a', 800);
-    g.save(); g.shadowColor = 'rgba(255,190,80,.5)'; g.shadowBlur = 30; T('Master Collector', 270, 120, FONT.display, gold); g.restore();
+    g.save(); g.shadowColor = 'rgba(255,190,80,.5)'; g.shadowBlur = 30; T(champ ? 'Grand Champion' : 'Master Collector', 270, 120, FONT.display, gold); g.restore();
     T('This certifies that', 390, 38, FONT.ui, '#e9dcc0', 600);
     T('Michael Pollack', 480, 92, FONT.display, '#ffffff');
-    T(`collected all ${EXHIBITS.length} Barangers in the game.`, 575, 40, FONT.ui, '#e9dcc0', 600);
+    T(champ ? `beat all ${LEVEL_COUNT} levels of the game.` : `collected all ${EXHIBITS.length} Barangers in the game.`, 575, 40, FONT.ui, '#e9dcc0', 600);
     // a row of his pieces
     const have = EXHIBITS.filter(e => Assets.img('assets/b/' + e.b.id + '.webp')).slice(0, 9);
     have.forEach((e, k) => { const im = Assets.img('assets/b/' + e.b.id + '.webp'), bw = 150, bh = 130, cx = W / 2 + (k - (have.length - 1) / 2) * 160, a = im.width / im.height; let w = bw, h = w / a; if (h > bh) { h = bh; w = h * a; } g.drawImage(im, cx - w / 2, 790 - h, w, h); });
-    const day = Save.data.finaleDay ? new Date(Save.data.finaleDay) : new Date();
+    const dd = champ ? Save.data.champDay : Save.data.finaleDay, day = dd ? new Date(dd) : new Date();
     T(day.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }), 860, 30, FONT.ui, '#e8c26a', 700);
     g.font = `italic 700 40px ${FONT.book}`; g.fillStyle = '#e8c26a'; g.textAlign = 'center'; g.fillText('With love, Nick', W / 2, 912);
     return c;
   },
-  open() {
-    Sfx.select(); const c = this.make(), url = c.toDataURL('image/jpeg', 0.92);
+  open(kind = 'all') {
+    Sfx.select(); const c = this.make(kind), url = c.toDataURL('image/jpeg', 0.92);
     const o = document.createElement('div'); o.id = 'cert';
     o.style.cssText = 'position:fixed;inset:0;z-index:9;background:rgba(5,4,3,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;font:700 17px -apple-system,system-ui,sans-serif;color:#fff6dc;text-align:center';
     const im = new Image(); im.src = url; im.style.cssText = 'max-width:92vw;max-height:70vh;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.6);-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto';
     const tip = document.createElement('div'); tip.textContent = 'Press and hold the picture to save it to your Photos.';
     const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:14px';
     const btn = (label, main, fn) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = `font:700 18px -apple-system,system-ui,sans-serif;padding:12px 26px;border-radius:14px;border:1px solid #e8b54a;background:${main ? '#f2c45a' : 'rgba(255,255,255,.06)'};color:${main ? '#241505' : '#fff6dc'}`; b.onclick = fn; row.appendChild(b); };
-    if (navigator.share && navigator.canShare) c.toBlob(bl => { try { const f = new File([bl], 'Master-Collector.jpg', { type: 'image/jpeg' }); if (navigator.canShare({ files: [f] })) { btn('Share or save', true, () => navigator.share({ files: [f], title: 'Master Collector' }).catch(() => {})); row.insertBefore(row.lastChild, row.firstChild); } } catch (e) {} }, 'image/jpeg', 0.92);
+    if (navigator.share && navigator.canShare) c.toBlob(bl => { try { const f = new File([bl], champ2(kind), { type: 'image/jpeg' }); if (navigator.canShare({ files: [f] })) { btn('Share or save', true, () => navigator.share({ files: [f], title: 'Master Collector' }).catch(() => {})); row.insertBefore(row.lastChild, row.firstChild); } } catch (e) {} }, 'image/jpeg', 0.92);
     btn('Close', false, () => o.remove());
     o.append(im, tip, row); document.body.appendChild(o);
   },
 };
 
+const champ2 = kind => kind === 'champ' ? 'Grand-Champion.jpg' : 'Master-Collector.jpg';
 // ---------- the grand finale: all 147 collected ----------
 const Finale = {
   t: 0, ui: [], conf: [], boom: 0, i: 0,
-  enter() {
-    this.t = 0; this.conf = []; this.boom = 0.2; this.i = 0;
-    if (!Save.data.finaleSeen) { Save.data.finaleSeen = 1; Save.data.finaleDay = Date.now(); Save.write(); }
+  enter(kind = 'all') {
+    this.kind = kind; this.t = 0; this.conf = []; this.boom = 0.2; this.i = 0; this.cheered = false;
+    if (kind === 'champ') { if (!Save.data.champDay) { Save.data.champDay = Date.now(); Save.write(); } }
+    else if (!Save.data.finaleSeen) { Save.data.finaleSeen = 1; Save.data.finaleDay = Date.now(); Save.write(); }
     for (const e of EXHIBITS.slice(0, 24)) Assets.img('assets/b/' + e.b.id + '.webp');
   },
   burst(x, y) {
@@ -145,9 +148,9 @@ const Finale = {
     g.save(); g.globalCompositeOperation = 'lighter'; for (const c of this.conf) { g.globalAlpha = clamp(1 - c.t / c.life, 0, 1); g.fillStyle = c.c; g.beginPath(); g.arc(c.x, c.y, 2.4, 0, TAU); g.fill(); } g.restore(); g.globalAlpha = 1;
     const a1 = E.back((t - 0.2) / 0.8);
     g.save(); g.globalAlpha = clamp(a1, 0, 1); g.translate(480, 92); g.scale(0.7 + 0.3 * a1, 0.7 + 0.3 * a1);
-    text(g, 'You did it!', 0, -40, 22, UI.goldHi, 'center', 700); Theme.foil(g, 'Master Collector', 0, 6, 62, FONT.display, 700, '', t); g.restore();
+    const champ = this.kind === 'champ'; text(g, champ ? 'All 500 levels!' : 'You did it!', 0, -40, 22, UI.goldHi, 'center', 700); Theme.foil(g, champ ? 'Grand Champion' : 'Master Collector', 0, 6, 62, FONT.display, 700, '', t); g.restore();
     const a2 = E.out((t - 0.9) / 0.8); g.globalAlpha = a2;
-    text(g, `Michael Pollack collected all ${EXHIBITS.length} Barangers!`, 480, 158, 23, '#ffffff', 'center', 700);
+    text(g, this.kind === 'champ' ? `Michael Pollack beat all ${LEVEL_COUNT} levels!` : `Michael Pollack collected all ${EXHIBITS.length} Barangers!`, 480, 158, 23, '#ffffff', 'center', 700);
     // his photo, left
     g.save(); g.translate(250, 318); g.rotate(-0.03); Theme.panel(g, -110, -130, 220, 260, { r: 20, accent: true });
     const ph = Assets.img(MUS('michael_bosch2')); if (ph) { g.save(); Theme.rr(g, -100, -120, 200, 240, 14); g.clip(); Photo.cover(g, ph, -100, -120, 200, 240, 1.02, 0.66, 0.25); g.restore(); }
@@ -158,10 +161,10 @@ const Finale = {
     g.save(); g.globalAlpha = a2 * fa; drawPiece(g, ex, 725, 392, 210, 180, false, a2 * fa); g.globalAlpha = a2 * fa;
     const T = Decor.fitTitle(g, ex.b.t, 226, 18); text(g, T.lines[0], 725, 420, T.size, '#ffffff', 'center', 700, 'display'); g.restore();
     g.globalAlpha = a2;
-    text(g, 'Every piece is on display. Thank you for playing!', 480, 474, 18, UI.goldHi, 'center', 600);
+    text(g, this.kind === 'champ' ? 'Every level is beaten. Play any one again, just for fun!' : 'Every piece is on display. Thank you for playing!', 480, 474, 18, UI.goldHi, 'center', 600);
     g.globalAlpha = 1;
     const a3 = clamp(E.back((t - 1.8) / 0.6), 0, 1), o = { t, alpha: a3, dy: (1 - a3) * 20 };
-    Theme.button(this.ui, g, 270, 512, 250, 50, 'My certificate', () => Certificate.open(), Object.assign({ main: true, size: 19, icon: 'star' }, o));
+    Theme.button(this.ui, g, 270, 512, 250, 50, 'My certificate', () => Certificate.open(this.kind), Object.assign({ main: true, size: 19, icon: 'star' }, o));
     Theme.button(this.ui, g, 530, 512, 230, 50, 'My collection', () => Game.toCollection(), Object.assign({ size: 18, icon: 'grid' }, o));
     Theme.button(this.ui, g, 748, 512, 160, 50, 'Menu', () => Game.toMenu(), Object.assign({ size: 18, icon: 'back' }, o));
   },
@@ -176,7 +179,7 @@ Object.assign(Panels, {
     const code = Backup.code(), parts = code.split('-');
     g.fillStyle = 'rgba(255,255,255,.06)'; Theme.rr(g, x + 40, y + 166, 540, 96, 14); g.fill(); g.strokeStyle = 'rgba(242,196,90,.4)'; g.lineWidth = 1; g.stroke();
     [parts.slice(0, 5).join('-'), parts.slice(5).join('-')].forEach((ln, k) => text(g, ln, 480, y + 196 + k * 36, 26, UI.goldHi, 'center', 700, 'display'));
-    text(g, `${Collection.count()} of ${EXHIBITS.length} pieces · Level ${Collection.nextLevel() + 1}`, 480, y + 290, 16, 'rgba(245,241,234,.75)', 'center', 600);
+    text(g, `${Collection.count()} of ${EXHIBITS.length} pieces · Level ${Math.min(LEVEL_COUNT, Collection.nextLevel() + 1)}`, 480, y + 290, 16, 'rgba(245,241,234,.75)', 'center', 600);
     Theme.button(M.ui, g, 480 - 125, y + 358, 220, 54, M.copied ? 'Copied!' : 'Copy code', () => { try { navigator.clipboard.writeText(code).then(() => { M.copied = true; }); } catch (e) {} }, { main: true, size: 18, t });
     Theme.button(M.ui, g, 480 + 125, y + 358, 220, 54, 'Restore a code', () => {
       const s = prompt('Type in the backup code:'); if (!s) return;

@@ -82,7 +82,7 @@ const Slides = {
   t: 0, k: 0, i: 0, list: [], ui: [], auto: true, prev: -1,
   enter() { this.list = Collection.sorted('got').filter(e => Collection.has(e)); this.i = 0; this.t = 0; this.k = 0; this.auto = true; this.prev = -1; this.load(); },
   ex() { return this.list[this.i]; },
-  load() { const n = this.list.length; for (const d of [0, 1, 2]) { if (!n) return; const e = this.list[(this.i + d) % n]; Assets.img('assets/b/' + e.b.id + '.webp'); if (Anim.has(e.b)) Anim.preload(e.b); } },
+  load() { const n = this.list.length; for (const d of [0, 1, 2]) { if (!n) return; const e = this.list[(this.i + d) % n]; Assets.img('assets/b/' + e.b.id + '.webp'); Assets.img('assets/hd/' + e.b.id + '.webp'); if (Anim.has(e.b)) Anim.preload(e.b); } },
   go(d) { const n = this.list.length; if (n < 2) return; this.prev = this.i; this.i = (this.i + d + n) % n; this.k = 0; Sfx.page(); this.load(); },
   update(dt) {
     this.t += dt; this.k += dt;
@@ -97,7 +97,7 @@ const Slides = {
     g.save(); g.globalAlpha = a;
     Decor.spot(g, 480, 404, Math.max(dw, 320) + 60, 0.9);
     g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.ellipse(480, 406, dw * 0.5, 9, 0, 0, TAU); g.fill();
-    const im = Assets.img('assets/b/' + b.id + '.webp');
+    const im = bigImg(b);
     if (!(Anim.has(b) && Anim.draw(g, b, x0, y0, dw, dh, k)) && im) g.drawImage(im, x0, y0, dw, dh);
     g.restore();
   },
@@ -284,11 +284,12 @@ const Panels = {
     const tiles = [
       [`${Collection.count()}`, `of ${EXHIBITS.length} pieces`, 'grid'], [`${S.wins || 0}`, 'levels won'], [`${sets} of 6`, 'sets complete'], [`${(S.best || 0).toLocaleString()}`, 'best score'],
       [`${(S.popped || 0).toLocaleString()}`, 'jewels popped'], [`${S.showtimes || 0}`, 'Showtime stars'], [`${S.treasures || 0}`, 'treasures caught'], [`${S.daily || 0}`, 'daily puzzles'],
-      [`${S.quizRight || 0}`, 'quiz answers right'], [`${(S.shots || 0).toLocaleString()}`, 'jewels fired'], [`Level ${Collection.nextLevel() + 1}`, 'up next'], [time, 'time played'],
+      [`${S.quizRight || 0}`, 'quiz answers right'], [`${(S.shots || 0).toLocaleString()}`, 'jewels fired'], [Collection.free() ? 'All 500' : `Level ${Collection.nextLevel() + 1}`, Collection.free() ? 'levels beaten' : `up next, of ${LEVEL_COUNT}`], [time, 'time played'],
     ];
     const keep = [0, 10, 11], shown = tiles.filter((T, k) => keep.includes(k) || !/^0( |$)|^0 of/.test(T[0]));
     if (shown.length <= 4) text(g, 'Play a few levels and more numbers will appear here.', 480, y + 330, 17, UI.goldHi, 'center', 600);
-    if (Save.data.finaleSeen) Theme.button(M.ui, g, 480, y + 402, 260, 48, 'My certificate', () => Certificate.open(), { main: true, size: 17, icon: 'star', t: M.t });
+    if (Save.data.finaleSeen) Theme.button(M.ui, g, Save.data.champion ? 350 : 480, y + 402, 240, 48, 'My certificate', () => Certificate.open(), { main: true, size: 17, icon: 'star', t: M.t });
+    if (Save.data.champion) Theme.button(M.ui, g, Save.data.finaleSeen ? 610 : 480, y + 402, 240, 48, 'Champion certificate', () => Certificate.open('champ'), { main: true, size: 16, icon: 'star', t: M.t });
     if (Save.data.streak && Streak.now() >= 2) shown.push([`${Streak.now()} days`, 'daily streak']);
     shown.forEach(([v, l], k) => {
       const tx = x + 28 + (k % 4) * 158, ty = y + 92 + Math.floor(k / 4) * 110;

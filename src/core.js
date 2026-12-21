@@ -150,6 +150,8 @@ function prompt(g, label, words, x, y, align = 'left') {
   return w;
 }
 const IS_TOUCH = matchMedia('(pointer: coarse)').matches;
+// device pixels per game pixel, so cached drawings (boards, gold titles) are made at the screen's real sharpness
+const HI = () => typeof Game !== 'undefined' && Game.dpr ? clamp(Math.ceil(Game.dpr * Game.scale * 4) / 4, 1.5, 3) : 2;
 
 // ---------- Photo assets (bundled next to the page; cached for offline by the service worker) ----------
 const Assets = {
