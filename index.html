@@ -29,7 +29,7 @@ canvas#game{display:block;position:fixed;inset:0;width:100%;height:100%;touch-ac
 <script>
 // Pollack’s Treasure Hunt — core: constants, helpers, input (gamepad + keyboard + touch), save.
 'use strict';
-const BUILD_ID = 'OR-1227-0835';
+const BUILD_ID = 'OR-1227-0845';
 const VW = 960, VH = 540;            // logical view, 16:9 like a 1080p handheld
 const PX = 48;                       // pixels per metre (horizontal)
 const DEPTH = 0.78;                 // floor foreshortening
@@ -4176,13 +4176,13 @@ const Certificate = {
     Sfx.select(); const c = this.make(kind), url = c.toDataURL('image/jpeg', 0.92);
     const o = document.createElement('div'); o.id = 'cert';
     o.style.cssText = 'position:fixed;inset:0;z-index:9;background:rgba(5,4,3,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;font:700 17px -apple-system,system-ui,sans-serif;color:#fff6dc;text-align:center';
-    const im = new Image(); im.src = url; im.style.cssText = 'max-width:92vw;max-height:70vh;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.6);-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto';
+    const im = new Image(); im.src = url; im.style.cssText = 'max-width:92%;max-height:70%;object-fit:contain;min-height:0;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.6);-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto';
     const tip = document.createElement('div'); tip.textContent = 'Press and hold the picture to save it to your Photos.';
     const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:14px';
     const btn = (label, main, fn) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = `font:700 18px -apple-system,system-ui,sans-serif;padding:12px 26px;border-radius:14px;border:1px solid #e8b54a;background:${main ? '#f2c45a' : 'rgba(255,255,255,.06)'};color:${main ? '#241505' : '#fff6dc'}`; b.onclick = fn; row.appendChild(b); };
     if (navigator.share && navigator.canShare) c.toBlob(bl => { try { const f = new File([bl], champ2(kind), { type: 'image/jpeg' }); if (navigator.canShare({ files: [f] })) { btn('Share or save', true, () => navigator.share({ files: [f], title: 'Master Collector' }).catch(() => {})); row.insertBefore(row.lastChild, row.firstChild); } } catch (e) {} }, 'image/jpeg', 0.92);
     btn('Close', false, () => o.remove());
-    o.append(im, tip, row); document.body.appendChild(o);
+    o.append(im, tip, row); document.body.appendChild(o); Game.orient(o);
   },
 };
 
@@ -4431,11 +4431,19 @@ const Game = {
     this.sizeKey = w + 'x' + h + '@' + this.dpr;
     this.canvas.width = Math.round(w * this.dpr); this.canvas.height = Math.round(h * this.dpr);
     if (navigator.standalone) { this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px'; }
+    this.orient(document.getElementById('cert'));
     // On a phone held upright (or an app view that won't rotate) draw the game sideways so it fills the screen.
     this.rot = h > w * 1.1 && (IS_TOUCH || navigator.maxTouchPoints > 0);
     this.vw = w; this.vh = h;
     const ew = this.rot ? h : w, eh = this.rot ? w : h;
     this.scale = Math.min(ew / VW, eh / VH); this.ox = (ew - VW * this.scale) / 2; this.oy = (eh - VH * this.scale) / 2;
+  },
+  // an HTML overlay (the certificate) turned the same way as the game: sideways when the phone is upright
+  orient(el) {
+    if (!el) return; const w = this.vw, h = this.vh, W = this.rot ? h : w, H = this.rot ? w : h;
+    if (this.rot) Object.assign(el.style, { inset: 'auto', left: '0', top: '0', width: h + 'px', height: w + 'px', transformOrigin: '0 0', transform: `translate(0px, ${h}px) rotate(-90deg)`, boxSizing: 'border-box' });
+    else Object.assign(el.style, { transform: '', inset: '0', width: 'auto', height: 'auto', boxSizing: 'border-box' });
+    const im = el.querySelector('img'); if (im) Object.assign(im.style, { maxWidth: Math.round(W * 0.92) + 'px', maxHeight: Math.round(H * 0.66) + 'px' });
   },
   go(scene, cb) { if (this.fadeTo) return; this.fadeTo = scene; this.fadeCb = cb; },
 

@@ -60,11 +60,19 @@ const Game = {
     this.sizeKey = w + 'x' + h + '@' + this.dpr;
     this.canvas.width = Math.round(w * this.dpr); this.canvas.height = Math.round(h * this.dpr);
     if (navigator.standalone) { this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px'; }
+    this.orient(document.getElementById('cert'));
     // On a phone held upright (or an app view that won't rotate) draw the game sideways so it fills the screen.
     this.rot = h > w * 1.1 && (IS_TOUCH || navigator.maxTouchPoints > 0);
     this.vw = w; this.vh = h;
     const ew = this.rot ? h : w, eh = this.rot ? w : h;
     this.scale = Math.min(ew / VW, eh / VH); this.ox = (ew - VW * this.scale) / 2; this.oy = (eh - VH * this.scale) / 2;
+  },
+  // an HTML overlay (the certificate) turned the same way as the game: sideways when the phone is upright
+  orient(el) {
+    if (!el) return; const w = this.vw, h = this.vh, W = this.rot ? h : w, H = this.rot ? w : h;
+    if (this.rot) Object.assign(el.style, { inset: 'auto', left: '0', top: '0', width: h + 'px', height: w + 'px', transformOrigin: '0 0', transform: `translate(0px, ${h}px) rotate(-90deg)`, boxSizing: 'border-box' });
+    else Object.assign(el.style, { transform: '', inset: '0', width: 'auto', height: 'auto', boxSizing: 'border-box' });
+    const im = el.querySelector('img'); if (im) Object.assign(im.style, { maxWidth: Math.round(W * 0.92) + 'px', maxHeight: Math.round(H * 0.66) + 'px' });
   },
   go(scene, cb) { if (this.fadeTo) return; this.fadeTo = scene; this.fadeCb = cb; },
 

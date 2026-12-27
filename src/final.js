@@ -110,13 +110,13 @@ const Certificate = {
     Sfx.select(); const c = this.make(kind), url = c.toDataURL('image/jpeg', 0.92);
     const o = document.createElement('div'); o.id = 'cert';
     o.style.cssText = 'position:fixed;inset:0;z-index:9;background:rgba(5,4,3,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;font:700 17px -apple-system,system-ui,sans-serif;color:#fff6dc;text-align:center';
-    const im = new Image(); im.src = url; im.style.cssText = 'max-width:92vw;max-height:70vh;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.6);-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto';
+    const im = new Image(); im.src = url; im.style.cssText = 'max-width:92%;max-height:70%;object-fit:contain;min-height:0;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.6);-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto';
     const tip = document.createElement('div'); tip.textContent = 'Press and hold the picture to save it to your Photos.';
     const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:14px';
     const btn = (label, main, fn) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = `font:700 18px -apple-system,system-ui,sans-serif;padding:12px 26px;border-radius:14px;border:1px solid #e8b54a;background:${main ? '#f2c45a' : 'rgba(255,255,255,.06)'};color:${main ? '#241505' : '#fff6dc'}`; b.onclick = fn; row.appendChild(b); };
     if (navigator.share && navigator.canShare) c.toBlob(bl => { try { const f = new File([bl], champ2(kind), { type: 'image/jpeg' }); if (navigator.canShare({ files: [f] })) { btn('Share or save', true, () => navigator.share({ files: [f], title: 'Master Collector' }).catch(() => {})); row.insertBefore(row.lastChild, row.firstChild); } } catch (e) {} }, 'image/jpeg', 0.92);
     btn('Close', false, () => o.remove());
-    o.append(im, tip, row); document.body.appendChild(o);
+    o.append(im, tip, row); document.body.appendChild(o); Game.orient(o);
   },
 };
 
