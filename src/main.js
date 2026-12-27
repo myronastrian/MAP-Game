@@ -43,6 +43,10 @@ const Game = {
   measure() {
     const c = this.canvas, de = document.documentElement, vv = window.visualViewport;
     let w = c.clientWidth || de.clientWidth || innerWidth, h = c.clientHeight || de.clientHeight || innerHeight;
+    if (navigator.standalone && screen.width && screen.height) {   // iOS home-screen app: its page can come up ~60px short of the real screen, so use the screen itself
+      const land = innerWidth > innerHeight; w = innerWidth; h = innerHeight; const sw = land ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height), sh = land ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+      if (sw >= w - 2 && sh >= h - 2) { w = sw; h = sh; }
+    }
     let dpr = (devicePixelRatio || 1) * (vv && vv.scale > 1 ? vv.scale : 1);
     const phone = (IS_TOUCH || navigator.maxTouchPoints > 0) && Math.min(screen.width, screen.height) <= 520;
     if (phone && dpr < 2) dpr = 3;   // every iPhone screen is at least 2x; never draw a phone at 1x
@@ -55,6 +59,7 @@ const Game = {
     this.dpr = M.dpr;   // always the screen's full sharpness (3x on most iPhones)
     this.sizeKey = w + 'x' + h + '@' + this.dpr;
     this.canvas.width = Math.round(w * this.dpr); this.canvas.height = Math.round(h * this.dpr);
+    if (navigator.standalone) { this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px'; }
     // On a phone held upright (or an app view that won't rotate) draw the game sideways so it fills the screen.
     this.rot = h > w * 1.1 && (IS_TOUCH || navigator.maxTouchPoints > 0);
     this.vw = w; this.vh = h;
