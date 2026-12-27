@@ -35,7 +35,15 @@ const Backup = {
 };
 
 // ---------- fresh start (secret code 0000): clears every bit of progress, for handing the phone over ----------
-function freshStart() { try { localStorage.removeItem(Save.key); } catch (e) {} Save.data = {}; location.reload(); }
+function freshStart() {
+  // wipe everything: pieces, Museum Wing, levels, total score, stats, tips, settings
+  try { Object.keys(localStorage).filter(k => k === Save.key || /^openingRounds|^treasure/i.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  Save.data = {}; Collection.init(); Save.data.fresh = Date.now();
+  // start over right away in the app, Christmas card first (works even if the home-screen app won't reload)
+  Menu.panel = null; Menu.code = ''; Game.fadeTo = null; Game.fade = 0; Game.scene = 'xmas'; Xmas.enter(); Sfx.select();
+  Save.write();
+  setTimeout(() => { try { Save.write(); location.replace(location.pathname + location.search); } catch (e) {} }, 400);
+}
 
 // ---------- "getting ready for offline play": counts what the service worker has saved so far ----------
 const Ready = {
