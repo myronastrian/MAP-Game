@@ -29,7 +29,7 @@ canvas#game{display:block;position:fixed;inset:0;width:100%;height:100%;touch-ac
 <script>
 // Pollack’s Treasure Hunt — core: constants, helpers, input (gamepad + keyboard + touch), save.
 'use strict';
-const BUILD_ID = 'OR-1227-0820';
+const BUILD_ID = 'OR-1227-0930';
 const VW = 960, VH = 540;            // logical view, 16:9 like a 1080p handheld
 const PX = 48;                       // pixels per metre (horizontal)
 const DEPTH = 0.78;                 // floor foreshortening
@@ -1275,7 +1275,9 @@ function pieceNotes(b) {
 const LEVEL_COUNT = 500;   // 500 levels, each a little harder; a piece after every win until all 147 are in, then on to level 500
 const Collection = {
   init() { Save.data.got = Save.data.got || {}; Save.data.level = Save.data.level || 0; Save.data.tries = Save.data.tries || {}; },
-  has(ex) { return !!Save.data.got[ex.b.id]; },
+  has(ex) { return ex.mus ? !!(Save.data.wgot || {})[ex.b.id] : !!Save.data.got[ex.b.id]; },
+  wingCount() { return Object.keys(Save.data.wgot || {}).length; },
+  moreToWin() { return !this.allDone() || this.wingCount() < WING.length; },   // after the Barangers, the Museum Wing
   count() { return Object.keys(Save.data.got).length; },
   nextLevel() { return Save.data.level; },
   free() { return Save.data.level >= LEVEL_COUNT; },   // all 500 beaten: any level, just for fun
@@ -1297,6 +1299,7 @@ const Collection = {
   allDone() { return this.count() >= EXHIBITS.length; },
   // the four choices for the current level (kept in the save, so closing the app doesn't reshuffle them)
   offer(th = -1) {
+    if (this.allDone()) return this.wingOffer();
     const left = EXHIBITS.filter(e => !this.has(e));
     let ids = (Save.data.offer || []).filter(id => !Save.data.got[id]);
     if (ids.length < Math.min(4, left.length)) {
@@ -1312,8 +1315,24 @@ const Collection = {
     }
     return ids.map(id => EXHIBITS.find(e => e.b.id === id));
   },
-  win(n) { if (n >= Save.data.level) Save.data.level = Math.min(LEVEL_COUNT, n + 1); delete Save.data.tries[n]; if (!this.allDone()) Save.data.choosing = 1; Save.write(); },
-  pick(ex) { Save.data.gotN = (Save.data.gotN || 1) + 1; Save.data.got[ex.b.id] = Save.data.gotN; delete Save.data.offer; delete Save.data.choosing; Save.write(); },
+  // the Museum Wing's four choices: drawn from the next few pieces in the wing's order, mixing in a slot machine now and then
+  wingOffer() {
+    const got = Save.data.wgot || {}, left = WING.filter(e => !got[e.b.id]);
+    let ids = (Save.data.woffer || []).filter(id => !got[id]);
+    if (ids.length < Math.min(4, left.length)) {
+      const signs = left.filter(e => !e.b.slot), slots = left.filter(e => e.b.slot), pool = [];
+      pool.push(...signs.slice(0, 10).sort(() => Math.random() - 0.5).slice(0, 3));
+      if (slots.length) pool.push(slots[Math.floor(Math.random() * Math.min(6, slots.length))]);
+      for (const e of left) { if (pool.length >= 4) break; if (!pool.includes(e)) pool.push(e); }
+      ids = pool.slice(0, 4).map(e => e.b.id).sort(() => Math.random() - 0.5);
+      Save.data.woffer = ids; Save.write();
+    }
+    return ids.map(id => WING.find(e => e.b.id === id));
+  },
+  win(n) { if (n >= Save.data.level) Save.data.level = Math.min(LEVEL_COUNT, n + 1); delete Save.data.tries[n]; if (this.moreToWin()) Save.data.choosing = 1; Save.write(); },
+  pick(ex) {
+    if (ex.mus) { Save.data.wgot = Save.data.wgot || {}; Save.data.wgotN = (Save.data.wgotN || 0) + 1; Save.data.wgot[ex.b.id] = Save.data.wgotN; delete Save.data.woffer; delete Save.data.choosing; Save.write(); return; }
+    Save.data.gotN = (Save.data.gotN || 1) + 1; Save.data.got[ex.b.id] = Save.data.gotN; delete Save.data.offer; delete Save.data.choosing; Save.write(); },
 };
 
 // ---------- drawing helpers shared by the collection screens ----------
@@ -1353,6 +1372,7 @@ const Silhouette = {
 const bigImg = b => { const hd = Assets.img('assets/hd/' + b.id + '.webp'); return hd || Assets.img('assets/b/' + b.id + '.webp'); };
 // Draw a piece into a box (bottom-centred): its photo if collected, its silhouette if not.
 function drawPiece(g, ex, cx, base, maxW, maxH, locked, alpha = 1) {
+  if (ex.mus) return drawWingPiece(g, ex, cx, base, maxW, maxH, locked, alpha);
   const b = ex.b, asp = b.w / b.h; let w = maxW, h = w / asp; if (h > maxH) { h = maxH; w = h * asp; }
   const x = cx - w / 2, y = base - h;
   g.globalAlpha = alpha;
@@ -1870,7 +1890,7 @@ const Puzzle = {
     this.meter = 0; this.meterShow = 0; this.starReady = false; this.ghosts = []; this.floater = null; this.floatT = 9 + Math.random() * 5; this.freezeT = 0; this.scorePulse = 0; this.swapAnim = 0;
     this.cur = this.pickColor(); this.next = this.pickColor();
     this.aim = { x: this.center.x, y: this.center.y - 200 }; this.aiming = false;
-    this.prizes = Collection.allDone() || (daily && Daily.done()) ? [] : Collection.offer(setOf(n)); this.ui = []; this.undo = null; this.undos = 3; this.pwTip = null;
+    this.prizes = !Collection.moreToWin() || (daily && Daily.done()) ? [] : Collection.offer(setOf(n)); this.ui = []; this.undo = null; this.undos = 3; this.pwTip = null;
     for (const e of this.prizes) Assets.img('assets/b/' + e.b.id + '.webp');
     this.positions();
     Sfx.tone(Sfx.now(), 0.4, { f: 196, f2: 392, type: 'triangle', gain: 0.04 });
@@ -2613,7 +2633,7 @@ const Puzzle = {
   beginReveal() {
     this.state = 'reveal'; this.stateT = 0; this.bonus = null;
     this.reveal = { t: 0, chosen: null, ct: 0, hi: -1 };
-    for (const e of this.prizes) Assets.img('assets/b/' + e.b.id + '.webp');
+    for (const e of this.prizes) Assets.img(e.mus ? 'assets/wingx/' + e.b.id + '.webp' : 'assets/b/' + e.b.id + '.webp');
   },
   choose(ex) {
     const R = this.reveal; if (R.chosen) return;
@@ -2624,7 +2644,8 @@ const Puzzle = {
   // a finished set, or a round number of pieces, gets its own fanfare
   celebrate(ex) {
     const th = ex.b.th, n = Collection.count(), R = this.reveal; Save.data.sets = Save.data.sets || {};
-    if (!Save.data.sets[th] && EXHIBITS.filter(e => e.b.th === th).every(e => Collection.has(e))) { Save.data.sets[th] = 1; Save.write(); R.msg = `You finished the whole ${THEMES[th]} set!`; }
+    if (ex.mus) { const w = Collection.wingCount(); if (w === 1) R.msg = 'The Museum Wing is open!'; else if (w === WING.length) R.msg = 'Every piece in the Museum Wing!'; else if ([10, 25, 50, 75, 100, 150, 200, 250, 300, 350, 400].includes(w)) R.msg = `That’s ${w} pieces in the Museum Wing!`; }
+    else if (!Save.data.sets[th] && EXHIBITS.filter(e => e.b.th === th).every(e => Collection.has(e))) { Save.data.sets[th] = 1; Save.write(); R.msg = `You finished the whole ${THEMES[th]} set!`; }
     else if ([10, 25, 50, 75, 100, 125, 147].includes(n)) R.msg = `That’s ${n} pieces in your collection!`;
     if (R.msg) { setTimeout(() => { if (this.reveal === R) { this.confetti(200, VH + 10, 80, 0.8); this.confetti(760, VH + 10, 80, 0.8); Smp.play('fireworks', { gain: 0.6 }); Smp.play('ovation', { gain: 0.45 }); const t = Sfx.now(); [0, 4, 7, 12, 16, 19, 24].forEach((k, i) => Sfx.musicBox(t + i * 0.08, 392 * Math.pow(2, k / 12), i % 3 === 0)); } }, 900); }
   },
@@ -2632,9 +2653,9 @@ const Puzzle = {
     const R = this.reveal; R.t += dt; if (R.chosen) R.ct += dt;
     if (this.champGo && (R.chosen ? R.ct > 3.4 : !this.prizes.length && R.t > 2.2) && !Game.fadeTo && !(Collection.allDone() && !Save.data.finaleSeen)) { this.champGo = false; Game.go('finale', () => Finale.enter('champ')); return; }
     if (R.chosen && R.ct > 3.4 && Collection.allDone() && !Save.data.finaleSeen && !Game.fadeTo) { Game.go('finale', () => Finale.enter()); return; }   // the 147th piece: the grand finale
-    if (this.boss && !R.second && R.chosen && R.ct > 2.6 && !Collection.allDone()) {   // grand prize: a second choice
+    if (this.boss && !R.second && R.chosen && R.ct > 2.6 && Collection.moreToWin()) {   // grand prize: a second choice
       this.prizes = Collection.offer(setOf(this.lvl)); Save.data.choosing = 1; Save.write();
-      this.reveal = { t: 0, chosen: null, ct: 0, hi: -1, second: true }; for (const e of this.prizes) Assets.img('assets/b/' + e.b.id + '.webp'); Sfx.bell(0, 0.8); Smp.play('shopbell', { gain: 0.6 }); return;
+      this.reveal = { t: 0, chosen: null, ct: 0, hi: -1, second: true }; for (const e of this.prizes) Assets.img(e.mus ? 'assets/wingx/' + e.b.id + '.webp' : 'assets/b/' + e.b.id + '.webp'); Sfx.bell(0, 0.8); Smp.play('shopbell', { gain: 0.6 }); return;
     }
     const n = this.prizes.length;
     if (!R.chosen && n) {
@@ -2642,7 +2663,7 @@ const Puzzle = {
       if (Input.hit('right')) R.hi = (R.hi + 1) % n;
       if (Input.hit('a') && R.hi >= 0) this.choose(this.prizes[R.hi]);
     } else if (Input.hit('a')) Game.playNext();
-    if (Input.hit('b') && (R.chosen || !n)) Game.toCollection(R.chosen || undefined);
+    if (Input.hit('b') && (R.chosen || !n)) Game.seeCollection(R.chosen || undefined);
   },
   revealLayout() {
     const R = this.reveal, n = this.prizes.length, w = Math.min(220, 840 / Math.max(1, n)), x0 = 480 - (n * w) / 2;   // cards keep a margin round every silhouette
@@ -2656,17 +2677,17 @@ const Puzzle = {
     if (this.uiHit(x, y)) return;
     const R = this.reveal;
     for (const p of this.revealLayout()) if (p.alpha > 0.5 && Math.abs(x - p.cx) < p.mw / 2 + 10 && y > p.base - p.mh && y < p.base + 120) {
-      if (!R.chosen) this.choose(p.e); else if (p.me && R.ct > 0.8) Game.openShow(p.e, 'reveal');
+      if (!R.chosen) this.choose(p.e); else if (p.me && R.ct > 0.8) { if (p.e.mus) Game.goWing(p.e, 'reveal'); else Game.openShow(p.e, 'reveal'); }
       return;
     }
   },
   drawReveal(g) {
-    const R = this.reveal, t = this.t, done = !!R.chosen && R.ct > 0.9 && !(this.boss && !R.second && !Collection.allDone()), none = !this.prizes.length;
+    const R = this.reveal, t = this.t, done = !!R.chosen && R.ct > 0.9 && !(this.boss && !R.second && Collection.moreToWin()), none = !this.prizes.length;
     g.drawImage(Photo.backdrop(2, 0.6), 0, 0, VW, VH);
     { const ta = Theme.ease.out(R.t / 0.5); g.save(); g.globalAlpha = ta; g.translate(0, (1 - ta) * -10);
       Theme.pill(g, 480, 36, none ? 'COMPLETE' : R.chosen ? 'UNLOCKED' : this.daily ? 'DAILY PUZZLE COMPLETE' : 'LEVEL ' + (this.lvl + 1) + ' COMPLETE', { size: 12, track: 1.6 });
-      const dn = this.daily && !Collection.allDone();
-      Theme.foil(g, none ? (dn ? 'Well played! New piece tomorrow.' : 'Every piece is in your collection!') : R.chosen ? (R.msg || 'New in your collection!') : R.second ? 'Grand prize: choose one more!' : 'Choose one for your collection', 480, 74, none || (R.chosen && R.msg) ? 30 : 36, FONT.display, 700);
+      const dn = this.daily && Collection.moreToWin(), wingNew = !R.chosen && this.prizes.length && this.prizes[0].mus && Collection.wingCount() === 0;
+      Theme.foil(g, none ? (dn ? 'Well played! New piece tomorrow.' : 'Every piece is in your collection!') : R.chosen ? (R.msg || 'New in your collection!') : R.second ? 'Grand prize: choose one more!' : wingNew ? 'Now pick from the whole museum!' : 'Choose one for your collection', 480, 74, none || (R.chosen && R.msg) ? 30 : 36, FONT.display, 700);
       if (!R.chosen && !none) text(g, 'Tap the one you want', 480, 108, 17, UI.text, 'center', 600);
       g.restore(); }
     const L = this.revealLayout(), f = R.chosen ? Math.max(0, 1 - R.ct / 1.2) : 0;
@@ -2683,7 +2704,7 @@ const Puzzle = {
       if (!lit) goldText(g, '?', p.cx, p.base - p.mh * 0.4 + bob, 54);
       if (!R.chosen && i === R.hi) { g.save(); g.shadowColor = 'rgba(242,196,90,.8)'; g.shadowBlur = 14; g.strokeStyle = 'rgba(255,224,150,.9)'; g.lineWidth = 2; Theme.rr(g, r.x - 10, r.y - 10, r.w + 20, r.h + 20, 14); g.stroke(); g.restore(); }
       if (lit && f > 0) { g.save(); g.globalCompositeOperation = 'lighter'; for (let s = 0; s < 10; s++) { const a = s * TAU / 10 + t * 1.5; glint(g, p.cx + Math.cos(a) * p.mw * 0.45 * (1.3 - f), p.base - p.mh * 0.5 + Math.sin(a) * p.mh * 0.45 * (1.3 - f), 4 + f * 8, f); } g.restore(); }
-      if (lit && done) Decor.plaque(g, p.cx, p.base + 60, 360, 58, p.e.b.t, `${p.e.b.m}  ·  ${p.e.b.y}  ·  Baranger Studios`, 1.15);
+      if (lit && done) Decor.plaque(g, p.cx, p.base + 60, 360, 58, p.e.b.t, p.e.mus ? wingLine(p.e.b) : `${p.e.b.m}  ·  ${p.e.b.y}  ·  Baranger Studios`, 1.15);
       g.restore();
     });
     for (const q of this.glow) if (!q.c) { const kk = q.t / q.life, a = Math.sin(Math.PI * Math.min(1, kk * 2.5)) * (1 - kk); g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = clamp(a, 0, 1) * 0.8; g.translate(q.x, q.y); g.rotate(t * 0.4); g.fillStyle = 'rgba(255,220,150,.1)'; for (let i = 0; i < 16; i++) { g.rotate(TAU / 16); g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, q.r * 1.4, -0.06, 0.06); g.fill(); } g.restore(); }
@@ -2691,7 +2712,7 @@ const Puzzle = {
     if (done || none) {
       const k = 0.5 + 0.5 * Math.sin(t * 3);
       grandButton(this.ui, g, 604, 494, Collection.label(), () => Game.playNext(), true, k, 240);
-      grandButton(this.ui, g, 356, 494, 'See my collection', () => Game.toCollection(R.chosen || undefined), false, 0, 240);
+      grandButton(this.ui, g, 356, 494, R.chosen && R.chosen.mus ? 'See the Museum Wing' : 'See my collection', () => Game.seeCollection(R.chosen || undefined), false, 0, 240);
       if (R.chosen) text(g, 'Tap it to take a closer look', 480, 452, 18, '#ffffff', 'center', 700);
     }
     // Michael, in the corner, helping you choose
@@ -3354,7 +3375,10 @@ const Menu = {
     const bIn = k => E.back((t - 0.9 - k * 0.12) / 0.55), sub = Save.data.choosing ? 'Choose your new piece' : n === 0 && !Save.data.storySeen ? 'Start here' : Collection.free() ? 'Any level you like' : `Level ${Collection.nextLevel() + 1} of ${LEVEL_COUNT}`;
     const bt = (k, x, y, w, h, label, fn, opt) => { const a = bIn(k); Theme.button(this.ui, g, x, y, w, h, label, fn, Object.assign({ t, alpha: clamp(a, 0, 1), dy: (1 - a) * 30 }, opt)); };
     bt(0, 480, 256, 300, 84, 'Play', () => Game.resume(), { main: true, sub, size: 32, pulse: true, icon: 'play', r: 22 });
-    bt(1, 480, 334, 300, 56, `My Collection  ·  ${n} of ${EXHIBITS.length}`, () => Game.toCollection(), { size: 20, icon: 'grid' });
+    if (Collection.allDone()) {   // all 147 Barangers in: the collection and the Museum Wing side by side
+      bt(1, 403, 334, 146, 56, 'Barangers', () => Game.toCollection(), { size: 18, icon: 'grid' });
+      bt(1, 557, 334, 146, 56, `Museum ${Collection.wingCount()}`, () => Game.goWing(), { size: 18, icon: 'star' });
+    } else bt(1, 480, 334, 300, 56, `My Collection  ·  ${n} of ${EXHIBITS.length}`, () => Game.toCollection(), { size: 20, icon: 'grid' });
     bt(2, 316, 404, 178, 58, Daily.done() ? 'Done today' : 'Daily Puzzle', () => Game.playDaily(), { size: 19, icon: 'star' });
     if (Streak.now() >= 2 && bIn(2) > 0.9) Theme.pill(g, 316, 371, `${Streak.now()} days in a row`, { size: 13, fill: 'rgba(40,26,10,.95)' });
     bt(3, 480, 404, 140, 58, 'Extras', () => { Sfx.select(); this.panel = 'extras'; }, { size: 19, icon: 'book' });
@@ -4049,8 +4073,9 @@ const Panels = {
 const Backup = {
   A: '23456789ABCDEFGHJKLMNPQRSTUVWXYZ',   // no 0/O or 1/I, so it can be typed back in without mistakes
   bytes() {
-    const lv = Save.data.level || 0, n = EXHIBITS.length, B = [1, lv & 255, (lv >> 8) & 255];
+    const lv = Save.data.level || 0, n = EXHIBITS.length, wn = Collection.wingCount(), B = [wn ? 2 : 1, lv & 255, (lv >> 8) & 255];
     for (let k = 0; k < Math.ceil(n / 8); k++) { let v = 0; for (let j = 0; j < 8; j++) { const e = EXHIBITS[k * 8 + j]; if (e && Collection.has(e)) v |= 1 << j; } B.push(v); }
+    if (wn) B.push(wn & 255, (wn >> 8) & 255);   // version 2: how many Museum Wing pieces
     let sum = 0; B.forEach(b => sum = (sum * 31 + b) % 251); B.push(sum); return B;
   },
   code() {
@@ -4064,11 +4089,12 @@ const Backup = {
     const s = String(str || '').toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/I/g, '1');
     let bits = ''; for (const ch of s) { const v = this.A.indexOf(ch); if (v < 0) return false; bits += v.toString(2).padStart(5, '0'); }
     const B = []; for (let k = 0; k + 8 <= bits.length; k += 8) B.push(parseInt(bits.slice(k, k + 8), 2));
-    const nb = Math.ceil(EXHIBITS.length / 8); if (B.length < nb + 4 || B[0] !== 1) return false;
-    let sum = 0; B.slice(0, nb + 3).forEach(b => sum = (sum * 31 + b) % 251); if (sum !== B[nb + 3]) return false;
+    const nb = Math.ceil(EXHIBITS.length / 8), v2 = B[0] === 2, L = nb + 3 + (v2 ? 2 : 0); if (B.length < L + 1 || (B[0] !== 1 && !v2)) return false;
+    let sum = 0; B.slice(0, L).forEach(b => sum = (sum * 31 + b) % 251); if (sum !== B[L]) return false;
     const got = {}; let order = 1;
     EXHIBITS.forEach((e, i) => { if (B[3 + (i >> 3)] & (1 << (i & 7))) got[e.b.id] = ++order; });
-    Save.data.got = got; Save.data.gotN = order; Save.data.level = Math.max(B[1] | (B[2] << 8), 0);
+    Save.data.got = got; Save.data.gotN = order;
+    if (v2) { const wn = B[nb + 3] | (B[nb + 4] << 8), wg = {}; WING.slice(0, wn).forEach((e, k) => wg[e.b.id] = k + 1); Save.data.wgot = wg; Save.data.wgotN = wn; delete Save.data.woffer; } Save.data.level = Math.max(B[1] | (B[2] << 8), 0);
     Save.data.xmasSeen = 1; Save.data.storySeen = 1; delete Save.data.offer; delete Save.data.choosing; Save.write();
     return true;
   },
@@ -4079,7 +4105,7 @@ function freshStart() { try { localStorage.removeItem(Save.key); } catch (e) {} 
 
 // ---------- "getting ready for offline play": counts what the service worker has saved so far ----------
 const Ready = {
-  pct: null, shown: false, doneAt: 0, total: Number('241') || 0,
+  pct: null, shown: false, doneAt: 0, total: Number('248') || 0,
   init() {
     if (!this.total || !('caches' in window) || !navigator.serviceWorker || location.protocol !== 'https:') return;
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
@@ -4239,6 +4265,110 @@ Object.assign(Panels, {
   },
 });
 
+// generated by tools/build_wing.py from pollackmuseum.com/photos: [id, title, maker album, year, coin (cents), size, slot machine, sheet, x, y, w, h]
+'use strict';
+const WING_SHEETS = 7;
+const WING_RAW = [[7035,"Automatic Machine Tool The Fox","",1902,0,"",1,0,39,2,222,296],[7036,"Banner Novelty Niagara","",1910,0,"",1,0,339,2,222,296],[7466,"Caille Bros. Black Cat Musical","Caille",1908,5,"",1,0,639,2,222,296],[7465,"Caille Bros Big Six Centaur Twin","Caille",1904,0,"",1,0,923,2,254,296],[7467,"Caille Bros. Mixed Twin","Caille",1903,0,"",1,0,1202,39,296,222],[7498,"Bally Reliance Counter Dice","",1935,25,"",1,0,1502,39,296,222],[7493,"Watling The Marquette","Watling",1902,5,"",1,0,1839,2,222,296],[7495,"A.C. Novelty Co Multi Bell Seven Way","",1936,5,"",1,0,2102,39,296,222],[7468,"Caille Bros. Big Six","Caille",1904,25,"",1,0,2439,2,222,296],[7858,"Caille Bros. Aristocrat Roulette","",1932,25,"",1,0,2710,2,279,296],[7811,"Watling Treasury Twin Jackpot","",1934,5,"",1,0,15,302,270,296],[7810,"Watling Treasury","",1936,5,"",1,0,302,339,296,222],[7469,"Caille Bros. Big Six Floor Wheel","Caille",1904,5,"",1,0,651,302,197,296],[7505,"Burtmier Manufacting Corp. Pony","",1934,5,"",1,0,902,339,296,222],[7494,"Watling The Owl","Watling",1902,5,"",1,0,1239,302,222,296],[7479,"Caille Bros. Lion","Caille",1904,5,"",1,0,1539,302,222,296],[7472,"Caille Bros. Centaur Big Six Twin Floor Wheel","Caille",1904,0,"",1,0,1841,302,217,296],[7492,"Watling The Dewey","Watling",1902,5,"",1,0,2139,302,222,296],[7475,"Caille Bros. Eclipse","Caille",1904,25,"",1,0,2439,302,222,296],[7496,"Baker Novelty Co. Comet","",1938,10,"",1,0,2702,339,296,222],[7473,"Caille Bros. Centaur Floor Wheel","Caille",1907,5,"",1,0,39,602,222,296],[7471,"Caille Bros. Caille Eclipse","Caille",1904,25,"",1,0,339,602,222,296],[7480,"Caille Bros. New Century Detroit","Caille",1901,5,"",1,0,639,602,222,296],[7497,"Bally Mfg. Co. Double Bell","",1938,0,"",1,0,902,639,296,222],[7491,"Watling Lone Star Upright Slot","Watling",1902,5,"",1,0,1239,602,222,296],[7801,"Watling Cherry Rol a Top","",1936,25,"",1,0,1539,602,222,296],[7500,"Buckley Bones Counter Dice","",1936,25,"",1,0,1802,639,296,222],[7478,"Caille Bros. Eclipse Upright","Caille",1904,50,"",1,0,2151,602,197,296],[7490,"Watling Jackpot Floor Wheel","Watling",1904,5,"",1,0,2439,602,222,296],[7476,"Caille Bros. Eclipse Floor Wheel","Caille",1907,25,"",1,0,2739,602,222,296],[7803,"Watling Gooseneck","",1932,25,"",1,0,2,939,296,222],[7481,"Caille Bros. New Century Musical Detroit","Caille",1901,5,"",1,0,339,902,222,296],[7489,"Watling Buffalo Floor Wheel","Watling",1900,5,"",1,0,639,902,222,296],[7484,"Caille Bros. Puck Musical","Caille",1900,5,"",1,0,939,902,222,296],[7501,"Buckley Club Royal","",1948,10,"",1,0,1202,939,296,222],[7784,"Superior Confection Special Mystery","",1922,5,"",1,0,1554,902,192,296],[7813,"Watling Wonder Bell","",1935,5,"",1,0,1802,939,296,222],[7509,"Caille Bros. Roulette Floor","",1904,25,"",1,0,2102,939,296,222],[7807,"Watling Rol A Top Checkerboard","",1947,5,"",1,0,2402,939,296,222],[7809,"Watling Single Jackpot Front Vender","",1930,5,"",1,0,2702,939,296,222],[7796,"Watling Blue Seal","",1930,5,"",1,0,2,1239,296,222],[7802,"Watling Front Vender","",1934,5,"",1,0,302,1239,296,222],[7789,"Watling Baby Gold","",1933,5,"",1,0,602,1239,296,222],[7806,"Watling Rol A Top Bird of Paradise","",1936,25,"",1,0,902,1239,296,222],[7828,"Frank Polk MIlls Cowboy 's","",1940,5,"",1,0,1239,1202,222,296],[7083,"Victor Novelty Works The Victor","",1904,0,"",1,0,1565,1202,170,296],[7808,"Watling Roll A Top Coin Front","",1935,5,"",1,0,1802,1239,296,222],[7799,"Watling Blue Seal Twin Jackpot","",1931,25,"",1,0,2102,1239,296,222],[7805,"Watling Rol A Top","",1947,5,"",1,0,2402,1239,296,222],[7840,"Frank Polk Mills Indian","",1945,5,"",1,0,2739,1202,222,296],[7794,"Watling Bird of Paradise","",1936,10,"",1,0,2,1539,296,222],[7859,"Frank Polk Mills Blue Bell","",1949,5,"",1,0,347,1502,205,296],[7791,"Watling Bell","",1930,5,"",1,0,602,1539,296,222],[7510,"Caille Bros. Silent Sphinx Bell","",1932,5,"",1,0,902,1539,296,222],[7817,"Frank Polk Mills Black Beauty 's","",1950,5,"",1,0,1231,1502,237,296],[7834,"Frank Polk Mills Gold Panner 's","",1940,5,"",1,0,1539,1502,222,296],[7512,"Caille Bros. Slot Machine","",1927,5,"",1,0,1802,1539,296,222],[8123,"Superior Golf Vender","",1938,25,"",1,0,2174,1502,151,296],[7082,"Paces Races Horserace","",1934,0,"",1,0,2402,1539,296,222],[7857,"Frank Polk Pace Prospector","",1947,5,"",1,0,2739,1502,222,296],[7797,"Watling Blue Seal Gumball Front","",1931,1,"",1,1,2,39,296,222],[7860,"Frank Polk Mills Indian Chief 's","",1950,5,"",1,1,352,2,196,296],[7790,"Watling Baby Lincoln","",1928,25,"",1,1,602,39,296,222],[7822,"Frank Polk Mills Black Beauty seated 's","",1950,10,"",1,1,939,2,222,296],[7451,"Mills Dewey Twin Musical Cabinet","Mills",1902,0,"",1,1,1239,2,222,296],[7861,"Frank Polk Mills Prospector 's","",1950,10,"",1,1,1552,2,196,296],[7485,"Caille Bros. Twin Centaur","Caille",1907,0,"",1,1,1802,39,296,222],[7815,"Frank Polk Mills Armed Bandit 's","",1950,5,"",1,1,2139,2,222,296],[7458,"Mills On the Square","Mills",1910,5,"",1,1,2439,2,222,296],[7488,"Caille Schiemer Star","Caille",1899,5,"",1,1,2739,2,222,296],[7823,"Frank Polk Mills Black Hat Cowboy 's","",1950,5,"",1,1,83,302,134,296],[7447,"Mills Cricket Coin Drop","Mills",1903,5,"",1,1,339,302,222,296],[7456,"Mills Novelty Musica","Mills",1904,5,"",1,1,639,302,222,296],[7513,"Caille Bros. Superior Four Reel","",1926,25,"",1,1,902,339,296,222],[7486,"Caille Bros. Twin Cupid Upright","Caille",1903,25,"",1,1,1251,302,197,296],[7826,"Frank Polk Mills Butch Cassidy 's","",1950,5,"",1,1,1574,302,151,296],[7832,"Frank Polk Mills Cowboy Seated 's","",1950,25,"",1,1,1839,302,222,296],[7846,"Frank Polk Mills John Wayne 's","",1950,5,"",1,1,2181,302,137,296],[7060,"Gabels Chicago Floor Wheel","",1902,0,"",1,1,2439,302,222,296],[7487,"Caille Schiemer Detroit Musical Floor Wheel","Caille",1900,5,"",1,1,2751,302,197,296],[7825,"Frank Polk Mills Brown Hat Cowboy 's","",1950,5,"",1,1,75,602,150,296],[7820,"Frank Polk Mills Black Beauty Moustached Bandit 's","",1950,5,"",1,1,302,639,296,222],[7656,"Mills Diamond Front","",1939,50,"",1,1,602,639,296,222],[7514,"Caille Bros. Superior Jackpot","",1929,5,"",1,1,902,639,296,222],[7455,"Mills Novelty Company The Dewey","Mills",1906,5,"",1,1,1239,602,222,296],[7632,"Mills Bell O Matic","",1958,25,"",1,1,1502,639,296,222],[7777,"Superior Confection Co. Mint Vender","",1931,5,"",1,1,1802,639,296,222],[7841,"Frank Polk Mills Indian 's","",1950,1,"",1,1,2139,602,222,296],[7833,"Frank Polk Mills Frontier Man 's","",1950,5,"",1,1,2439,602,222,296],[7061,"Gabels The Fox Floor Wheel","",1900,0,"",1,1,2739,602,222,296],[1032,"California Raisins","",1988,0,"13 × 17 × 13 in.",0,1,2,928,296,243],[6396,"Warners Lingerie","",0,0,"11 × 9.75 × 5.75 in.",0,1,302,939,296,222],[884,"Budweiser Horse","Budweiser",0,0,"38.5 × 38 × 13 in.",0,1,602,916,296,267],[470,"Banana Moon Swim Clothes","Banana",0,0,"8.5 × 3.5 × 3 in.",0,1,902,939,296,222],[4777,"Pabst Blue Ribbon Vendor","Pabst",0,0,"",0,1,1227,902,246,296],[6416,"Weather Bird Shoes","Weatherbird",0,0,"33 × 15 × 15 in.",0,1,1539,902,222,296],[3132,"Imperial Whiskey","",0,0,"13 × 10.75 × 10.75 in.",0,1,1802,939,296,222],[1045,"Cameo","",0,0,"10.25 × 4.5 × 5.5 in.",0,1,2102,939,296,222],[1367,"Coca Cola Tray","Coca Cola",1941,0,"13.5 × 10.5 × 1 in.",0,1,2427,902,245,296],[462,"Ballantines Whiskey","Ballantine",0,0,"14 × 10 × 6 in.",0,1,2702,939,296,222],[1962,"Elgin Fashions","Elgin",0,0,"19 × 16 × 10 in.",0,1,2,1239,296,222],[6176,"Two Steps Shoes","",0,0,"",0,1,370,1202,159,296],[4745,"P. N. Practical Front","",0,0,"31.5 × 8 × 8 in.",0,1,602,1239,296,222],[1300,"Cigogne","",0,0,"18.5 × 15 × 6 in.",0,1,902,1239,296,222],[1333,"Clarks Shoes","",0,0,"9.25 × 11.5 × 6 in.",0,1,1202,1239,296,222],[1098,"Carling Black Label","Carling Black Label",0,0,"11.75 × 5 × 5 in.",0,1,1502,1239,296,222],[6584,"Winfield Cigarettes","",0,0,"",0,1,1812,1202,275,296],[5975,"Strohs Beer","Strohs",0,0,"8 × 6.5 × 3.25 in.",0,1,2102,1239,296,222],[6371,"W. P. Fuller and Co.","",0,0,"15.5 × 11.5 × 4 in.",0,1,2402,1239,296,222],[1926,"Early Times calendar","Early Times",0,0,"",0,1,2737,1202,226,296],[1142,"Carters Underwear","Carters",0,0,"16 × 5.75 × 4.25 in.",0,1,2,1539,296,222],[1065,"Canada Dry cutout","",0,0,"",0,1,335,1502,230,296],[1332,"Clark Gandion Co. Inc.","",0,0,"4 × 2.25 × 2.25 in.",0,1,602,1539,296,222],[1222,"Cherchez la femme","",0,0,"",0,1,902,1542,296,215],[5510,"7 Up Freddie","7 up",1959,0,"8.75 × 4 × 3 in.",0,1,1202,1539,296,222],[6292,"Venus Zip","Venus",0,0,"21 × 6 × 6 in.",0,1,1502,1539,296,222],[6011,"7 Tage TV Journal Boy","",0,0,"6 × 4.5 × 4 in.",0,1,1802,1539,296,222],[6644,"Xnter Woven Socks","",0,0,"45 × 29 × 29 in.",0,1,2102,1539,296,222],[6203,"United Airlines Hawaii","United Airlines",0,0,"15 × 4.5 × 3.5 in.",0,1,2402,1539,296,222],[1208,"Charna Lee","",0,0,"",0,1,2702,1539,296,222],[6579,"Windsor Canadian Club","Windsor Canadian",0,0,"17 × 6 × 1 in.",0,2,2,39,296,222],[768,"Borden Elsie","Borden",0,0,"32 × 23 × 18 in.",0,2,302,39,296,222],[1046,"Cammell Laird and Co. Ltd","",0,0,"4 × 4 × 2 in.",0,2,602,39,296,222],[6381,"Wadsworth Watch Display","",0,0,"19 × 16.75 × 6 in.",0,2,913,2,274,296],[7867,"A. Silvestri Co.","",0,0,"6.5 × 6.5 in.",0,2,1202,39,296,222],[2249,"Formfit","Formfit",0,0,"30 × 10.5 × 6.5 in.",0,2,1502,39,296,222],[1118,"Carstairs Whiskey","Carstairs",0,0,"15.25 × 9.5 × 4 in.",0,2,1802,39,296,222],[1305,"Cinderella Frocks","Cinderella",0,0,"2.5 × 3.5 × 2.75 in.",0,2,2102,43,296,213],[4379,"NAF Figure","",0,0,"11.75 × 2 × 1.75 in.",0,2,2402,39,296,222],[1723,"Disney Mickey and Pooh","Disney",0,0,"",0,2,2725,2,250,296],[665,"B. P. R. Whiskey","",0,0,"16 × 12 × 3.5 in.",0,2,2,339,296,222],[1230,"Chevrolet Paul Hollis","",0,0,"5.25 × 6.5 × 3.5 in.",0,2,302,339,296,222],[1134,"Carta Blanca Beer 1950s","",0,0,"7.5 × 9 × 2 in.",0,2,602,339,296,222],[1015,"Cadbury Finger","",0,0,"11 × 11 × 8.5 in.",0,2,923,302,254,296],[4443,"Nestle Cow 1970s Germany","Nestle",0,0,"6.25 × 5.75 × 2.5 in.",0,2,1202,339,296,222],[1299,"Cigars","",0,0,"61.5 × 13.5 × 13.5 in.",0,2,1502,339,296,222],[1359,"Cobbs Creek","",0,0,"26 × 14 × 7.5 in.",0,2,1802,339,296,222],[948,"Burgie Beer Clown 1960s 48","Burgie",0,0,"",0,2,2102,339,296,222],[1223,"Cherry Rocher","",0,0,"11.5 × 10 × 5 in.",0,2,2402,339,296,222],[1393,"College Girl Foundations","",0,0,"24 × 11.5 × 7.5 in.",0,2,2702,339,296,222],[632,"Biere Black Horse Ale","Biere",0,0,"14 × 14 × 5 in.",0,2,2,639,296,222],[6621,"Worthington E","",0,0,"9 × 6 × 3.5 in.",0,2,302,639,296,222],[1435,"Coors Beer Wolf 1980s 80","Coors",0,0,"",0,2,602,639,296,222],[1345,"Climatic Stowaway Coat","",0,0,"17.5 × 7 × 5.5 in.",0,2,902,639,296,222],[1380,"Cointreau 1950s","Cointreau",0,0,"19.25 × 9 × 6 in.",0,2,1239,602,221,296],[1389,"Cole 63 Pen","",0,0,"10 × 4.5 × 2.5 in.",0,2,1565,602,169,296],[3769,"Levis Jeans","Levi Strauss",0,0,"34 × 15 × 2 in.",0,2,1860,602,179,296],[2006,"Erin Brew","Erin Brew",0,0,"12 × 9 × 9 in.",0,2,2102,639,296,222],[6593,"Wm. Penn Cigars","",0,0,"64.5 × 33.5 × 23 in.",0,2,2402,639,296,222],[6174,"Twinkie Shoes","",0,0,"13 × 9 × 5 in.",0,2,2702,639,296,222],[1275,"Christmas animated display","",0,0,"",0,2,19,902,262,296],[1432,"Coopers Underwear","",0,0,"20 × 8.5 × 5.25 in.",0,2,302,939,296,222],[4428,"Neccie Elna","",0,0,"31 × 10 × 7 in.",0,2,679,902,141,296],[2049,"Esso tiger 8 Composition","Esso",0,0,"",0,2,902,951,296,197],[1261,"Chivas Regal Scotch","Chiva Regal",1981,0,"14.5 × 11 × 5 in.",0,2,1202,939,296,222],[1457,"Corona","Corona",0,0,"13 × 7 × 4 in.",0,2,1561,902,178,296],[4364,"Munsingwear Foundettes","Munsing",0,0,"24 × 10 × 6 in.",0,2,1802,939,296,222],[1327,"Clarapatra","",0,0,"17.5 × 17 in.",0,2,2102,920,296,259],[1012,"Cabin Still hillbilly 2","Cabin Still",0,0,"",0,2,2474,902,152,296],[2074,"Exquisite Form Brassiers","",0,0,"14 × 7 × 5 in.",0,2,2760,902,180,296],[1298,"Cie Liebig OXO Bouillon","",0,0,"12.25 × 10.5 × 3 in.",0,2,2,1239,296,222],[1293,"CIC Seattle","",0,0,"5 × 6 × 3.25 in.",0,2,302,1239,296,222],[6376,"Wabasso Cottons","Wabasso",0,0,"25 × 12.75 × 12 in.",0,2,602,1239,296,222],[8267,"Marsall Field s Chocolate Man","",0,0,"39 × 34 × 27 in.",0,2,934,1202,231,296],[4400,"National Bohemian Beer","National Bohemian Beer",0,0,"7 × 8 × 6 in.",0,2,1202,1239,296,222],[6598,"Wolsey","",0,0,"8.75 × 6.5 × 4 in.",0,2,1539,1202,221,296],[1248,"Child Life Shoes","",0,0,"40 × 20.5 × 16.5 in.",0,2,1857,1202,186,296],[4182,"Michelin Tires","Michelin",1981,0,"",0,2,2142,1202,216,296],[5040,"Pinky by R.J. Lucas","",0,0,"",0,2,2443,1202,213,296],[6178,"U.S Army","",0,0,"24 × 7.5 × 7 in.",0,2,2702,1239,296,222],[1586,"DArguse Escargots","",0,0,"15 × 9.5 × 9 in.",0,2,2,1539,296,222],[4248,"Miss Berger cutout","",0,0,"",0,2,308,1502,284,296],[6484,"White Elephant Brand Teas and Coffee","",0,0,"16 × 23 × 9 in.",0,2,602,1539,296,222],[667,"B. T. Dreng","",0,0,"7.25 × 2.5 × 2.5 in.",0,2,902,1539,296,222],[6636,"Wurlitzer Piano mini","",0,0,"",0,2,1202,1564,296,171],[1188,"Champ Hats","",0,0,"2.25 × 2.75 in.",0,2,1502,1539,296,222],[8145,"Old Mr. Boston","Old Mr. Boston",0,0,"21.5 × 10 × 5.5 in.",0,2,1802,1539,296,222],[6360,"Vraiment Dela Glacee","",0,0,"12 × 7 × 3 in.",0,2,2102,1539,296,222],[1614,"Danskin Ballerina","",0,0,"11.5 × 7.5 × 4 in.",0,2,2402,1539,296,222],[1338,"Cleo Razor Blades 1950s","",0,0,"17 × 17 × 11 in.",0,2,2702,1539,296,222],[1041,"Camel Brand Belting","",0,0,"6.5 × 6.25 × 2.5 in.",0,3,2,39,296,222],[1311,"Cinzano","Cinzano",0,0,"11.75 × 13 × 3.25 in.",0,3,302,3,296,294],[8076,"A&W Rootbeer","A&W Rootbeer",0,0,"7.5 × 4.25 × 3.25 in.",0,3,656,2,187,296],[4234,"Miller High Life plaque","Miller",0,0,"",0,3,927,2,245,296],[1224,"Chesterfield Cigarettes","",0,0,"11 × 3 × 2 in.",0,3,1202,39,296,222],[2026,"Esquire Inc.","Esquire",0,0,"19 × 19 × 11 in.",0,3,1502,39,296,222],[3934,"Luxite Garter Briefs","Luxite",0,0,"19 × 8 × 9 in.",0,3,1802,39,296,222],[6463,"Westinghouse","Westinghouse",1940,0,"4.25 × 3.25 × 2.5 in.",0,3,2102,39,296,222],[3654,"LaCamille","LaCamille",0,0,"25.5 × 8 × 6.5 in.",0,3,2402,39,296,222],[465,"Baltimore Brew","",0,0,"17.5 × 9 × 4 in.",0,3,2702,39,296,222],[3209,"Jacquins Apricot Liqueur","Jacquins",0,0,"14.75 × 6 × 6 in.",0,3,52,302,195,296],[925,"Burger Beer","Burger Beer",0,0,"10.75 × 12.75 × 1.5 in.",0,3,302,335,296,230],[6169,"Turbulenz","",0,0,"14 × 8 × 4 in.",0,3,602,339,296,222],[3181,"J. M. Paillard","",0,0,"9.5 × 6.75 × 5.25 in.",0,3,902,339,296,222],[6095,"Thom McAm Shoes","",0,0,"3.25 × 1.5 × 1.5 in.",0,3,1202,339,296,222],[6676,"Your Figure Catalog","",0,0,"8 × 12 × 1 in.",0,3,1502,351,296,197],[618,"Bien Jolie","Bien Jolie",0,0,"32.5 × 11.75 × 8 in.",0,3,1802,339,296,222],[6553,"Willie Wiredhand","",0,0,"59 × 29 × 18 in.",0,3,2102,339,296,222],[417,"B.W. Supply","",0,0,"6.5 × 4 × 4 in.",0,3,2402,339,296,222],[509,"Basefield Sports Elements","Basefield",0,0,"10 × 9 × 4.75 in.",0,3,2702,339,296,222],[726,"Bluebird Diamond Rings","",0,0,"17 × 13 × 4 in.",0,3,2,639,296,222],[1390,"Colgate Dental Cream","",0,0,"7 × 4 in.",0,3,302,639,296,222],[1346,"Clinic Shoe Nurse","",0,0,"22.5 × 10 × 5.5 in.",0,3,665,602,170,296],[4381,"NL and Co.","",0,0,"31 × 16 × 10.5 in.",0,3,902,639,296,222],[4382,"NRA Member","",0,0,"7.5 × 8.25 × 3 in.",0,3,1202,639,296,222],[2709,"Guinness Ostrich","Guinness",0,0,"4 × 3.75 × 2 in.",0,3,1502,639,296,222],[1413,"Confiserie Suisse","Confiserie",0,0,"9.75 × 4.75 × 3 in.",0,3,1802,639,296,222],[1324,"City Sport","",0,0,"18 × 7 × 8.5 in.",0,3,2176,602,148,296],[6700,"Zum Mohle","",0,0,"4.5 × 2.5 × 1.75 in.",0,3,2402,639,296,222],[1441,"Coppola Rosso and Blanco","",0,0,"28 × 16 × 20 in.",0,3,2702,639,296,222],[838,"Brookfield Zoo Bear","",0,0,"8 × 5 × 6 in.",0,3,2,939,296,222],[1037,"Calso Water","",0,0,"8.25 × 7.75 × 4.75 in.",0,3,302,939,296,222],[2272,"Forvil","Forvil",0,0,"20 × 16 × 4 in.",0,3,602,939,296,222],[7891,"ACV","",0,0,"18 × 4.5 × 4.5 in.",0,3,902,939,296,222],[2071,"Exhibit Supply Co. Girlie Vending Machine 1940s","",0,0,"",0,3,1202,939,296,222],[4749,"PDSA Bank","",0,0,"39 × 18 × 20.5 in.",0,3,1563,902,173,296],[6388,"Walkover Plaque","Walkover",0,0,"29 × 17 × 4.5 in.",0,3,1856,902,187,296],[1476,"Coty Products 1950s","",0,0,"10 × 12.5 × 3.75 in.",0,3,2102,939,296,222],[1497,"Coveco","Coveco",0,0,"5 × 4.5 × 3.5 in.",0,3,2402,939,296,222],[1330,"Clark Bar 1960s","",0,0,"8.5 × 4 × 3 in.",0,3,2770,902,159,296],[2145,"Fehrs Malt","Fehrs",0,0,"",0,3,19,1202,262,296],[1239,"Chicken Chef","",0,0,"24.5 × 13 × 8.5 in.",0,3,329,1202,242,296],[6690,"Zenith Radio and TV","",0,0,"11 × 7 × 3 in.",0,3,602,1239,296,222],[5077,"Playmobil Construction Worker","Playmobil",0,0,"33.5 × 24 × 11 in.",0,3,930,1202,240,296],[5110,"Pom dApi","",0,0,"12 × 10 × 5 in.",0,3,1202,1239,296,222],[1450,"Cordier","",0,0,"7 × 5.5 × 5.5 in.",0,3,1502,1239,296,222],[1212,"Charringtons Toby Ale","",0,0,"13.25 × 5 × 4 in.",0,3,1802,1239,296,222],[1221,"Chequers Scotch Cube","",0,0,"5.25 × 5 × 5 in.",0,3,2102,1206,296,287],[4087,"McDonalds","McDonalds",0,0,"75.5 × 38.5 × 21 in.",0,3,2457,1202,185,296],[1088,"Captain Morgan Rum","Captain Morgan",0,0,"48.5 × 20 × 14 in.",0,3,2702,1239,296,222],[1059,"Campbells Soup 1950s","Campbells",0,0,"4.75 × 2.25 × 1.75 in.",0,3,2,1539,296,222],[6008,"Swiss Army knife display","",0,0,"",0,3,358,1502,183,296],[909,"Bull Frog Breweries","",0,0,"24 × 10 × 9 in.",0,3,602,1539,296,222],[1908,"EKU Beer","",0,0,"4 × 3.5 × 1 in.",0,3,902,1539,296,222],[8022,"Army Club","",0,0,"17 × 6 × 6 in.",0,3,1202,1539,296,222],[2389,"GE House Party","GE",0,0,"",0,3,1551,1502,197,296],[1454,"Corip de Underwear","",0,0,"12 × 9.5 × 6.75 in.",0,3,1802,1539,296,222],[4338,"Mr. Peanut","Mr. Peanut",0,0,"12.5 × 4 × 5 in.",0,3,2179,1502,142,296],[6663,"Yellowstone Whiskey","Yellowstone Whiskey",0,0,"11.25 × 15 × 6.5 in.",0,3,2402,1539,296,222],[1115,"Carpenter Batons","",0,0,"35 × 21.5 × 5.75 in.",0,3,2765,1502,169,296],[1396,"Colt Firearms","",0,0,"9.5 × 8.5 × 4.25 in.",0,4,2,39,296,222],[2085,"Facchino Cone","",0,0,"21.25 × 14.5 × 6.5 in.",0,4,302,39,296,222],[4829,"Paul Whiteman Radio","",0,0,"3 × 2 × 1.75 in.",0,4,602,39,296,222],[2470,"Gerrard Jewelry 1950s","",0,0,"4.75 × 3 × 3 in.",0,4,902,39,296,222],[1110,"Carnival Cruise Line","",0,0,"13 × 48 × 10.25 in.",0,4,1202,39,296,222],[439,"Baeco The Collar Button Man","",0,0,"9 × 4 × 4.25 in.",0,4,1502,39,296,222],[6016,"TNW Terra Cotta","",0,0,"4.25 × 5.5 × 4.25 in.",0,4,1802,50,296,199],[6001,"Sweater House","Sweater House",0,0,"12 × 9 × 6.75 in.",0,4,2102,39,296,222],[3158,"Iron City Beer","Iron City Beer",0,0,"10 × 14 × 3 in.",0,4,2402,39,296,222],[3205,"Jacoll Hat","Jacoll",0,0,"17 × 7 × 7 in.",0,4,2702,39,296,222],[3786,"Life Buoy Soap","",0,0,"21 × 8 × 6 in.",0,4,2,339,296,222],[1287,"Chun King Frozen","",0,0,"1.75 × 4.25 × 2 in.",0,4,302,339,296,222],[1105,"Carlsberg Beer","Carlsberg",0,0,"7 × 5.5 × 3.5 in.",0,4,602,339,296,222],[4317,"Mouse","",0,0,"10.75 × 5 × 5 in.",0,4,970,302,159,296],[4413,"National Radio","",0,0,"5.75 × 3 × 2.25 in.",0,4,1202,339,296,222],[6693,"Zimmer Lab","",0,0,"3 × 2.75 × 2.75 in.",0,4,1502,339,296,222],[6109,"Tillium Underthings","",0,0,"25 × 15 × 12 in.",0,4,1802,339,296,222],[1609,"Daniel Green Footwear Mens","",0,0,"15.5 × 11.75 × 3 in.",0,4,2102,339,296,222],[4976,"Pierrot Gourmand","Pierrot Gourmand",0,0,"8 × 3.5 × 8.5 in.",0,4,2435,302,230,296],[3471,"Keepsake Diamond Display","Keepsake Diamond",0,0,"22 × 18.5 × 13 in.",0,4,2702,351,296,197],[1027,"Calaveras Cement","",0,0,"3.75 × 3.5 × 3.5 in.",0,4,2,639,296,222],[1541,"Croton Watches","",0,0,"21 × 15.5 × 12 in.",0,4,335,602,229,296],[1676,"Dewars Scotch Whisky","Dewars",0,0,"9 × 5 × 3.5 in.",0,4,663,602,173,296],[2088,"Facit Gnome","",0,0,"3.75 × 1.5 in.",0,4,976,602,148,296],[1029,"Calgonit","",0,0,"7.75 × 4 × 2.75 in.",0,4,1202,639,296,222],[1404,"Commonwealth Edison Co.","",0,0,"1.5 × 5 × 2.5 in.",0,4,1502,639,296,222],[1597,"Daisy Dounts","",0,0,"26 × 16 × 7.5 in.",0,4,1802,639,296,222],[4511,"Nur echtes","",0,0,"14.25 × 9 × 6 in.",0,4,2102,639,296,222],[1291,"C.M. and St. P","",0,0,"1.75 × 6 × 1.75 in.",0,4,2402,639,296,222],[3702,"Laurier bust","",0,0,"",0,4,2752,602,195,296],[5303,"Red Kamel Cigarettes","",0,0,"8 × 8.25 × 3.5 in.",0,4,2,939,296,222],[1340,"Cleveland Screw Co.","",0,0,"4.5 × 1.75 × 1.75 in.",0,4,378,902,144,296],[1444,"Corbys","Corbys",0,0,"9 × 10.5 × 5 in.",0,4,602,939,296,222],[6432,"Wel Ever Bulldog","",0,0,"10.5 × 9 × 5 in.",0,4,902,939,296,222],[4806,"Parisiana","",0,0,"27 × 13 × 13 in.",0,4,1202,939,296,222],[2595,"Gossard","Gossard",0,0,"24.5 × 9 × 7 in.",0,4,1502,939,296,222],[434,"BabyGro","BabyGro",0,0,"4 × 3.25 × 2 in.",0,4,1802,939,296,222],[1566,"Cutty Sark Whiskey","Cutty Sark",0,0,"21 × 19.5 × 5.25 in.",0,4,2102,939,296,222],[1155,"Castle Neckwear","",0,0,"21 × 11 × 9.5 in.",0,4,2402,939,296,222],[3971,"Maggi","",0,0,"18 × 12 × 7 in.",0,4,2735,902,230,296],[5831,"Smirnoff Red Devil Swizzle Stick","",0,0,"5.5 × 1.25 in.",0,4,26,1202,247,296],[6588,"Winterhook Winter Ale","",0,0,"2.5 × 2 × 2 in.",0,4,302,1239,296,222],[706,"Blatz Beer Wall Plaque","Blatz",0,0,"36 × 22 in.",0,4,602,1239,296,222],[1096,"Cardinal","",0,0,"9 × 8.5 × 8.5 in.",0,4,902,1239,296,222],[1019,"Caesar for the Man","",0,0,"18.5 × 14 × 13 in.",0,4,1227,1202,246,296],[1470,"Coronet Waiter","",0,0,"19.75 × 11.5 × 6.75 in.",0,4,1543,1202,213,296],[1645,"Delenar Rheumatic Man","",0,0,"7 × 2.5 × 2.5 in.",0,4,1881,1202,137,296],[1820,"Drewerys Beer","Drewrys",0,0,"10 × 11 × 4.5 in.",0,4,2102,1229,296,241],[4022,"Mars Candy","",0,0,"7 × 5.5 × 7 in.",0,4,2402,1239,296,222],[1177,"Century Distilling Co.","",0,0,"15.5 × 6 × 5.5 in.",0,4,2702,1239,296,222],[2182,"Fisk Tires","Fisk Tires",0,0,"10 × 7 × 9 in.",0,4,2,1539,296,222],[4577,"Old Crow Bourbon","Old Crow",0,0,"10 × 10 × 5 in.",0,4,302,1539,296,222],[5196,"R Baker","",0,0,"49.5 × 16.25 × 17.5 in.",0,4,602,1539,296,222],[3987,"Mampe Berlin","",0,0,"9 × 11 × 6 in.",0,4,902,1539,296,222],[672,"BWR","",0,0,"12 × 10 × 6.5 in.",0,4,1202,1539,296,222],[1067,"Canadian Ace Plaque","",0,0,"7.5 × 5 × 2.5 in.",0,4,1502,1539,296,222],[6239,"VBW Marke Waggon","",0,0,"24 × 31 × 15.5 in.",0,4,1802,1521,296,257],[6251,"Valley Forge Beer","",1952,0,"9 × 5.5 × 4 in.",0,4,2102,1539,296,222],[1236,"Chicago Motor Club","",0,0,"10.5 × 8 × 3.25 in.",0,4,2427,1502,246,296],[6059,"Tech Beer Plaque","",0,0,"10.5 × 14 × 3 in.",0,4,2702,1539,296,222],[6523,"White Rock","White Rock",0,0,"11 × 8.25 × 18 in.",0,5,33,2,234,296],[3046,"Hollywood Curlers","",0,0,"16 × 7 × 8 in.",0,5,357,2,186,296],[1549,"Culver Cadet Shoes","",0,0,"18 × 8 × 7 in.",0,5,602,39,296,222],[6435,"Wella Plaque","",0,0,"20.5 × 13 × 4.5 in.",0,5,902,39,296,222],[6268,"Vantines Incense","",0,0,"15 × 7 × 7 in.",0,5,1269,2,162,296],[1020,"Cafe Francais","",0,0,"34 × 36 × 22 in.",0,5,1502,29,296,241],[1295,"CP Air","",0,0,"10 × 2.5 × 2 in.",0,5,1802,39,296,222],[1292,"C.P. ALA Sirene Paris","",0,0,"21.75 × 13.5 × 8 in.",0,5,2102,39,296,222],[6480,"Whitbread Stout","Whitbread",0,0,"16 × 7 × 3.75 in.",0,5,2402,39,296,222],[1760,"Dobbs Hats","",0,0,"3.25 × 4 in.",0,5,2702,39,296,222],[1204,"Charles Chevignon Clothing","",0,0,"7 × 6 × 5.5 in.",0,5,2,339,296,222],[2075,"F A O Schwarz","",0,0,"7.25 × 3 × 2.25 in.",0,5,382,302,136,296],[7969,"Amora","",0,0,"8.75 × 6.5 × 4.25 in.",0,5,602,339,296,222],[6585,"Winkler Fashion","",0,0,"6 × 3.5 × 3.5 in.",0,5,902,339,296,222],[8113,"Air India","Air India",0,0,"15 × 7 × 8.75 in.",0,5,1202,339,296,222],[1595,"Dairyland Kold Kub Bear","",0,0,"19.5 × 9.5 × 9.5 in.",0,5,1502,339,296,222],[1044,"Camel S and P","",0,0,"4 × 2.75 × 1.75 in.",0,5,1802,336,296,228],[1979,"Ely Brewers Own","",0,0,"11 × 9 × 6 in.",0,5,2102,339,296,222],[7864,"A. C .Wurmser & Co.","",0,0,"14.5 × 10.5 × 6.5 in.",0,5,2402,339,296,222],[6437,"Wembley Ties","",0,0,"22 × 13 × 11.5 in.",0,5,2702,339,296,222],[1994,"Energie Bulldog Fashion","",0,0,"13 × 10 × 6.5 in.",0,5,2,639,296,222],[4797,"Pappy Parker Chicken House","",0,0,"6 × 2.75 × 2 in.",0,5,377,602,145,296],[2082,"Faber Castell","",0,0,"5.5 × 3.75 × 3 in.",0,5,602,639,296,222],[1570,"D R","",0,0,"6 × 6.5 × 4.5 in.",0,5,902,639,296,222],[778,"Bosch Beer","",0,0,"7.5 × 11.5 × 4 in.",0,5,1202,639,296,222],[3779,"Liberty","",0,0,"20.5 × 6 × 6.25 in.",0,5,1502,639,296,222],[5947,"Stetson Hat Womens","Stetson",0,0,"4.5 × 3.25 in.",0,5,1802,639,296,222],[2208,"Flexees Bras","Flexees",0,0,"12 × 12 × 5.5 in.",0,5,2102,639,296,222],[3966,"Madge Evans Hats","",0,0,"20 × 15 × 9 in.",0,5,2402,639,296,222],[6618,"Woody","",0,0,"50 × 18 × 8.5 in.",0,5,2708,602,283,296],[4464,"Nick at Nite","",0,0,"8.25 × 6.5 × 5 in.",0,5,2,939,296,222],[1285,"Chuck E. Cheese","",1982,0,"4.25 × 2 × 2 in.",0,5,302,939,296,222],[6568,"Wilsons Western Wear","",0,0,"24 × 11 × 11 in.",0,5,602,939,296,222],[1028,"Calgary Beer","",0,0,"15.25 × 18.5 × 4 in.",0,5,902,939,296,222],[4891,"Peter Pan Bodices","",0,0,"24.5 × 14 × 10 in.",0,5,1259,902,182,296],[1636,"DeLaval Cream Separator","",0,0,"2 × 2.75 in.",0,5,1502,939,296,222],[4840,"Pecheur","",0,0,"8 × 5.75 × 3 in.",0,5,1802,939,296,222],[2191,"Fix All","",0,0,"12 × 8 × 4 in.",0,5,2135,902,229,296],[3626,"Kyanize Aluminum","",0,0,"9 × 6.75 × 3.5 in.",0,5,2402,939,296,222],[1539,"Crosley Radio","Crosley",0,0,"7 × 12.5 × 7 in.",0,5,2702,957,296,186],[2740,"H and W","",0,0,"33.5 × 10.5 × 6.5 in.",0,5,2,1239,296,222],[670,"BP Gasoline","",0,0,"12 × 7 × 5 in.",0,5,302,1239,296,222],[3123,"Imedia","",0,0,"23 × 18 × 3 in.",0,5,602,1239,296,222],[5352,"Relu Bird of a Cigarette","",0,0,"6.5 × 4.75 × 1 in.",0,5,902,1239,296,222],[8168,"AC Dog","",0,0,"2 × 4 × 5.5 in.",0,5,1221,1202,258,296],[1249,"Chilprufe for Children","",0,0,"21 × 8.25 × 8.25 in.",0,5,1502,1239,296,222],[1483,"Courvoisier","Courvoisier",0,0,"11 × 6.5 × 4 in.",0,5,1802,1239,296,222],[918,"Bulova Watch","Bulova",0,0,"1.5 × 4.5 × 2.75 in.",0,5,2102,1239,296,222],[1282,"Chrysler Group Design Hemi Dog","",0,0,"4.5 × 6 × 3.5 in.",0,5,2402,1239,296,222],[4807,"Parite","",0,0,"7 × 4 × 3.5 in.",0,5,2752,1202,195,296],[6006,"Swedish American State Bank","",0,0,"",0,5,2,1539,296,222],[1321,"City Club Shoes","",0,0,"16 × 6.75 × 6.5 in.",0,5,302,1539,296,222],[1326,"Civvy Sport Clothes","",0,0,"13 × 10 × 4 in.",0,5,614,1502,271,296],[894,"Buffalo Trace Kentucky Bourbon","",0,0,"8.5 × 20 × 7.5 in.",0,5,902,1539,296,222],[1092,"Carambar Chocolat","",0,0,"8 × 8 × 2.5 in.",0,5,1202,1539,296,222],[3695,"Lassie Tover Rijst","",0,0,"8 × 4.5 × 1.75 in.",0,5,1502,1539,296,222],[3839,"Lone Star Beer Seal 1960s 48","Lone Star Beer",0,0,"",0,5,1802,1539,296,222],[4210,"Miel Bern Honey","",1950,0,"12 × 9 × 6 in.",0,5,2102,1539,296,222],[1290,"C. P. Sirere Paris","",0,0,"20.75 × 13 × 6 in.",0,5,2402,1539,296,222],[664,"B. P. R. Rye Whiskey","",0,0,"6.75 × 10.5 × 1 in.",0,5,2702,1539,296,222],[4796,"Papers Mate Pen","",0,0,"5.5 × 2.75 × 2 in.",0,6,2,39,296,222],[5176,"Purilan Maid Hosiery","",0,0,"18 × 14 × 3.75 in.",0,6,302,39,296,222],[1297,"Cie Coloniale","",0,0,"6.75 × 2.5 × 2.75 in.",0,6,602,39,296,222],[1613,"Danny Bust","",0,0,"22.5 × 8 × 4 in.",0,6,982,2,135,296],[2868,"Hartford","",0,0,"27 × 10 × 6 in.",0,6,1202,39,296,222],[6697,"Zodenta Tooth Soap","",0,0,"13.5 × 8.25 × 6.5 in.",0,6,1502,39,296,222],[938,"Burgermeister Beer","Burgermeister",0,0,"10 × 10 × 2.75 in.",0,6,1802,39,296,222],[6111,"Timken Bearing","",0,0,"25 × 26.5 × 7.5 in.",0,6,2102,39,296,222],[1052,"Camp Supports","Camp",0,0,"22 × 7.5 × 5.5 in.",0,6,2476,2,147,296],[5713,"Seagram Benchmark Bourbon","Seagram",0,0,"9 × 17 × 2 in.",0,6,2702,39,296,222],[2401,"GMC Truck","",0,0,"3 × 7 × 3.25 in.",0,6,2,339,296,222],[1639,"DeWitte Hats and Caps 1970s","",0,0,"8.5 × 5 × 4.5 in.",0,6,302,339,296,222],[8170,"Abendroth Eagle","",0,0,"7 × 11 × 5 in.",0,6,602,328,296,243],[1042,"Camel Cigarettes","",0,0,"6.5 × 9.5 × 3 in.",0,6,902,347,296,206],[4500,"Northern Casket Co.","",0,0,"3 × 6 × 2.5 in.",0,6,1202,339,296,222],[3635,"LKW","",0,0,"3.5 × 2.5 × 2.75 in.",0,6,1502,339,296,222],[1215,"Chaussures Andre","",0,0,"5 × 7.75 × 2 in.",0,6,1802,351,296,197],[5299,"Red Goose golden egg","Red Goose",0,0,"",0,6,2119,302,261,296],[999,"C.C.Spinks and Son","",0,0,"3.75 × 3 × 2.75 in.",0,6,2402,339,296,222],[1147,"Casquette Hockey Sport","",0,0,"19.5 × 6.5 × 8 in.",0,6,2702,339,296,222],[1318,"Cirio","",0,0,"7 × 4 × 4.5 in.",0,6,2,639,296,222],[984,"Buster Brown Shoes","Buster Brown",0,0,"9 × 3 × 3 in.",0,6,302,639,296,222],[1957,"Electrolux penguin","Electrolux",0,0,"4 × 2.75 × 2.25 in.",0,6,647,602,205,296],[5206,"RCA His Masters Voice","RCA",0,0,"4.25 × 4.25 × 6.5 in.",0,6,902,639,296,222],[1658,"Derby Sport","",0,0,"16.25 × 6 × 7 in.",0,6,1202,639,296,222],[2879,"Hawata Cigars Indian","",0,0,"",0,6,1557,602,185,296],[5822,"Skechers Elastika Bungees","",0,0,"13 × 7 × 7 in.",0,6,1802,639,296,222],[1418,"Conimex","",0,0,"4.25 × 2.75 × 2.75 in.",0,6,2102,639,296,222],[7866,"A. Quandt & Sons Painters","",0,0,"32 × 14 × 11 in.",0,6,2402,639,296,222],[3362,"Johnnie Walker","Johnnie Walker",0,0,"28 × 16 × 6 in.",0,6,2739,602,221,296],[1286,"Chum Scotty","",0,0,"6.5 × 2.75 × 4.75 in.",0,6,2,939,296,222],[2742,"H. Collen","",0,0,"16 × 7 × 4.75 in.",0,6,302,939,296,222],[1179,"Cereal Character","",1975,0,"8.25 × 4.75 × 3 in.",0,6,656,902,187,296],[1577,"D.W. Ravi Display","D. W",0,0,"23.5 × 14.5 × 9 in.",0,6,902,939,296,222],[2407,"Gage Top Hat","",0,0,"3.25 × 4 in.",0,6,1202,939,296,222],[6512,"White Horse Whiskey","White Horse",0,0,"24.75 × 31.5 × 5.5 in.",0,6,1502,924,296,252],[1162,"Cattos Scotch Whiskey","",0,0,"4.5 × 3 × 11.75 in.",0,6,1872,902,156,296],[998,"C. Ruhland Brewery","",0,0,"12.75 × 10 × 2.5 in.",0,6,2102,939,296,222],[1039,"Calumet Statue","",0,0,"18.5 × 10.5 × 8.5 in.",0,6,2463,902,174,296],[6701,"Zurah Patrol Statue","",0,0,"10.25 × 3.25 × 3 in.",0,6,2775,902,150,296],[1081,"Captain Kim","",0,0,"9.5 × 4.5 × 4 in.",0,6,69,1202,161,296],[1335,"Claymore Scotch","",0,0,"15.5 × 7 × 4.5 in.",0,6,302,1239,296,222],[1518,"Creme Beatrice","",0,0,"16.5 × 17.5 × 8 in.",0,6,606,1202,288,296],[5328,"Redi Kilowatt 1950s","Redi Kilowatt",0,0,"24 × 11.75 × 5 in.",0,6,902,1239,296,222],[3663,"Lacoste","",0,0,"16 × 17.75 × 9 in.",0,6,1202,1239,296,222],[5155,"Priscilla Diamonds","",0,0,"14 × 14 × 8.75 in.",0,6,1502,1239,296,222],[5442,"Rolling Rock Latrobe Brewing Co.","Rolling Rock",0,0,"",0,6,1802,1209,296,281],[833,"British Woollens","",0,0,"18 × 13 × 6 in.",0,6,2102,1239,296,222],[2019,"Escora","",0,0,"50 × 20 × 8 in.",0,6,2439,1202,222,296],[6349,"Vogue","Vogue",0,0,"30.25 × 6.5 × 7 in.",0,6,2702,1239,296,222],[2428,"Garcia Jeans 1970s","",0,0,"12.5 × 13 × 10 in.",0,6,2,1539,296,222],[1391,"Collage Collectibles","",0,0,"4.25 × 5 × 4 in.",0,6,302,1539,296,222],[6019,"TWA London","",0,0,"24 × 6.5 × 8 in.",0,6,602,1539,296,222],[1197,"Chandy Lion","",0,0,"7.75 × 3.5 × 3.5 in.",0,6,964,1502,172,296],[5144,"Primes Plugs","",0,0,"3 × 3.75 × 3 in.",0,6,1202,1539,296,222]];
+
+// Pollack’s Treasure Hunt — the Museum Wing: once all 147 Barangers are in, every win adds a piece
+// from the rest of Michael's museum (signs, statues and slot machines from pollackmuseum.com/photos).
+// Each piece's words come only from its own catalogue title on the site: name, maker album, year, coin, size.
+'use strict';
+const WING = WING_RAW.map((r, i) => ({ id: 'w' + r[0], mus: true, i,
+  b: { id: r[0], t: r[1], maker: r[2], y: r[3], coin: r[4], size: r[5], slot: !!r[6], s: r[7], sx: r[8], sy: r[9], w: r[10], h: r[11] } }));
+const wingSheet = b => Assets.img('assets/wing/s' + b.s + '.webp');
+const wingBig = b => Assets.img('assets/wingx/' + b.id + '.webp');
+// one short line of facts, e.g. "Slot machine · 1905 · 5¢ play" or "Pabst · 15 × 11.5 × 7 in."
+function wingLine(b) {
+  const bits = [];
+  if (b.slot) bits.push('Slot machine');
+  else if (b.maker && !b.t.toLowerCase().includes(b.maker.toLowerCase().split(' ')[0])) bits.push(b.maker);
+  if (b.y) bits.push(String(b.y));
+  if (b.slot && b.coin) bits.push(b.coin + '¢ play');
+  if (!b.slot && b.size) bits.push(b.size);
+  return bits.join('  ·  ') || 'Pollack Advertising Museum';
+}
+const WingArt = {
+  dark: new Map(),
+  // a piece not won yet: its photo, blurred and dimmed behind gold glass, so only the outline of it shows
+  locked(b) {
+    let c = this.dark.get(b.id); if (c) return c;
+    const sh = wingSheet(b); if (!sh) return null;
+    const s = document.createElement('canvas'); s.width = 20; s.height = Math.max(8, Math.round(20 * b.h / b.w));
+    const sg = s.getContext('2d'); sg.imageSmoothingQuality = 'high'; sg.drawImage(sh, b.sx, b.sy, b.w, b.h, 0, 0, s.width, s.height);
+    c = document.createElement('canvas'); c.width = 240; c.height = Math.round(240 * b.h / b.w);
+    const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(s, 0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'multiply'; g.fillStyle = 'rgb(70,52,34)'; g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'source-over'; const f = g.createLinearGradient(0, 0, 0, c.height); f.addColorStop(0, 'rgba(255,214,140,.14)'); f.addColorStop(1, 'rgba(0,0,0,.35)'); g.fillStyle = f; g.fillRect(0, 0, c.width, c.height);
+    this.dark.set(b.id, c); if (this.dark.size > 24) this.dark.delete(this.dark.keys().next().value);
+    return c;
+  },
+};
+// a museum piece as a framed photo, bottom-centred in the box (same contract as drawPiece)
+function drawWingPiece(g, ex, cx, base, maxW, maxH, locked, alpha = 1) {
+  const b = ex.b, asp = b.w / b.h; let w = maxW, h = w / asp; if (h > maxH) { h = maxH; w = h * asp; }
+  const x = cx - w / 2, y = base - h, r = Math.min(12, w * 0.06);
+  g.save(); g.globalAlpha = alpha;
+  g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 16; g.shadowOffsetY = 6; g.fillStyle = '#0c0907'; Theme.rr(g, x, y, w, h, r); g.fill(); g.restore();
+  g.save(); Theme.rr(g, x, y, w, h, r); g.clip();
+  if (locked) { const c = WingArt.locked(b); if (c) g.drawImage(c, x, y, w, h); }
+  else {
+    const big = wingBig(b), sh = wingSheet(b);
+    if (big && (w > 150 || !sh)) g.drawImage(big, x, y, w, h); else if (sh) g.drawImage(sh, b.sx, b.sy, b.w, b.h, x, y, w, h);
+  }
+  g.restore();
+  g.strokeStyle = locked ? 'rgba(242,196,90,.45)' : 'rgba(255,224,160,.85)'; g.lineWidth = locked ? 1.5 : 2.5; Theme.rr(g, x + 0.5, y + 0.5, w - 1, h - 1, r); g.stroke();
+  g.restore(); g.globalAlpha = 1;
+  return { x, y, w, h };
+}
+
+// ---------- the Museum Wing gallery: every museum piece won so far, big, one at a time ----------
+const Wing = {
+  t: 0, k: 0, i: 0, list: [], ui: [], prev: -1, from: 'menu',
+  enter(ex, from = 'menu') {
+    const got = Save.data.wgot || {};
+    this.list = WING.filter(e => got[e.b.id]).sort((a, b) => got[a.b.id] - got[b.b.id]);
+    this.i = Math.max(0, ex ? this.list.indexOf(ex) : this.list.length - 1); this.t = 0; this.k = 0; this.prev = -1; this.from = from; this.load();
+  },
+  ex() { return this.list[this.i]; },
+  load() { const n = this.list.length; for (const d of [0, 1, -1]) { if (!n) return; Assets.img('assets/wingx/' + this.list[(this.i + d + n) % n].b.id + '.webp'); } },
+  go(d) { const n = this.list.length; if (n < 2) return; this.prev = this.i; this.i = (this.i + d + n) % n; this.k = 0; Sfx.page(); this.load(); },
+  back() { if (this.from === 'reveal') Game.go('puzzle'); else Game.toMenu(); },
+  update(dt) {
+    this.t += dt; this.k += dt;
+    if (Input.hit('left')) this.go(-1); if (Input.hit('right')) this.go(1); if (Input.hit('b')) this.back();
+  },
+  pointer(type, x, y) { if (type !== 'down') return; if (uiTap(this.ui, x, y)) return; this.go(x < 480 ? -1 : 1); },
+  piece(g, e, a) {
+    g.save(); g.globalAlpha = a; Decor.spot(g, 480, 404, 620, 0.85);
+    drawWingPiece(g, e, 480, 400, 640, 300, false, a);
+    g.restore();
+  },
+  draw(g) {
+    this.ui = []; const n = this.list.length, t = this.t, e = this.ex();
+    g.drawImage(Photo.backdrop(e ? e.b.id % 6 : 0, 0.55, 1), 0, 0, VW, VH);
+    Theme.pill(g, 480, 40, `Museum Wing  ·  ${n} of ${WING.length}`, { size: 15 });
+    if (!n) {
+      Theme.panel(g, 230, 180, 500, 190, { r: 22 });
+      Theme.foil(g, 'The Museum Wing', 480, 232, 34, FONT.display, 700);
+      text(g, 'Collect all 147 Barangers,', 480, 282, 20, UI.text, 'center', 600);
+      text(g, 'then every win adds a piece from the museum.', 480, 312, 20, UI.text, 'center', 600); return;
+    }
+    const fade = clamp(this.k / 0.5, 0, 1);
+    if (this.prev >= 0 && fade < 1) this.piece(g, this.list[this.prev], 1 - fade);
+    this.piece(g, e, fade);
+    const b = e.b; g.save(); g.globalAlpha = fade;
+    const T = Decor.fitTitle(g, b.t, 700, 36); Theme.foil(g, T.lines[0], 480, 446, T.size, FONT.display, 700);
+    text(g, wingLine(b), 480, 482, 19, '#ffffff', 'center', 600);
+    g.restore();
+    if (n > 1) {
+      Theme.roundButton(this.ui, g, 44, 270, 28, 'left', () => this.go(-1));
+      Theme.roundButton(this.ui, g, VW - 44, 270, 28, 'right', () => this.go(1));
+      text(g, `${this.i + 1} of ${n}`, 480, 516, 16, UI.goldHi, 'center', 700);
+    }
+  },
+};
+
 // Pollack’s Treasure Hunt — game loop, scenes, touch/mouse/keyboard, HUD.
 // Scenes: 'hub' (the collection), 'puzzle' (play a level), 'show' (close-up of one piece), 'casey' (fix Casey Jones).
 'use strict';
@@ -4326,6 +4456,8 @@ const Game = {
   openInspect(ex) { Sfx.select(); this.go('inspect', () => Inspect.enter(ex)); },
   closeInspect() { this.go('show'); },
   toMenu() { Show.leave(); this.go('menu', () => Menu.enter()); },
+  goWing(ex, from = 'menu') { Sfx.select(); Menu.panel = null; Show.leave(); this.go('wing', () => Wing.enter(ex, from)); },
+  seeCollection(ex) { if ((ex && ex.mus) || (!ex && Collection.allDone() && Collection.wingCount())) this.goWing(ex); else this.toCollection(ex); },
   toCollection(ex) { Show.leave(); this.go('hub', () => Hub.enter(ex)); },
   openShow(ex, from) { this.showFrom = from; Sfx.select(); this.go('show', () => Show.enter(Hub.list.indexOf(ex))); },
   backFromShow() {
@@ -4374,7 +4506,7 @@ const Game = {
     if (s === 'menu') return ok('assets/art/menu.webp') && ok(MUS('michael_bosch2')) && b(Menu.feat) && Theme.fontGen() !== 1;
     if (s === 'hub') { const e = Hub.ex && Hub.ex(); return !e || b(e) || !Collection.has(e); }
     if (s === 'show') { const e = Show.ex(); return !e || ok('assets/hd/' + e.b.id + '.webp'); }
-    if (s === 'puzzle') return ok(LEVEL_ART(Puzzle.lvl)) && (Puzzle.state !== 'reveal' || Puzzle.prizes.every(b));
+    if (s === 'puzzle') return ok(LEVEL_ART(Puzzle.lvl)) && (Puzzle.state !== 'reveal' || Puzzle.prizes.every(e => e.mus ? !!wingSheet(e.b) : b(e)));
     if (s === 'xmas' || s === 'finale') return ok('assets/art/menu.webp') && ok(MUS('michael_bosch2'));
     return true;
   },
@@ -4424,6 +4556,7 @@ const Game = {
     const s = this.scene;
     if (s === 'story' || s === 'inspect' || s === 'xmas') return;   // these draw their own buttons
     if (s === 'puzzle' && Puzzle.state !== 'reveal') chip(16, 14, 124, 48, 'Menu', () => { if (!Puzzle.pause()) this.toMenu(); }, 'back');
+    else if (s === 'wing') chip(16, 14, 124, 48, Wing.from === 'reveal' ? 'Back' : 'Menu', () => Wing.back(), 'back');
     else if (s === 'hub' || s === 'slides' || s === 'shelves' || s === 'quiz') chip(16, 14, 124, 48, 'Menu', () => this.toMenu(), 'back');
     else if (s === 'show') chip(16, 14, this.showFrom === 'reveal' ? 116 : 164, 48, this.showFrom === 'reveal' ? 'Back' : 'Collection', () => this.backFromShow(), 'back');
     else if (s === 'casey') chip(16, 14, 116, 48, 'Back', () => this.backToGallery(), 'back');
@@ -4451,7 +4584,7 @@ const Game = {
     g.restore();
   },
 };
-const XS = { xmas: Xmas, slides: Slides, shelves: Shelves, quiz: Quiz, finale: Finale };
+const XS = { xmas: Xmas, slides: Slides, shelves: Shelves, quiz: Quiz, finale: Finale, wing: Wing };
 addEventListener('load', () => Game.init());
 
 if("serviceWorker" in navigator&&location.protocol==="https:"){navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{const up=()=>r.update().catch(()=>{});up();document.addEventListener("visibilitychange",()=>{if(!document.hidden)up();});}).catch(()=>{});let had=!!navigator.serviceWorker.controller,re=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!had){had=true;return;}if(re)return;re=true;const go=()=>{if(typeof Game!=="undefined"&&Game.scene==="puzzle")return setTimeout(go,2000);try{Save.write();}catch(e){}location.reload();};go();});}

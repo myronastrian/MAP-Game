@@ -33,7 +33,9 @@ function pieceNotes(b) {
 const LEVEL_COUNT = 500;   // 500 levels, each a little harder; a piece after every win until all 147 are in, then on to level 500
 const Collection = {
   init() { Save.data.got = Save.data.got || {}; Save.data.level = Save.data.level || 0; Save.data.tries = Save.data.tries || {}; },
-  has(ex) { return !!Save.data.got[ex.b.id]; },
+  has(ex) { return ex.mus ? !!(Save.data.wgot || {})[ex.b.id] : !!Save.data.got[ex.b.id]; },
+  wingCount() { return Object.keys(Save.data.wgot || {}).length; },
+  moreToWin() { return !this.allDone() || this.wingCount() < WING.length; },   // after the Barangers, the Museum Wing
   count() { return Object.keys(Save.data.got).length; },
   nextLevel() { return Save.data.level; },
   free() { return Save.data.level >= LEVEL_COUNT; },   // all 500 beaten: any level, just for fun
@@ -55,6 +57,7 @@ const Collection = {
   allDone() { return this.count() >= EXHIBITS.length; },
   // the four choices for the current level (kept in the save, so closing the app doesn't reshuffle them)
   offer(th = -1) {
+    if (this.allDone()) return this.wingOffer();
     const left = EXHIBITS.filter(e => !this.has(e));
     let ids = (Save.data.offer || []).filter(id => !Save.data.got[id]);
     if (ids.length < Math.min(4, left.length)) {
@@ -70,8 +73,24 @@ const Collection = {
     }
     return ids.map(id => EXHIBITS.find(e => e.b.id === id));
   },
-  win(n) { if (n >= Save.data.level) Save.data.level = Math.min(LEVEL_COUNT, n + 1); delete Save.data.tries[n]; if (!this.allDone()) Save.data.choosing = 1; Save.write(); },
-  pick(ex) { Save.data.gotN = (Save.data.gotN || 1) + 1; Save.data.got[ex.b.id] = Save.data.gotN; delete Save.data.offer; delete Save.data.choosing; Save.write(); },
+  // the Museum Wing's four choices: drawn from the next few pieces in the wing's order, mixing in a slot machine now and then
+  wingOffer() {
+    const got = Save.data.wgot || {}, left = WING.filter(e => !got[e.b.id]);
+    let ids = (Save.data.woffer || []).filter(id => !got[id]);
+    if (ids.length < Math.min(4, left.length)) {
+      const signs = left.filter(e => !e.b.slot), slots = left.filter(e => e.b.slot), pool = [];
+      pool.push(...signs.slice(0, 10).sort(() => Math.random() - 0.5).slice(0, 3));
+      if (slots.length) pool.push(slots[Math.floor(Math.random() * Math.min(6, slots.length))]);
+      for (const e of left) { if (pool.length >= 4) break; if (!pool.includes(e)) pool.push(e); }
+      ids = pool.slice(0, 4).map(e => e.b.id).sort(() => Math.random() - 0.5);
+      Save.data.woffer = ids; Save.write();
+    }
+    return ids.map(id => WING.find(e => e.b.id === id));
+  },
+  win(n) { if (n >= Save.data.level) Save.data.level = Math.min(LEVEL_COUNT, n + 1); delete Save.data.tries[n]; if (this.moreToWin()) Save.data.choosing = 1; Save.write(); },
+  pick(ex) {
+    if (ex.mus) { Save.data.wgot = Save.data.wgot || {}; Save.data.wgotN = (Save.data.wgotN || 0) + 1; Save.data.wgot[ex.b.id] = Save.data.wgotN; delete Save.data.woffer; delete Save.data.choosing; Save.write(); return; }
+    Save.data.gotN = (Save.data.gotN || 1) + 1; Save.data.got[ex.b.id] = Save.data.gotN; delete Save.data.offer; delete Save.data.choosing; Save.write(); },
 };
 
 // ---------- drawing helpers shared by the collection screens ----------
@@ -111,6 +130,7 @@ const Silhouette = {
 const bigImg = b => { const hd = Assets.img('assets/hd/' + b.id + '.webp'); return hd || Assets.img('assets/b/' + b.id + '.webp'); };
 // Draw a piece into a box (bottom-centred): its photo if collected, its silhouette if not.
 function drawPiece(g, ex, cx, base, maxW, maxH, locked, alpha = 1) {
+  if (ex.mus) return drawWingPiece(g, ex, cx, base, maxW, maxH, locked, alpha);
   const b = ex.b, asp = b.w / b.h; let w = maxW, h = w / asp; if (h > maxH) { h = maxH; w = h * asp; }
   const x = cx - w / 2, y = base - h;
   g.globalAlpha = alpha;

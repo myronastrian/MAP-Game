@@ -122,7 +122,10 @@ const Menu = {
     const bIn = k => E.back((t - 0.9 - k * 0.12) / 0.55), sub = Save.data.choosing ? 'Choose your new piece' : n === 0 && !Save.data.storySeen ? 'Start here' : Collection.free() ? 'Any level you like' : `Level ${Collection.nextLevel() + 1} of ${LEVEL_COUNT}`;
     const bt = (k, x, y, w, h, label, fn, opt) => { const a = bIn(k); Theme.button(this.ui, g, x, y, w, h, label, fn, Object.assign({ t, alpha: clamp(a, 0, 1), dy: (1 - a) * 30 }, opt)); };
     bt(0, 480, 256, 300, 84, 'Play', () => Game.resume(), { main: true, sub, size: 32, pulse: true, icon: 'play', r: 22 });
-    bt(1, 480, 334, 300, 56, `My Collection  ·  ${n} of ${EXHIBITS.length}`, () => Game.toCollection(), { size: 20, icon: 'grid' });
+    if (Collection.allDone()) {   // all 147 Barangers in: the collection and the Museum Wing side by side
+      bt(1, 403, 334, 146, 56, 'Barangers', () => Game.toCollection(), { size: 18, icon: 'grid' });
+      bt(1, 557, 334, 146, 56, `Museum ${Collection.wingCount()}`, () => Game.goWing(), { size: 18, icon: 'star' });
+    } else bt(1, 480, 334, 300, 56, `My Collection  ·  ${n} of ${EXHIBITS.length}`, () => Game.toCollection(), { size: 20, icon: 'grid' });
     bt(2, 316, 404, 178, 58, Daily.done() ? 'Done today' : 'Daily Puzzle', () => Game.playDaily(), { size: 19, icon: 'star' });
     if (Streak.now() >= 2 && bIn(2) > 0.9) Theme.pill(g, 316, 371, `${Streak.now()} days in a row`, { size: 13, fill: 'rgba(40,26,10,.95)' });
     bt(3, 480, 404, 140, 58, 'Extras', () => { Sfx.select(); this.panel = 'extras'; }, { size: 19, icon: 'book' });

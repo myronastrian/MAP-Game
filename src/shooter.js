@@ -117,7 +117,7 @@ const Puzzle = {
     this.meter = 0; this.meterShow = 0; this.starReady = false; this.ghosts = []; this.floater = null; this.floatT = 9 + Math.random() * 5; this.freezeT = 0; this.scorePulse = 0; this.swapAnim = 0;
     this.cur = this.pickColor(); this.next = this.pickColor();
     this.aim = { x: this.center.x, y: this.center.y - 200 }; this.aiming = false;
-    this.prizes = Collection.allDone() || (daily && Daily.done()) ? [] : Collection.offer(setOf(n)); this.ui = []; this.undo = null; this.undos = 3; this.pwTip = null;
+    this.prizes = !Collection.moreToWin() || (daily && Daily.done()) ? [] : Collection.offer(setOf(n)); this.ui = []; this.undo = null; this.undos = 3; this.pwTip = null;
     for (const e of this.prizes) Assets.img('assets/b/' + e.b.id + '.webp');
     this.positions();
     Sfx.tone(Sfx.now(), 0.4, { f: 196, f2: 392, type: 'triangle', gain: 0.04 });
@@ -860,7 +860,7 @@ const Puzzle = {
   beginReveal() {
     this.state = 'reveal'; this.stateT = 0; this.bonus = null;
     this.reveal = { t: 0, chosen: null, ct: 0, hi: -1 };
-    for (const e of this.prizes) Assets.img('assets/b/' + e.b.id + '.webp');
+    for (const e of this.prizes) Assets.img(e.mus ? 'assets/wingx/' + e.b.id + '.webp' : 'assets/b/' + e.b.id + '.webp');
   },
   choose(ex) {
     const R = this.reveal; if (R.chosen) return;
@@ -871,7 +871,8 @@ const Puzzle = {
   // a finished set, or a round number of pieces, gets its own fanfare
   celebrate(ex) {
     const th = ex.b.th, n = Collection.count(), R = this.reveal; Save.data.sets = Save.data.sets || {};
-    if (!Save.data.sets[th] && EXHIBITS.filter(e => e.b.th === th).every(e => Collection.has(e))) { Save.data.sets[th] = 1; Save.write(); R.msg = `You finished the whole ${THEMES[th]} set!`; }
+    if (ex.mus) { const w = Collection.wingCount(); if (w === 1) R.msg = 'The Museum Wing is open!'; else if (w === WING.length) R.msg = 'Every piece in the Museum Wing!'; else if ([10, 25, 50, 75, 100, 150, 200, 250, 300, 350, 400].includes(w)) R.msg = `That’s ${w} pieces in the Museum Wing!`; }
+    else if (!Save.data.sets[th] && EXHIBITS.filter(e => e.b.th === th).every(e => Collection.has(e))) { Save.data.sets[th] = 1; Save.write(); R.msg = `You finished the whole ${THEMES[th]} set!`; }
     else if ([10, 25, 50, 75, 100, 125, 147].includes(n)) R.msg = `That’s ${n} pieces in your collection!`;
     if (R.msg) { setTimeout(() => { if (this.reveal === R) { this.confetti(200, VH + 10, 80, 0.8); this.confetti(760, VH + 10, 80, 0.8); Smp.play('fireworks', { gain: 0.6 }); Smp.play('ovation', { gain: 0.45 }); const t = Sfx.now(); [0, 4, 7, 12, 16, 19, 24].forEach((k, i) => Sfx.musicBox(t + i * 0.08, 392 * Math.pow(2, k / 12), i % 3 === 0)); } }, 900); }
   },
@@ -879,9 +880,9 @@ const Puzzle = {
     const R = this.reveal; R.t += dt; if (R.chosen) R.ct += dt;
     if (this.champGo && (R.chosen ? R.ct > 3.4 : !this.prizes.length && R.t > 2.2) && !Game.fadeTo && !(Collection.allDone() && !Save.data.finaleSeen)) { this.champGo = false; Game.go('finale', () => Finale.enter('champ')); return; }
     if (R.chosen && R.ct > 3.4 && Collection.allDone() && !Save.data.finaleSeen && !Game.fadeTo) { Game.go('finale', () => Finale.enter()); return; }   // the 147th piece: the grand finale
-    if (this.boss && !R.second && R.chosen && R.ct > 2.6 && !Collection.allDone()) {   // grand prize: a second choice
+    if (this.boss && !R.second && R.chosen && R.ct > 2.6 && Collection.moreToWin()) {   // grand prize: a second choice
       this.prizes = Collection.offer(setOf(this.lvl)); Save.data.choosing = 1; Save.write();
-      this.reveal = { t: 0, chosen: null, ct: 0, hi: -1, second: true }; for (const e of this.prizes) Assets.img('assets/b/' + e.b.id + '.webp'); Sfx.bell(0, 0.8); Smp.play('shopbell', { gain: 0.6 }); return;
+      this.reveal = { t: 0, chosen: null, ct: 0, hi: -1, second: true }; for (const e of this.prizes) Assets.img(e.mus ? 'assets/wingx/' + e.b.id + '.webp' : 'assets/b/' + e.b.id + '.webp'); Sfx.bell(0, 0.8); Smp.play('shopbell', { gain: 0.6 }); return;
     }
     const n = this.prizes.length;
     if (!R.chosen && n) {
@@ -889,7 +890,7 @@ const Puzzle = {
       if (Input.hit('right')) R.hi = (R.hi + 1) % n;
       if (Input.hit('a') && R.hi >= 0) this.choose(this.prizes[R.hi]);
     } else if (Input.hit('a')) Game.playNext();
-    if (Input.hit('b') && (R.chosen || !n)) Game.toCollection(R.chosen || undefined);
+    if (Input.hit('b') && (R.chosen || !n)) Game.seeCollection(R.chosen || undefined);
   },
   revealLayout() {
     const R = this.reveal, n = this.prizes.length, w = Math.min(220, 840 / Math.max(1, n)), x0 = 480 - (n * w) / 2;   // cards keep a margin round every silhouette
@@ -903,17 +904,17 @@ const Puzzle = {
     if (this.uiHit(x, y)) return;
     const R = this.reveal;
     for (const p of this.revealLayout()) if (p.alpha > 0.5 && Math.abs(x - p.cx) < p.mw / 2 + 10 && y > p.base - p.mh && y < p.base + 120) {
-      if (!R.chosen) this.choose(p.e); else if (p.me && R.ct > 0.8) Game.openShow(p.e, 'reveal');
+      if (!R.chosen) this.choose(p.e); else if (p.me && R.ct > 0.8) { if (p.e.mus) Game.goWing(p.e, 'reveal'); else Game.openShow(p.e, 'reveal'); }
       return;
     }
   },
   drawReveal(g) {
-    const R = this.reveal, t = this.t, done = !!R.chosen && R.ct > 0.9 && !(this.boss && !R.second && !Collection.allDone()), none = !this.prizes.length;
+    const R = this.reveal, t = this.t, done = !!R.chosen && R.ct > 0.9 && !(this.boss && !R.second && Collection.moreToWin()), none = !this.prizes.length;
     g.drawImage(Photo.backdrop(2, 0.6), 0, 0, VW, VH);
     { const ta = Theme.ease.out(R.t / 0.5); g.save(); g.globalAlpha = ta; g.translate(0, (1 - ta) * -10);
       Theme.pill(g, 480, 36, none ? 'COMPLETE' : R.chosen ? 'UNLOCKED' : this.daily ? 'DAILY PUZZLE COMPLETE' : 'LEVEL ' + (this.lvl + 1) + ' COMPLETE', { size: 12, track: 1.6 });
-      const dn = this.daily && !Collection.allDone();
-      Theme.foil(g, none ? (dn ? 'Well played! New piece tomorrow.' : 'Every piece is in your collection!') : R.chosen ? (R.msg || 'New in your collection!') : R.second ? 'Grand prize: choose one more!' : 'Choose one for your collection', 480, 74, none || (R.chosen && R.msg) ? 30 : 36, FONT.display, 700);
+      const dn = this.daily && Collection.moreToWin(), wingNew = !R.chosen && this.prizes.length && this.prizes[0].mus && Collection.wingCount() === 0;
+      Theme.foil(g, none ? (dn ? 'Well played! New piece tomorrow.' : 'Every piece is in your collection!') : R.chosen ? (R.msg || 'New in your collection!') : R.second ? 'Grand prize: choose one more!' : wingNew ? 'Now pick from the whole museum!' : 'Choose one for your collection', 480, 74, none || (R.chosen && R.msg) ? 30 : 36, FONT.display, 700);
       if (!R.chosen && !none) text(g, 'Tap the one you want', 480, 108, 17, UI.text, 'center', 600);
       g.restore(); }
     const L = this.revealLayout(), f = R.chosen ? Math.max(0, 1 - R.ct / 1.2) : 0;
@@ -930,7 +931,7 @@ const Puzzle = {
       if (!lit) goldText(g, '?', p.cx, p.base - p.mh * 0.4 + bob, 54);
       if (!R.chosen && i === R.hi) { g.save(); g.shadowColor = 'rgba(242,196,90,.8)'; g.shadowBlur = 14; g.strokeStyle = 'rgba(255,224,150,.9)'; g.lineWidth = 2; Theme.rr(g, r.x - 10, r.y - 10, r.w + 20, r.h + 20, 14); g.stroke(); g.restore(); }
       if (lit && f > 0) { g.save(); g.globalCompositeOperation = 'lighter'; for (let s = 0; s < 10; s++) { const a = s * TAU / 10 + t * 1.5; glint(g, p.cx + Math.cos(a) * p.mw * 0.45 * (1.3 - f), p.base - p.mh * 0.5 + Math.sin(a) * p.mh * 0.45 * (1.3 - f), 4 + f * 8, f); } g.restore(); }
-      if (lit && done) Decor.plaque(g, p.cx, p.base + 60, 360, 58, p.e.b.t, `${p.e.b.m}  ·  ${p.e.b.y}  ·  Baranger Studios`, 1.15);
+      if (lit && done) Decor.plaque(g, p.cx, p.base + 60, 360, 58, p.e.b.t, p.e.mus ? wingLine(p.e.b) : `${p.e.b.m}  ·  ${p.e.b.y}  ·  Baranger Studios`, 1.15);
       g.restore();
     });
     for (const q of this.glow) if (!q.c) { const kk = q.t / q.life, a = Math.sin(Math.PI * Math.min(1, kk * 2.5)) * (1 - kk); g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = clamp(a, 0, 1) * 0.8; g.translate(q.x, q.y); g.rotate(t * 0.4); g.fillStyle = 'rgba(255,220,150,.1)'; for (let i = 0; i < 16; i++) { g.rotate(TAU / 16); g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, q.r * 1.4, -0.06, 0.06); g.fill(); } g.restore(); }
@@ -938,7 +939,7 @@ const Puzzle = {
     if (done || none) {
       const k = 0.5 + 0.5 * Math.sin(t * 3);
       grandButton(this.ui, g, 604, 494, Collection.label(), () => Game.playNext(), true, k, 240);
-      grandButton(this.ui, g, 356, 494, 'See my collection', () => Game.toCollection(R.chosen || undefined), false, 0, 240);
+      grandButton(this.ui, g, 356, 494, R.chosen && R.chosen.mus ? 'See the Museum Wing' : 'See my collection', () => Game.seeCollection(R.chosen || undefined), false, 0, 240);
       if (R.chosen) text(g, 'Tap it to take a closer look', 480, 452, 18, '#ffffff', 'center', 700);
     }
     // Michael, in the corner, helping you choose

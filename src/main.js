@@ -85,6 +85,8 @@ const Game = {
   openInspect(ex) { Sfx.select(); this.go('inspect', () => Inspect.enter(ex)); },
   closeInspect() { this.go('show'); },
   toMenu() { Show.leave(); this.go('menu', () => Menu.enter()); },
+  goWing(ex, from = 'menu') { Sfx.select(); Menu.panel = null; Show.leave(); this.go('wing', () => Wing.enter(ex, from)); },
+  seeCollection(ex) { if ((ex && ex.mus) || (!ex && Collection.allDone() && Collection.wingCount())) this.goWing(ex); else this.toCollection(ex); },
   toCollection(ex) { Show.leave(); this.go('hub', () => Hub.enter(ex)); },
   openShow(ex, from) { this.showFrom = from; Sfx.select(); this.go('show', () => Show.enter(Hub.list.indexOf(ex))); },
   backFromShow() {
@@ -133,7 +135,7 @@ const Game = {
     if (s === 'menu') return ok('assets/art/menu.webp') && ok(MUS('michael_bosch2')) && b(Menu.feat) && Theme.fontGen() !== 1;
     if (s === 'hub') { const e = Hub.ex && Hub.ex(); return !e || b(e) || !Collection.has(e); }
     if (s === 'show') { const e = Show.ex(); return !e || ok('assets/hd/' + e.b.id + '.webp'); }
-    if (s === 'puzzle') return ok(LEVEL_ART(Puzzle.lvl)) && (Puzzle.state !== 'reveal' || Puzzle.prizes.every(b));
+    if (s === 'puzzle') return ok(LEVEL_ART(Puzzle.lvl)) && (Puzzle.state !== 'reveal' || Puzzle.prizes.every(e => e.mus ? !!wingSheet(e.b) : b(e)));
     if (s === 'xmas' || s === 'finale') return ok('assets/art/menu.webp') && ok(MUS('michael_bosch2'));
     return true;
   },
@@ -183,6 +185,7 @@ const Game = {
     const s = this.scene;
     if (s === 'story' || s === 'inspect' || s === 'xmas') return;   // these draw their own buttons
     if (s === 'puzzle' && Puzzle.state !== 'reveal') chip(16, 14, 124, 48, 'Menu', () => { if (!Puzzle.pause()) this.toMenu(); }, 'back');
+    else if (s === 'wing') chip(16, 14, 124, 48, Wing.from === 'reveal' ? 'Back' : 'Menu', () => Wing.back(), 'back');
     else if (s === 'hub' || s === 'slides' || s === 'shelves' || s === 'quiz') chip(16, 14, 124, 48, 'Menu', () => this.toMenu(), 'back');
     else if (s === 'show') chip(16, 14, this.showFrom === 'reveal' ? 116 : 164, 48, this.showFrom === 'reveal' ? 'Back' : 'Collection', () => this.backFromShow(), 'back');
     else if (s === 'casey') chip(16, 14, 116, 48, 'Back', () => this.backToGallery(), 'back');
@@ -210,5 +213,5 @@ const Game = {
     g.restore();
   },
 };
-const XS = { xmas: Xmas, slides: Slides, shelves: Shelves, quiz: Quiz, finale: Finale };
+const XS = { xmas: Xmas, slides: Slides, shelves: Shelves, quiz: Quiz, finale: Finale, wing: Wing };
 addEventListener('load', () => Game.init());

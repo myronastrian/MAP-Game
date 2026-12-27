@@ -7,8 +7,9 @@
 const Backup = {
   A: '23456789ABCDEFGHJKLMNPQRSTUVWXYZ',   // no 0/O or 1/I, so it can be typed back in without mistakes
   bytes() {
-    const lv = Save.data.level || 0, n = EXHIBITS.length, B = [1, lv & 255, (lv >> 8) & 255];
+    const lv = Save.data.level || 0, n = EXHIBITS.length, wn = Collection.wingCount(), B = [wn ? 2 : 1, lv & 255, (lv >> 8) & 255];
     for (let k = 0; k < Math.ceil(n / 8); k++) { let v = 0; for (let j = 0; j < 8; j++) { const e = EXHIBITS[k * 8 + j]; if (e && Collection.has(e)) v |= 1 << j; } B.push(v); }
+    if (wn) B.push(wn & 255, (wn >> 8) & 255);   // version 2: how many Museum Wing pieces
     let sum = 0; B.forEach(b => sum = (sum * 31 + b) % 251); B.push(sum); return B;
   },
   code() {
@@ -22,11 +23,12 @@ const Backup = {
     const s = String(str || '').toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/I/g, '1');
     let bits = ''; for (const ch of s) { const v = this.A.indexOf(ch); if (v < 0) return false; bits += v.toString(2).padStart(5, '0'); }
     const B = []; for (let k = 0; k + 8 <= bits.length; k += 8) B.push(parseInt(bits.slice(k, k + 8), 2));
-    const nb = Math.ceil(EXHIBITS.length / 8); if (B.length < nb + 4 || B[0] !== 1) return false;
-    let sum = 0; B.slice(0, nb + 3).forEach(b => sum = (sum * 31 + b) % 251); if (sum !== B[nb + 3]) return false;
+    const nb = Math.ceil(EXHIBITS.length / 8), v2 = B[0] === 2, L = nb + 3 + (v2 ? 2 : 0); if (B.length < L + 1 || (B[0] !== 1 && !v2)) return false;
+    let sum = 0; B.slice(0, L).forEach(b => sum = (sum * 31 + b) % 251); if (sum !== B[L]) return false;
     const got = {}; let order = 1;
     EXHIBITS.forEach((e, i) => { if (B[3 + (i >> 3)] & (1 << (i & 7))) got[e.b.id] = ++order; });
-    Save.data.got = got; Save.data.gotN = order; Save.data.level = Math.max(B[1] | (B[2] << 8), 0);
+    Save.data.got = got; Save.data.gotN = order;
+    if (v2) { const wn = B[nb + 3] | (B[nb + 4] << 8), wg = {}; WING.slice(0, wn).forEach((e, k) => wg[e.b.id] = k + 1); Save.data.wgot = wg; Save.data.wgotN = wn; delete Save.data.woffer; } Save.data.level = Math.max(B[1] | (B[2] << 8), 0);
     Save.data.xmasSeen = 1; Save.data.storySeen = 1; delete Save.data.offer; delete Save.data.choosing; Save.write();
     return true;
   },
