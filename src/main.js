@@ -6,7 +6,8 @@ const Game = {
   scene: 'hub', fade: 0, press: null, mx: -99, my: -99, fadeTo: null, fadeCb: null, hud: [], showFrom: 'hub',
 
   init() {
-    Save.load(); Collection.init(); Sfx.muted = !!Save.data.muted; Input.init(); Theme.lite = Save.data.lite === BUILD_ID;   // each new version re-checks the phone's speed Ready.init();
+    Save.load(); Collection.init(); Sfx.muted = !!Save.data.muted; Input.init(); Theme.lite = Save.data.lite === BUILD_ID;   // each new version re-checks the phone's speed
+    Ready.init();
     this.canvas = document.getElementById('game'); this.g = this.canvas.getContext('2d');
     Assets.preload(['assets/atlas.webp']);
     Hub.list = []; Hub.enter(EXHIBITS.find(e => e.b.id === Save.data.hubId));
@@ -36,12 +37,24 @@ const Game = {
     const loop = now => { const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now; if (raw < 0.5) Perf.sample(raw); this.frame(dt); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   },
+  // The screen as the phone really has it: the canvas fills the whole layout (CSS inset:0), and its
+  // pixels are the device's own pixels. iOS home-screen apps can report a shrunken visualViewport or a
+  // zoom at launch, so the size comes from the laid-out canvas and any zoom is folded into the sharpness.
+  measure() {
+    const c = this.canvas, de = document.documentElement, vv = window.visualViewport;
+    let w = c.clientWidth || de.clientWidth || innerWidth, h = c.clientHeight || de.clientHeight || innerHeight;
+    let dpr = (devicePixelRatio || 1) * (vv && vv.scale > 1 ? vv.scale : 1);
+    const phone = (IS_TOUCH || navigator.maxTouchPoints > 0) && Math.min(screen.width, screen.height) <= 520;
+    if (phone && dpr < 2) dpr = 3;   // every iPhone screen is at least 2x; never draw a phone at 1x
+    dpr = Math.min(4, Math.max(1, dpr));
+    while (w * h * dpr * dpr > 16e6 && dpr > 1) dpr -= 0.25;   // stay under the browser's biggest canvas
+    return { w: Math.round(w), h: Math.round(h), dpr };
+  },
   resize() {
-    const vv = window.visualViewport, w = Math.round(vv ? vv.width : innerWidth), h = Math.round(vv ? vv.height : innerHeight);
-    this.dpr = Math.min(3, devicePixelRatio || 1);   // always the screen's full sharpness (3x on iPhone)
+    const M = this.measure(), w = M.w, h = M.h;
+    this.dpr = M.dpr;   // always the screen's full sharpness (3x on most iPhones)
     this.sizeKey = w + 'x' + h + '@' + this.dpr;
     this.canvas.width = Math.round(w * this.dpr); this.canvas.height = Math.round(h * this.dpr);
-    this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px';
     // On a phone held upright (or an app view that won't rotate) draw the game sideways so it fills the screen.
     this.rot = h > w * 1.1 && (IS_TOUCH || navigator.maxTouchPoints > 0);
     this.vw = w; this.vh = h;
@@ -84,8 +97,8 @@ const Game = {
   // ---------- frame ----------
   frame(dt) {
     {   // a home-screen app can open before iOS has settled its size: check every frame so the canvas is never stretched
-      const vv = window.visualViewport, k = Math.round(vv ? vv.width : innerWidth) + 'x' + Math.round(vv ? vv.height : innerHeight) + '@' + Math.min(3, devicePixelRatio || 1);
-      if (k !== this.sizeKey) this.resize();
+      const M = this.measure();
+      if (M.w + 'x' + M.h + '@' + M.dpr !== this.sizeKey) this.resize();
     }
     Input.poll();
     if (Input.hit('select')) this.toggleSound();

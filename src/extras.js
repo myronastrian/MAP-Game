@@ -284,7 +284,7 @@ const Panels = {
     const tiles = [
       [`${Collection.count()}`, `of ${EXHIBITS.length} pieces`, 'grid'], [`${S.wins || 0}`, 'levels won'], [`${sets} of 6`, 'sets complete'], [`${(S.best || 0).toLocaleString()}`, 'best score'],
       [`${(S.popped || 0).toLocaleString()}`, 'jewels popped'], [`${S.showtimes || 0}`, 'Showtime stars'], [`${S.treasures || 0}`, 'treasures caught'], [`${S.daily || 0}`, 'daily puzzles'],
-      [`${S.quizRight || 0}`, 'quiz answers right'], [`${(S.shots || 0).toLocaleString()}`, 'jewels fired'], [Collection.free() ? 'All 500' : `Level ${Collection.nextLevel() + 1}`, Collection.free() ? 'levels beaten' : `up next, of ${LEVEL_COUNT}`], [time, 'time played'],
+      [`${S.quizRight || 0}`, 'quiz answers right'], [`${(S.points || 0).toLocaleString()}`, 'total score'], [Collection.free() ? 'All 500' : `Level ${Collection.nextLevel() + 1}`, Collection.free() ? 'levels beaten' : `up next, of ${LEVEL_COUNT}`], [time, 'time played'],
     ];
     const keep = [0, 10, 11], shown = tiles.filter((T, k) => keep.includes(k) || !/^0( |$)|^0 of/.test(T[0]));
     if (shown.length <= 4) text(g, 'Play a few levels and more numbers will appear here.', 480, y + 330, 17, UI.goldHi, 'center', 600);

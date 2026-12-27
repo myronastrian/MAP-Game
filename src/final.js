@@ -52,7 +52,7 @@ const Ready = {
   draw(g) {   // a small glass pill in the top-left corner of the menu
     if (!this.shown || this.pct === null) return;
     const done = this.pct >= 0.98, age = done ? (performance.now() - this.doneAt) / 1000 : 0; if (age > 6) return;
-    const a = done ? clamp((6 - age) / 0.6, 0, 1) : 1, x = 16, y = 14, w = 262, h = 46;
+    const a = done ? clamp((6 - age) / 0.6, 0, 1) : 1, x = 16, y = 76, w = 262, h = 46;
     g.save(); g.globalAlpha = a; g.fillStyle = 'rgba(20,16,13,.84)'; Theme.rr(g, x, y, w, h, 14); g.fill(); g.strokeStyle = UI.lineHi; g.lineWidth = 1; g.stroke();
     text(g, done ? 'Ready to play, even offline' : `Getting ready to play offline · ${Math.round(this.pct * 100)}%`, x + 14, y + 17, 13.5, '#ffffff', 'left', 700);
     g.fillStyle = 'rgba(255,255,255,.12)'; Theme.rr(g, x + 16, y + 31, w - 32, 5, 2.5); g.fill();

@@ -65,7 +65,7 @@ const Menu = {
     text(g, easy ? 'Slower jewels and fewer colours.' : 'Turn on for slower jewels.', 222, 306, 14, UI.goldHi, 'left', 600);
     Theme.button(this.ui, g, 320, 358, 200, 46, 'Backup code', () => { Sfx.select(); this.copied = false; this.panel = 'backup'; }, { icon: 'lock', size: 17, t });
     Theme.button(this.ui, g, 320, 420, 200, 48, 'Done', () => this.closePanel(), { size: 17, main: true, t });
-    text(g, 'Version ' + BUILD_ID + '  ·  ' + Math.round(Game.dpr * 10) / 10 + 'x sharp', 320, 466, 13, 'rgba(245,241,234,.55)', 'center', 600);
+    text(g, 'Version ' + BUILD_ID + '  ·  ' + Math.round(Game.dpr * 10) / 10 + 'x sharp  ·  ' + Game.canvas.width + '×' + Game.canvas.height, 320, 466, 13, 'rgba(245,241,234,.55)', 'center', 600);
     // right column: the secret code keypad
     g.fillStyle = UI.line; g.fillRect(450, 146, 1, 316);
     text(g, 'Secret code', 616, 150, 16, UI.goldHi, 'center', 700);
@@ -132,6 +132,15 @@ const Menu = {
       const qf = `italic 700 25px ${FONT.book}`, ql = wrap(g, q, 440, qf).slice(0, 2), y0 = 470 - (ql.length - 1) * 14;
       g.globalAlpha = qa; ql.forEach((ln, k) => { g.font = qf; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(0,0,0,.75)'; g.fillText(ln, 481, y0 + k * 28 + 2); g.fillStyle = '#ffffff'; g.fillText(ln, 480, y0 + k * 28); });
       text(g, '— Michael Pollack', 480, y0 + ql.length * 28 + 2, 15, UI.goldHi, 'center', 700); g.globalAlpha = 1; }
+    { // the all-time score, every level added up, top left
+      const pts = (Stats.d().points || 0).toLocaleString(), a = clamp((t - 0.6) / 0.5, 0, 1); g.save(); g.globalAlpha = a;
+      g.font = `700 20px ${FONT.display}`; const vw = Math.max(g.measureText(pts).width, 78), w = 70 + vw, x = 16, y = 14, h = 52;
+      g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 14; g.shadowOffsetY = 4; g.fillStyle = 'rgba(20,16,13,.82)'; Theme.rr(g, x, y, w, h, h / 2); g.fill(); g.restore();
+      g.strokeStyle = 'rgba(242,196,90,.55)'; g.lineWidth = 1; Theme.rr(g, x + 0.5, y + 0.5, w - 1, h - 1, h / 2); g.stroke();
+      g.fillStyle = UI.goldHi; star(g, x + 26, y + h / 2, 10);
+      text(g, 'Total score', x + 46, y + 17, 13, UI.gold, 'left', 700);
+      text(g, pts, x + 46, y + 35, 20, UI.text, 'left', 700, 'display');
+      g.restore(); }
     Ready.draw(g);
     if (this.panel === 'settings') this.drawSettings(g);
     else if (this.panel && Panels[this.panel]) Panels[this.panel](this, g);

@@ -96,7 +96,7 @@ const Puzzle = {
     };
   },
   start(n, daily = false) {
-    this.lvl = n; this.daily = daily; this.paused = false; this.champGo = false; this.bestChain = 0; this.boss = !daily && (n + 1) % 10 === 0; const P = this.params(n);
+    this.lvl = n; this.banked = 0; this.daily = daily; this.paused = false; this.champGo = false; this.bestChain = 0; this.boss = !daily && (n + 1) % 10 === 0; const P = this.params(n);
     this.speed = P.speed; this.colors = P.colors; this.tries = P.tries;
     this.shape = SHAPES[n % SHAPES.length]; this.mirror = Math.floor(n / SHAPES.length) % 2 === 1;
     this.buildPath(); this.makeBoard(); this.makeSprites();
@@ -320,6 +320,7 @@ const Puzzle = {
     this.flash = Math.max(0, this.flash - dt * 2.2); this.zoomP = Math.max(0, this.zoomP - dt * 3); this.intro = Math.max(0, this.intro - dt); this.muzzleFx = Math.max(0, this.muzzleFx - dt * 5);
     this.t += dt; this.stateT += dt; this.cool -= dt; this.shake = Math.max(0, this.shake - dt * 2.5); this.recoil = Math.max(0, this.recoil - dt * 6);
     this.shownScore = Math.min(this.score, this.shownScore + Math.max(1, (this.score - this.shownScore) * dt * 8));
+    if (this.score > (this.banked || 0)) { Stats.add('points', this.score - (this.banked || 0)); this.banked = this.score; }   // every point also goes on the all-time tally
     for (const f of this.fx) { f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.g || 260) * dt; f.rot = (f.rot || 0) + (f.vr || 0) * dt; }
     this.fx = this.fx.filter(f => f.t < f.life);
     for (const r of this.rings) r.t += dt; this.rings = this.rings.filter(r => r.t < r.life);
@@ -823,7 +824,7 @@ const Puzzle = {
   banner(g, msg, w) { g.font = `600 14.5px ${FONT.ui}`; w = Math.min(w, g.measureText(msg).width + 44); const y = this.shape === 'zigzag' || this.shape === 'wave' ? 219 : this.shape === 'arch' ? 524 : this.center.y > 400 ? 106 : 514; g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 16; g.shadowOffsetY = 4; g.fillStyle = 'rgba(18,14,11,.9)'; Theme.rr(g, 480 - w / 2, y - 18, w, 36, 18); g.fill(); g.restore(); g.strokeStyle = 'rgba(242,196,90,.45)'; g.lineWidth = 1; Theme.rr(g, 480 - w / 2 + 0.5, y - 17.5, w - 1, 35, 17.5); g.stroke(); text(g, msg, 480, y + 0.5, 14.5, UI.text, 'center', 600); },
   drawHeader(g) {
     // a frosted-glass bar at the top centre: level, score, and the four pieces this level can win
-    const n = this.prizes.length, w = 214 + n * 46, x0 = 480 - w / 2, y0 = 12, h = 52;
+    const n = this.prizes.length, w = 324 + n * 46, x0 = 480 - w / 2, y0 = 12, h = 52;
     g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 18; g.shadowOffsetY = 5; g.fillStyle = 'rgba(18,14,11,.84)'; Theme.rr(g, x0, y0, w, h, 16); g.fill(); g.restore();
     g.strokeStyle = UI.lineHi; g.lineWidth = 1; Theme.rr(g, x0 + 0.5, y0 + 0.5, w - 1, h - 1, 16); g.stroke();
     Theme.kicker(g, this.daily ? 'DAILY' : this.boss ? 'GRAND' : 'LEVEL', x0 + 44, y0 + 16, 9, UI.gold, 'center', 2.4);
@@ -831,9 +832,12 @@ const Puzzle = {
     g.fillStyle = UI.line; g.fillRect(x0 + 84, y0 + 11, 1, h - 22);
     Theme.kicker(g, 'SCORE', x0 + 136, y0 + 16, 9, UI.gold, 'center', 2.4);
     text(g, Math.round(this.shownScore).toLocaleString(), x0 + 136, y0 + 35, 18 * (1 + 0.28 * Theme.ease.out(this.scorePulse)), this.scorePulse > 0.3 ? UI.goldHi : UI.text, 'center', 700, 'display');
-    g.fillStyle = UI.line; if (n) g.fillRect(x0 + 188, y0 + 11, 1, h - 22);
+    g.fillStyle = UI.line; g.fillRect(x0 + 188, y0 + 11, 1, h - 22);
+    Theme.kicker(g, 'TOTAL', x0 + 243, y0 + 16, 9, UI.gold, 'center', 2.4);   // the all-time score, every level added up
+    text(g, Math.round((Stats.d().points || 0) - Math.max(0, this.score - this.shownScore)).toLocaleString(), x0 + 243, y0 + 35, 18, UI.goldHi, 'center', 700, 'display');
+    g.fillStyle = UI.line; if (n) g.fillRect(x0 + 298, y0 + 11, 1, h - 22);
     this.prizes.forEach((e, k) => {
-      const cx = x0 + 222 + k * 46;
+      const cx = x0 + 332 + k * 46;
       { const tg = g.createRadialGradient(cx, y0 + 24, 2, cx, y0 + 26, 26); tg.addColorStop(0, 'rgba(255,214,150,.75)'); tg.addColorStop(1, 'rgba(150,100,45,.35)'); g.fillStyle = tg; Theme.rr(g, cx - 20, y0 + 8, 40, h - 16, 8); g.fill(); }
       g.strokeStyle = 'rgba(255,214,130,.7)'; g.lineWidth = 1; Theme.rr(g, cx - 19.5, y0 + 8.5, 39, h - 17, 8); g.stroke();
       drawPiece(g, e, cx, y0 + h - 11, 32, 30, true);

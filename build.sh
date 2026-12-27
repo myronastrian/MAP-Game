@@ -10,7 +10,7 @@ const assets=["assets/atlas.webp","assets/sfx/sprite.mp3",...fs.readdirSync("ass
 const js=["core","data","audio","decor","theme","collection","fix","show","shooter","hub","anim","anim2","rigs","inspect","story","extras","final","main"].map(f=>fs.readFileSync(`src/${f}.js`,"utf8")).join("\n").replace(/__BUILD_ID__/g,id).replace(/__ASSET_TOTAL__/g,String(assets.length+5));
 let html=fs.readFileSync("web/shell.html","utf8");
 const pwa=`<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">`;
-const reg=`\nif("serviceWorker" in navigator&&location.protocol==="https:"){navigator.serviceWorker.register("sw.js").catch(()=>{});}\n`;
+const reg=`\nif("serviceWorker" in navigator&&location.protocol==="https:"){navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{const up=()=>r.update().catch(()=>{});up();document.addEventListener("visibilitychange",()=>{if(!document.hidden)up();});}).catch(()=>{});let had=!!navigator.serviceWorker.controller,re=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!had){had=true;return;}if(re)return;re=true;const go=()=>{if(typeof Game!=="undefined"&&Game.scene==="puzzle")return setTimeout(go,2000);try{Save.write();}catch(e){}location.reload();};go();});}\n`;
 fs.writeFileSync("dist/index.html", html.replace("<!--PWA-->",pwa).replace("/*GAME*/",()=>js+reg));
 fs.writeFileSync("dist/play.html", html.replace("<!--PWA-->","").replace("/*GAME*/",()=>js));
 // claude.ai artifact page: the publisher wraps it in its own document skeleton
